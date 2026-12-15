@@ -1,0 +1,47 @@
+name: Build & Release FCM xTer APK
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Generate debug.keystore
+        run: keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug
+
+      - name: Rename APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-xTer-v1.0.0.apk
+
+      - name: Create GitHub Release with APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0.${{ github.run_number }}
+          name: FCM xTer v1.0.0 (Build ${{ github.run_number }})
+          body: |
+            ### Có gì mới trong FCM xTer v1.0.0:
+            - **Kiến trúc quyền sạch chuẩn SetEdit:** Không bị HyperOS khóa *Cài đặt bị hạn chế (Restricted settings)* khi cài từ file APK ngoài; gạt bật *Sửa cài đặt hệ thống* ngay lập tức.
+            - **Mở trực tiếp màn hình Chẩn đoán FCM (`mtalk.google.com:5228`) & Fix GPS liên tục:** Bảo vệ trọn bộ dịch vụ Google Play Services, Location (`location.fused`) và Trung tâm tìm thiết bị (`apps.adm`) trong `MILLET_NO_RESTRICT_APP` để thông báo và chia sẻ vị trí hoạt động 24/7 không ngắt quãng.
+            - **Tích hợp sẵn trình chỉnh sửa SetEdit ngay cạnh Trang chủ:** Duyệt và chỉnh sửa trực tiếp bảng `System`, `Global`, `Secure` ngay bên trong ứng dụng.
+            - **An toàn 100% cho Ngân hàng & VNeID, 0% hao pin nền.**
+          files: FCM-xTer-v1.0.0.apk

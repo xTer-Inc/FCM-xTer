@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">FCM xTer</string>
+    <string name="notification_channel_keepalive">FCM Keep-Alive Protection</string>
+    <string name="notification_channel_keepalive_desc">Persistent service maintaining HyperOS/MIUI FCM whitelist and GMS heartbeat.</string>
+    <string name="notification_keepalive_title">FCM xTer Protection Active</string>
+    <string name="notification_keepalive_text">Monitoring MILLET_NO_RESTRICT_APP and keeping GMS push channel awake.</string>
+</resources>

@@ -1,0 +1,8 @@
+{
+  "name": "FCM xTer",
+  "description": "Quiet FCM, continuous GPS/Find My Device protection, and built-in SetEdit for Xiaomi HyperOS \u0026 MIUI.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
