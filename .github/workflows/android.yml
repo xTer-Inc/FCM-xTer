@@ -1,43 +1,11 @@
-name: Build & Release FCM xTer APK
-
-on:
-  push:
-    branches: [ "main" ]
-  workflow_dispatch:
-
-permissions:
-  contents: write
-
+name: Generate Standard Key
+on: [push]
 jobs:
-  build:
+  gen:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          java-version: '17'
-          distribution: 'temurin'
-
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug
-
-      - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-xTer-v1.0.2.apk
-
-      - name: Create GitHub Release with APK
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v1.0.2.${{ github.run_number }}
-          name: FCM xTer v1.0.2 (Build ${{ github.run_number }})
-          body: |
-            ### Có gì mới trong FCM xTer v1.0.2:
-            - **Fix mạnh tay kết nối FCM (`mtalk.google.com:5228`) & Vị trí:** Tự động nạp trọn bộ 10 gói lõi Google Play Services (`gms`, `gms.persistent`, `gsf`), Location (`location.fused`), Find My Device (`apps.adm`), FCM xTer và SetEdit vào `MILLET_NO_RESTRICT_APP`, kèm cơ chế đánh thức đa tầng & kiểm tra độ trễ TLS trực tiếp tới `mtalk.google.com:5228`.
-            - **Dịch vụ giữ nhịp liên tục bền bỉ:** Lưu trạng thái bật/tắt, chạy Foreground Service (`START_STICKY`) không bị tắt khi vuốt đa nhiệm, tự động duy trì kết nối GMS định kỳ 4 phút/lần.
-            - **Cập nhật OTA trực tiếp trong ứng dụng:** Hiển thị hộp thoại thông báo chi tiết bản cập nhật giữa màn hình, tự động xóa file APK rác cũ, tải xuống và cài đặt chỉ với 1 chạm.
-          files: FCM-xTer-v1.0.2.apk
+      - uses: actions/setup-java@v4
+        with: { java-version: '17', distribution: 'temurin' }
+      - run: |
+          keytool -genkeypair -v -keystore debug.keystore -storetype JKS -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US"
+          base64 -w 0 debug.keystore
