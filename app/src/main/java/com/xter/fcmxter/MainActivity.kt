@@ -174,6 +174,8 @@ fun FcmZeroApp(
                                     onWakeFcmNow = triggerFcmReconnect,
                                     onLaunchFcmDiagnostics = viewModel::launchFcmDiagnostics,
                                     onOpenGmsBatterySettings = viewModel::openGmsBatterySettings,
+                                    onOpenOemAutostart = viewModel::openOemAutostartSettings,
+                                    onOpenOemBackgroundPower = viewModel::openOemBackgroundPowerSettings,
                                     onOpenAppDetails = viewModel::openAppDetails,
                                     onRequestWriteSettings = viewModel::openManageWriteSettings,
                                     onRequestIgnoreBattery = viewModel::requestIgnoreBatteryOptimizations
@@ -199,9 +201,8 @@ fun FcmZeroApp(
                                     reconnectStatus = reconnectStatus,
                                     otaUpdateState = otaUpdateState,
                                     onProtectNow = viewModel::enforceProtectionNow,
-                                    onOpenMiuiAutostart = {
-                                        SystemProtectionHelper.openMiuiAutostartSettings(context)
-                                    },
+                                    onOpenMiuiAutostart = viewModel::openOemAutostartSettings,
+                                    onOpenOemBackgroundPower = viewModel::openOemBackgroundPowerSettings,
                                     onToggleAutoProtection = viewModel::toggleAutoProtection,
                                     onTogglePersistentNotification = viewModel::togglePersistentNotification,
                                     onWakeFcmNow = triggerFcmReconnect,

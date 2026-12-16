@@ -12,6 +12,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import android.location.LocationManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -25,6 +26,7 @@ import android.provider.Settings
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
 import com.xter.fcmxter.service.FcmNetworkPulseVpnService
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -51,7 +53,10 @@ data class GmsDiagnosticStatus(
     val locationProviderReady: Boolean,
     val findMyDeviceReady: Boolean,
     val gmsWhitelistedInMillet: Boolean,
-    val totalWhitelistedCount: Int
+    val totalWhitelistedCount: Int,
+    val gmsPersistentWhitelisted: Boolean = false,
+    val locationFusedWhitelisted: Boolean = false,
+    val systemLocationEnabled: Boolean = true
 )
 
 data class DeviceProtectionSnapshot(
@@ -65,16 +70,28 @@ data class DeviceProtectionSnapshot(
     val automaticProtectionEnabled: Boolean,
     val requiredGmsItemsReady: Boolean,
     val persistentNotificationActive: Boolean,
-    val rawMilletNoRestrict: String
+    val rawMilletNoRestrict: String,
+    val romProfile: RomProfile = RomProfile(
+        romType = ChineseRomType.HYPEROS_MIUI,
+        oemDisplayName = "Xiaomi HyperOS",
+        romVersionLabel = "MILLET Engine",
+        usesMilletTable = true
+    )
 ) {
     val isBackgroundReady: Boolean
         get() = batteryOptimizationIgnored || (fcmZeroAutostartGranted && milletContainsApp)
 
     val isOverallProtected: Boolean
-        get() = writeSettingsGranted &&
-            isBackgroundReady &&
-            milletContainsApp &&
-            requiredGmsItemsReady
+        get() = if (romProfile.usesMilletTable) {
+            writeSettingsGranted &&
+                isBackgroundReady &&
+                milletContainsApp &&
+                requiredGmsItemsReady
+        } else {
+            writeSettingsGranted &&
+                isBackgroundReady &&
+                requiredGmsItemsReady
+        }
 
     val needsFirstLaunchSetup: Boolean
         get() = !writeSettingsGranted || !batteryOptimizationIgnored
@@ -118,14 +135,19 @@ object SystemProtectionHelper {
 
     const val APP_PACKAGE = "com.xter.fcmxter"
     const val GMS_PACKAGE = "com.google.android.gms"
+    const val GMS_PERSISTENT_PACKAGE = "com.google.android.gms.persistent"
+    const val GMS_LOCATION_PACKAGE = "com.google.android.gms.location"
     const val VENDING_PACKAGE = "com.android.vending"
     const val GSF_PACKAGE = "com.google.android.gsf"
     const val ADM_PACKAGE = "com.google.android.apps.adm"
     const val LOCATION_PACKAGE = "com.google.android.location"
     const val FUSED_LOCATION_PACKAGE = "com.android.location.fused"
+    const val XIAOMI_FUSED_LOCATION_PACKAGE = "com.xiaomi.location.fused"
 
     const val MILLET_KEY = "MILLET_NO_RESTRICT_APP"
     const val LEGACY_MILLET_KEY = "millet_no_restrict"
+    const val POWER_SAVE_PRE_CLEAN_KEY = "POWER_SAVE_PRE_CLEAN_WHITE_LIST"
+    const val BACKGROUND_APP_LIST_KEY = "background_app_list"
 
     const val MTALK_HOST = "mtalk.google.com"
     const val MTALK_PORT = 5228
@@ -140,10 +162,12 @@ object SystemProtectionHelper {
 
     val MANDATORY_CORE_MILLET_PACKAGES = listOf(
         GMS_PACKAGE,
-        "com.google.android.gms.persistent",
+        GMS_PERSISTENT_PACKAGE,
+        GMS_LOCATION_PACKAGE,
         GSF_PACKAGE,
         LOCATION_PACKAGE,
         FUSED_LOCATION_PACKAGE,
+        XIAOMI_FUSED_LOCATION_PACKAGE,
         ADM_PACKAGE,
         "com.google.android.apps.maps",
         VENDING_PACKAGE,
@@ -279,14 +303,21 @@ object SystemProtectionHelper {
         if (writeSettingsGranted) {
             systemOk = runCatching { Settings.System.putString(cr, MILLET_KEY, merged) }.getOrDefault(false)
             runCatching { Settings.System.putString(cr, LEGACY_MILLET_KEY, merged) }
+            writeSecondaryHyperOsWhitelists(cr, merged)
         }
         var secureFallbackOk = false
         if (writeSecureGranted) {
             val sOk = runCatching { Settings.System.putString(cr, MILLET_KEY, merged) }.getOrDefault(false)
             val gOk = runCatching { Settings.Global.putString(cr, LEGACY_MILLET_KEY, merged) }.getOrDefault(false)
+            writeSecondaryHyperOsWhitelists(cr, merged)
             secureFallbackOk = sOk || gOk
         }
         return systemOk || secureFallbackOk
+    }
+
+    private fun writeSecondaryHyperOsWhitelists(cr: android.content.ContentResolver, merged: String) {
+        runCatching { Settings.System.putString(cr, POWER_SAVE_PRE_CLEAN_KEY, merged) }
+        runCatching { Settings.System.putString(cr, BACKGROUND_APP_LIST_KEY, merged) }
     }
 
     fun togglePackageInMillet(
@@ -323,6 +354,7 @@ object SystemProtectionHelper {
         runCatching { Settings.System.putString(cr, MILLET_KEY, mergedPackages) }
         runCatching { Settings.System.putString(cr, LEGACY_MILLET_KEY, mergedPackages) }
         runCatching { Settings.Global.putString(cr, LEGACY_MILLET_KEY, mergedPackages) }
+        writeSecondaryHyperOsWhitelists(cr, mergedPackages)
         val readBack = runCatching { Settings.System.getString(cr, MILLET_KEY) }.getOrNull() ?: readMilletNoRestrict(context)
         val count = parseMilletPackages(readBack).size
         val success = !readBack.isNullOrBlank() && readBack.contains(APP_PACKAGE)
@@ -350,6 +382,7 @@ object SystemProtectionHelper {
         autoProtectionEnabled: Boolean,
         persistentNotificationActive: Boolean
     ): DeviceProtectionSnapshot {
+        val romProfile = ChineseRomEngine.detectRomProfile()
         val rawMillet = readMilletNoRestrict(context)
         val entries = parseMilletPackages(rawMillet).toSet()
         val batteryIgnored = isBatteryOptimizationIgnored(context)
@@ -358,7 +391,7 @@ object SystemProtectionHelper {
         val fcmZeroWhitelisted = milletContainsApp || batteryIgnored
         val (autostartSupported, autostartGranted) = checkMiuiAutostart(context)
         val selfMaint = writeSettings || hasWriteSecureSettings(context)
-        val gmsReady = entries.contains(GMS_PACKAGE) && entries.contains(FUSED_LOCATION_PACKAGE)
+        val gmsStatus = checkGmsAndLocationStatus(context, romProfile, entries)
 
         return DeviceProtectionSnapshot(
             fcmZeroWhitelisted = fcmZeroWhitelisted,
@@ -369,9 +402,10 @@ object SystemProtectionHelper {
             writeSettingsGranted = writeSettings,
             batteryOptimizationIgnored = batteryIgnored,
             automaticProtectionEnabled = autoProtectionEnabled,
-            requiredGmsItemsReady = gmsReady,
+            requiredGmsItemsReady = gmsStatus.gmsWhitelistedInMillet,
             persistentNotificationActive = persistentNotificationActive,
-            rawMilletNoRestrict = rawMillet
+            rawMilletNoRestrict = rawMillet,
+            romProfile = romProfile
         )
     }
 
@@ -511,22 +545,20 @@ object SystemProtectionHelper {
     }
 
     /**
-     * Stage 3: Execute privileged GMS heartbeat broadcast and Doze whitelist boost via Shizuku
-     * remote binder when Shizuku is running and granted.
+     * Stage 3: Execute privileged ROM-aware GMS/GSF Doze whitelist, AppOps background allow,
+     * standby-bucket active boost, and heartbeat broadcast via Shizuku remote binder.
      */
     suspend fun wakeGmsViaShizuku(): Boolean = withContext(Dispatchers.IO) {
         if (!isShizukuGranted()) return@withContext false
         runCatching {
             val binder = Shizuku.getBinder() ?: return@runCatching false
             val service = IShizukuService.Stub.asInterface(binder) ?: return@runCatching false
-            val cmd = arrayOf(
-                "sh",
-                "-c",
-                "am broadcast --user 0 -a com.google.android.intent.action.GTALK_HEARTBEAT && cmd deviceidle whitelist +com.google.android.gms"
-            )
+            val romType = ChineseRomEngine.detectRomProfile().romType
+            val script = ChineseRomEngine.buildPrivilegedShizukuWakeScript(romType)
+            val cmd = arrayOf("sh", "-c", script)
             val process = service.newProcess(cmd, null, null) ?: return@runCatching false
             try {
-                runCatching { process.waitForTimeout(2500L, "MILLISECONDS") }
+                runCatching { process.waitForTimeout(3000L, "MILLISECONDS") }
                 runCatching { process.inputStream?.close() }
                 runCatching { process.errorStream?.close() }
                 runCatching { process.outputStream?.close() }
@@ -658,26 +690,55 @@ object SystemProtectionHelper {
         )
     }
 
-    fun checkGmsAndLocationStatus(context: Context): GmsDiagnosticStatus {
+    fun isSystemLocationEnabled(context: Context): Boolean {
+        return runCatching {
+            val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return@runCatching false
+            LocationManagerCompat.isLocationEnabled(lm)
+        }.getOrDefault(true)
+    }
+
+    fun checkGmsAndLocationStatus(
+        context: Context,
+        romProfile: RomProfile = ChineseRomEngine.detectRomProfile(),
+        parsedEntries: Set<String>? = null
+    ): GmsDiagnosticStatus {
         val pm = context.packageManager
         val gmsInstalled = runCatching { pm.getPackageInfo(GMS_PACKAGE, 0) != null }.getOrDefault(false)
         val gsfInstalled = runCatching { pm.getPackageInfo(GSF_PACKAGE, 0) != null }.getOrDefault(false)
         val locationProviderReady = runCatching {
-            pm.getPackageInfo(LOCATION_PACKAGE, 0) != null || pm.getPackageInfo(FUSED_LOCATION_PACKAGE, 0) != null
-        }.getOrDefault(false)
+            pm.getPackageInfo(LOCATION_PACKAGE, 0) != null ||
+                pm.getPackageInfo(FUSED_LOCATION_PACKAGE, 0) != null ||
+                pm.getPackageInfo(XIAOMI_FUSED_LOCATION_PACKAGE, 0) != null ||
+                gmsInstalled
+        }.getOrDefault(gmsInstalled)
         val findMyDeviceReady = runCatching { pm.getPackageInfo(ADM_PACKAGE, 0) != null }.getOrDefault(false)
+        val systemLocationEnabled = isSystemLocationEnabled(context)
 
-        val currentMillet = readMilletNoRestrict(context)
-        val packages = parseMilletPackages(currentMillet)
-        val gmsWhitelisted = packages.contains(GMS_PACKAGE) && packages.contains(FUSED_LOCATION_PACKAGE)
+        val packages = parsedEntries?.toList() ?: parseMilletPackages(readMilletNoRestrict(context))
+        val packageSet = packages.toSet()
+        val hasGms = packageSet.contains(GMS_PACKAGE)
+        val hasGmsPersistent = packageSet.contains(GMS_PERSISTENT_PACKAGE)
+        val hasLocationFused = packageSet.contains(FUSED_LOCATION_PACKAGE) ||
+            packageSet.contains(LOCATION_PACKAGE) ||
+            packageSet.contains(XIAOMI_FUSED_LOCATION_PACKAGE) ||
+            packageSet.contains(GMS_LOCATION_PACKAGE)
+
+        val gmsAndLocationReady = if (romProfile.usesMilletTable) {
+            hasGms && hasGmsPersistent && hasLocationFused && (gmsInstalled || locationProviderReady)
+        } else {
+            gmsInstalled && (locationProviderReady || systemLocationEnabled)
+        }
 
         return GmsDiagnosticStatus(
             gmsInstalled = gmsInstalled,
             gsfInstalled = gsfInstalled,
             locationProviderReady = locationProviderReady,
             findMyDeviceReady = findMyDeviceReady,
-            gmsWhitelistedInMillet = gmsWhitelisted,
-            totalWhitelistedCount = packages.size
+            gmsWhitelistedInMillet = gmsAndLocationReady,
+            totalWhitelistedCount = packages.size,
+            gmsPersistentWhitelisted = hasGmsPersistent,
+            locationFusedWhitelisted = hasLocationFused,
+            systemLocationEnabled = systemLocationEnabled
         )
     }
 
@@ -734,28 +795,17 @@ object SystemProtectionHelper {
         }.getOrDefault(false)
     }
 
+    fun openOemAutostartSettings(context: Context): Boolean {
+        val romType = ChineseRomEngine.detectRomProfile().romType
+        return ChineseRomEngine.openOemAutostartSettings(context, romType)
+    }
+
+    fun openOemBackgroundPowerSettings(context: Context): Boolean {
+        val romType = ChineseRomEngine.detectRomProfile().romType
+        return ChineseRomEngine.openOemBackgroundPowerSettings(context, romType)
+    }
+
     fun openMiuiAutostartSettings(context: Context) {
-        val intents = listOf(
-            Intent().apply {
-                component = ComponentName(
-                    "com.miui.securitycenter",
-                    "com.miui.permcenter.autostart.AutoStartManagementActivity"
-                )
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            },
-            Intent("miui.intent.action.OP_AUTO_START").apply {
-                addCategory(Intent.CATEGORY_DEFAULT)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            },
-            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                data = Uri.parse("package:${context.packageName}")
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-        )
-        for (intent in intents) {
-            if (runCatching { context.startActivity(intent); true }.getOrDefault(false)) {
-                return
-            }
-        }
+        ChineseRomEngine.openOemAutostartSettings(context, ChineseRomEngine.detectRomProfile().romType)
     }
 }

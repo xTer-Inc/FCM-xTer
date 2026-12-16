@@ -53,7 +53,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.VpnKey
+import com.xter.fcmxter.system.ChineseRomType
 import com.xter.fcmxter.system.DeviceProtectionSnapshot
 import com.xter.fcmxter.system.FcmReconnectLiveStatus
 import com.xter.fcmxter.system.FcmWakeResult
@@ -81,6 +83,8 @@ fun HomeScreen(
     onWakeFcmNow: () -> Unit,
     onLaunchFcmDiagnostics: () -> Unit,
     onOpenGmsBatterySettings: () -> Unit,
+    onOpenOemAutostart: () -> Unit,
+    onOpenOemBackgroundPower: () -> Unit,
     onOpenAppDetails: (String) -> Unit,
     onRequestWriteSettings: () -> Unit,
     onRequestIgnoreBattery: () -> Unit,
@@ -136,12 +140,15 @@ fun HomeScreen(
                         item(key = "fcm_diagnostics_card") {
                             FcmDiagnosticsCard(
                                 strings = strings,
+                                snapshot = snapshot,
                                 gmsStatus = homeState.gmsStatus,
                                 mtalkWakeResult = mtalkWakeResult,
                                 reconnectStatus = reconnectStatus,
                                 onWakeFcmNow = onWakeFcmNow,
                                 onLaunchFcmDiagnostics = onLaunchFcmDiagnostics,
-                                onOpenGmsBatterySettings = onOpenGmsBatterySettings
+                                onOpenGmsBatterySettings = onOpenGmsBatterySettings,
+                                onOpenOemAutostart = onOpenOemAutostart,
+                                onOpenOemBackgroundPower = onOpenOemBackgroundPower
                             )
                         }
 
@@ -288,14 +295,19 @@ fun HomeScreen(
 @Composable
 private fun FcmDiagnosticsCard(
     strings: AppStrings,
+    snapshot: DeviceProtectionSnapshot,
     gmsStatus: GmsDiagnosticStatus,
     mtalkWakeResult: FcmWakeResult?,
     reconnectStatus: FcmReconnectLiveStatus,
     onWakeFcmNow: () -> Unit,
     onLaunchFcmDiagnostics: () -> Unit,
-    onOpenGmsBatterySettings: () -> Unit
+    onOpenGmsBatterySettings: () -> Unit,
+    onOpenOemAutostart: () -> Unit,
+    onOpenOemBackgroundPower: () -> Unit
 ) {
     val palette = LocalLiquidPalette.current
+    val romProfile = snapshot.romProfile
+    val locationGreen = gmsStatus.gmsWhitelistedInMillet || snapshot.requiredGmsItemsReady
 
     LiquidGlassCard(
         elevated = true,
@@ -303,13 +315,16 @@ private fun FcmDiagnosticsCard(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(18.dp)) {
-            // Header Row with Host Status
+            // Header Row with Host Status & Live ROM Engine Badge
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
                     Box(
                         modifier = Modifier
                             .size(38.dp)
@@ -341,7 +356,19 @@ private fun FcmDiagnosticsCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Live Universal Chinese ROM Engine Badge
+            StatusBadgePill(
+                icon = Icons.Filled.Shield,
+                label = "${strings.romEngineBadgePrefix}: ${romProfile.oemDisplayName} (${romProfile.romVersionLabel})",
+                color = palette.accentCyan,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("home_rom_engine_badge")
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
 
             // Status Grid Pills
             Row(
@@ -367,10 +394,16 @@ private fun FcmDiagnosticsCard(
                     modifier = Modifier.weight(1f)
                 )
                 StatusBadgePill(
-                    icon = Icons.Filled.MyLocation,
-                    label = "GPS & Location Hub",
-                    color = palette.accentCyan,
-                    modifier = Modifier.weight(1f)
+                    icon = if (locationGreen) Icons.Filled.CheckCircle else Icons.Filled.MyLocation,
+                    label = when {
+                        locationGreen && romProfile.usesMilletTable -> strings.gmsLocationProtectedBadge
+                        locationGreen -> strings.gmsLocationProtectedStatus
+                        else -> strings.gmsLocationNeedsSyncStatus
+                    },
+                    color = if (locationGreen) palette.statusGreen else palette.statusAmber,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("home_gms_location_badge")
                 )
             }
 
@@ -399,6 +432,28 @@ private fun FcmDiagnosticsCard(
                     },
                     color = if (reconnectStatus.shizukuGranted) palette.statusGreen else palette.accentCyan,
                     modifier = Modifier.weight(1f)
+                )
+            }
+
+            // Chinese ROM Architectural Clarification Note
+            val romArchNote = when (romProfile.romType) {
+                ChineseRomType.HYPEROS_MIUI -> strings.hyperOsLocationArchNote
+                ChineseRomType.ORIGINOS_FUNTOUCH -> strings.originOsArchNote
+                ChineseRomType.COLOROS_REALME -> strings.colorOsArchNote
+                ChineseRomType.GENERIC_ANDROID -> null
+            }
+            if (romArchNote != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = romArchNote,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.subtleText,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(palette.accentCyan.copy(alpha = 0.08f))
+                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                        .testTag("home_rom_arch_note")
                 )
             }
 
@@ -506,7 +561,65 @@ private fun FcmDiagnosticsCard(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Tertiary Button: Open GMS App Info for Battery "No restrictions" and Location "All the time"
+            // Tertiary Row: 1-Tap OEM Autostart & Background Power Shortcuts
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onOpenOemAutostart,
+                    shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("home_oem_autostart_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Shield,
+                        contentDescription = null,
+                        tint = palette.accentCyan,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = strings.openOemAutostartButton(romProfile.romType),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.accentCyan,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = onOpenOemBackgroundPower,
+                    shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("home_oem_background_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.BatteryChargingFull,
+                        contentDescription = null,
+                        tint = palette.accentCyan,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = strings.openOemBackgroundButton(romProfile.romType),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.accentCyan,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Quaternary Button: Open GMS App Info for Battery "No restrictions" and Location "All the time"
             OutlinedButton(
                 onClick = onOpenGmsBatterySettings,
                 shape = RoundedCornerShape(16.dp),

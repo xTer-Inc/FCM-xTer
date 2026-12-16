@@ -5,6 +5,8 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import com.xter.fcmxter.setedit.SettingItem
 import com.xter.fcmxter.setedit.SettingTable
+import com.xter.fcmxter.system.ChineseRomEngine
+import com.xter.fcmxter.system.ChineseRomType
 import com.xter.fcmxter.system.DeviceProtectionSnapshot
 import com.xter.fcmxter.system.SystemProtectionHelper
 import com.xter.fcmxter.system.VietnamRegionDetector
@@ -172,16 +174,55 @@ class ExampleUnitTest {
 
     @Test
     fun `github ota semver comparator detects newer releases and ignores same build suffixes`() {
+        assertTrue(GitHubUpdateManager.isNewerVersion("v1.1.26.1", "1.0.27"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.0.27", "1.0.26"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.0.27.1", "1.0.2"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.0.3", "1.0.2"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.1.0", "1.0.2"))
         assertTrue(GitHubUpdateManager.isNewerVersion("2.0.0", "1.0.2"))
-        assertFalse(GitHubUpdateManager.isNewerVersion("v1.0.27", "1.0.27"))
-        assertFalse(GitHubUpdateManager.isNewerVersion("v1.0.27.42", "1.0.27"))
-        assertFalse(GitHubUpdateManager.isNewerVersion("v1.0.26", "1.0.27"))
-        assertEquals(10, SystemProtectionHelper.MANDATORY_CORE_MILLET_PACKAGES.size)
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.1.26", "1.1.26"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.1.26.42", "1.1.26"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.0.27", "1.1.26"))
+        assertEquals(12, SystemProtectionHelper.MANDATORY_CORE_MILLET_PACKAGES.size)
+        assertTrue(SystemProtectionHelper.MANDATORY_CORE_MILLET_PACKAGES.contains("com.google.android.gms.location"))
+        assertTrue(SystemProtectionHelper.MANDATORY_CORE_MILLET_PACKAGES.contains("com.xiaomi.location.fused"))
         assertEquals(600L, com.xter.fcmxter.service.FcmNetworkPulseVpnService.PULSE_DURATION_MS)
+    }
+
+    @Test
+    fun `chinese rom engine classifies hyperos originos coloros and builds shizuku wake commands`() {
+        val hyperOs = ChineseRomEngine.classifyRom(
+            manufacturer = "Xiaomi",
+            brand = "Redmi",
+            miOsProp = "OS2.0.4.0"
+        )
+        assertEquals(ChineseRomType.HYPEROS_MIUI, hyperOs.romType)
+        assertTrue(hyperOs.usesMilletTable)
+        assertTrue(hyperOs.oemDisplayName.contains("HyperOS"))
+
+        val originOs = ChineseRomEngine.classifyRom(
+            manufacturer = "vivo",
+            brand = "iQOO",
+            vivoProp = "OriginOS 5"
+        )
+        assertEquals(ChineseRomType.ORIGINOS_FUNTOUCH, originOs.romType)
+        assertFalse(originOs.usesMilletTable)
+        assertTrue(originOs.oemDisplayName.contains("OriginOS"))
+
+        val colorOs = ChineseRomEngine.classifyRom(
+            manufacturer = "OPPO",
+            brand = "realme",
+            realmeProp = "V6.0"
+        )
+        assertEquals(ChineseRomType.COLOROS_REALME, colorOs.romType)
+        assertFalse(colorOs.usesMilletTable)
+        assertTrue(colorOs.oemDisplayName.contains("Realme"))
+
+        val hyperOsScript = ChineseRomEngine.buildPrivilegedShizukuWakeScript(ChineseRomType.HYPEROS_MIUI)
+        assertTrue(hyperOsScript.contains("cmd deviceidle whitelist +com.google.android.gms"))
+        assertTrue(hyperOsScript.contains("cmd deviceidle whitelist +com.xiaomi.location.fused"))
+        assertTrue(hyperOsScript.contains("RUN_ANY_IN_BACKGROUND allow"))
+        assertTrue(hyperOsScript.contains("am set-standby-bucket com.google.android.gms active"))
     }
 
     @Test

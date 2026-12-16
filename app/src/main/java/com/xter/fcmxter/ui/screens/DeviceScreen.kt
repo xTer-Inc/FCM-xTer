@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
@@ -77,6 +78,7 @@ fun DeviceScreen(
     otaUpdateState: OtaUpdateState,
     onProtectNow: () -> Unit,
     onOpenMiuiAutostart: () -> Unit,
+    onOpenOemBackgroundPower: () -> Unit,
     onToggleAutoProtection: (Boolean) -> Unit,
     onTogglePersistentNotification: (Boolean) -> Unit,
     onWakeFcmNow: () -> Unit,
@@ -157,6 +159,15 @@ fun DeviceScreen(
                             Spacer(modifier = Modifier.width(14.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
+                                    text = "${strings.romEngineBadgePrefix}: ${snapshot.romProfile.oemDisplayName} • ${snapshot.romProfile.romVersionLabel}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
+                                    color = palette.accentCyan,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier
+                                        .padding(bottom = 4.dp)
+                                        .testTag("device_rom_engine_badge")
+                                )
+                                Text(
                                     text = if (snapshot.isOverallProtected) {
                                         strings.heroProtected
                                     } else {
@@ -210,7 +221,7 @@ fun DeviceScreen(
                             } else if (snapshot.autostartCheckSupported) {
                                 strings.noLabel
                             } else {
-                                strings.openMiuiAutostart
+                                strings.openOemAutostartButton(snapshot.romProfile.romType)
                             },
                             isPositive = snapshot.fcmZeroAutostartGranted,
                             onClick = onOpenMiuiAutostart,
@@ -248,9 +259,15 @@ fun DeviceScreen(
                     ) {
                         StatusGridTile(
                             title = strings.gridGmsItems,
-                            value = if (snapshot.requiredGmsItemsReady) strings.yesLabel else strings.noLabel,
+                            value = if (snapshot.requiredGmsItemsReady) {
+                                strings.gmsLocationProtectedStatus
+                            } else {
+                                strings.noLabel
+                            },
                             isPositive = snapshot.requiredGmsItemsReady,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("device_gms_location_tile")
                         )
                         StatusGridTile(
                             title = strings.gridBackgroundMode,
@@ -430,6 +447,40 @@ fun DeviceScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = strings.openFcmDiagnosticsButton,
+                                color = palette.accentCyan
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = onOpenMiuiAutostart,
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 52.dp)
+                                .testTag("device_oem_autostart_button")
+                        ) {
+                            Icon(Icons.Filled.Shield, contentDescription = null, tint = palette.accentCyan)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = strings.openOemAutostartButton(snapshot.romProfile.romType),
+                                color = palette.accentCyan
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = onOpenOemBackgroundPower,
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 52.dp)
+                                .testTag("device_oem_background_button")
+                        ) {
+                            Icon(Icons.Filled.BatteryChargingFull, contentDescription = null, tint = palette.accentCyan)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = strings.openOemBackgroundButton(snapshot.romProfile.romType),
                                 color = palette.accentCyan
                             )
                         }

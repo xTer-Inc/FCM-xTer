@@ -36,18 +36,19 @@ jobs:
         run: ./gradlew assembleDebug
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-xTer-v1.0.27.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-xTer-v1.1.26.apk
 
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.27.${{ github.run_number }}
-          name: FCM xTer v1.0.27 (Build ${{ github.run_number }})
+          tag_name: v1.1.26.${{ github.run_number }}
+          name: FCM xTer v1.1.26 (Build ${{ github.run_number }})
           body: |
-            ### Có gì mới trong FCM xTer v1.0.27:
-            - **Cửa sổ cập nhật OTA chuẩn Markdown & tương phản cao:** Chuyển đổi hoàn chỉnh tiêu đề `###`, danh sách `-` / `1.`, chữ **in đậm**, *in nghiêng* và mã `code` thành văn bản đẹp mắt không còn ký tự thô, nền sáng/tối rõ nét và nút **"Cập nhật ngay"** hiển thị trọn vẹn không bị cắt chữ.
-            - **Động cơ đánh thức & kết nối lại FCM 3 tầng (Không cần Chế độ máy bay):**
-              1. **Tầng 1 — Xung mạng VPN cục bộ (`FcmNetworkPulseVpnService`):** Tạo giao diện loopback TUN `10.255.255.1/32` trong 600ms (không ngắt Wi-Fi/5G) để ép `ConnectivityManager` reset bộ đếm lùi của GMS.
-              2. **Tầng 2 — Đánh thức GMS & Whitelist 10 gói lõi:** Ghi trọn bộ 10 gói GMS + Vị trí vào `MILLET_NO_RESTRICT_APP`, gọi `GcmService`/`McsService` kèm broadcast `GTALK_HEARTBEAT` & `MCS`, đo ping TLS tới `mtalk.google.com:5228`.
-              3. **Tầng 3 — Tự động nhận diện Shizuku:** Tự động tăng cường đánh thức hệ thống qua Shizuku khi có sẵn.
-          files: FCM-xTer-v1.0.27.apk
+            ### Có gì mới trong FCM xTer v1.1.26:
+            - **Sửa triệt để tích xanh "GMS & Vị trí" trên Xiaomi / Redmi HyperOS:** Tự động nạp đủ 12 gói lõi (bổ sung `com.google.android.gms.location` và `com.xiaomi.location.fused`) vào `MILLET_NO_RESTRICT_APP` cùng bảng phụ HyperOS (`POWER_SAVE_PRE_CLEAN_WHITE_LIST`), hiển thị rõ kiến trúc HyperOS gộp Location trong `gms.persistent` & `location.fused` và bật trạng thái xanh **"Đã bảo vệ"**.
+            - **Động cơ đa ROM Trung Quốc (`ChineseRomEngine`):** Tự động nhận diện hãng & ROM ngay trên màn hình chính:
+              1. **Xiaomi / Redmi / POCO (HyperOS / MIUI):** Quản lý `MILLET`, Shizuku `deviceidle whitelist` + `RUN_ANY_IN_BACKGROUND` + `standby-bucket active`, nút mở nhanh Tự khởi chạy & Pin GMS.
+              2. **Vivo / iQOO (OriginOS / FuntouchOS):** Hiển thị rõ không dùng `MILLET`, kích hoạt Shizuku đa tầng và nút mở thẳng Pin nền cao (PEM) & Tự khởi chạy.
+              3. **OPPO / Realme / OnePlus (ColorOS / Realme UI):** Nút mở thẳng Tự khởi chạy & Cho phép chạy nền (Athena / Hans) kèm Shizuku.
+            - **Giữ nguyên Động cơ đánh thức FCM 3 tầng (Không cần Chế độ máy bay) & Cửa sổ OTA chuẩn Markdown từ v1.0.27.**
+          files: FCM-xTer-v1.1.26.apk

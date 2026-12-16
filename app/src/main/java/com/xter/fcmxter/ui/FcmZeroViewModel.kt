@@ -410,6 +410,18 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         SystemProtectionHelper.openGmsBatteryAndLocationSettings(getApplication())
     }
 
+    fun openOemAutostartSettings() {
+        val app = getApplication<Application>()
+        val romType = _protectionSnapshot.value.romProfile.romType
+        com.xter.fcmxter.system.ChineseRomEngine.openOemAutostartSettings(app, romType)
+    }
+
+    fun openOemBackgroundPowerSettings() {
+        val app = getApplication<Application>()
+        val romType = _protectionSnapshot.value.romProfile.romType
+        com.xter.fcmxter.system.ChineseRomEngine.openOemBackgroundPowerSettings(app, romType)
+    }
+
     fun openAppDetails(packageName: String) {
         SystemProtectionHelper.openAppDetailsSettings(getApplication(), packageName)
     }

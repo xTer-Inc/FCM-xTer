@@ -1,6 +1,7 @@
 package com.xter.fcmxter.ui
 
 import android.os.LocaleList
+import com.xter.fcmxter.system.ChineseRomType
 import java.util.Locale
 
 data class AppStrings(
@@ -20,6 +21,15 @@ data class AppStrings(
     val gmsLocationReady: String,
     val gmsFindMyDeviceReady: String,
     val gmsWhitelistedLabel: (Int) -> String,
+    val gmsLocationProtectedBadge: String,
+    val gmsLocationProtectedStatus: String,
+    val gmsLocationNeedsSyncStatus: String,
+    val romEngineBadgePrefix: String,
+    val hyperOsLocationArchNote: String,
+    val originOsArchNote: String,
+    val colorOsArchNote: String,
+    val openOemAutostartButton: (ChineseRomType) -> String,
+    val openOemBackgroundButton: (ChineseRomType) -> String,
     val openAppDetailsButton: String,
     val instantMilletUpdatedToast: String,
 
@@ -165,7 +175,7 @@ fun resolveLanguage(languageCode: String?): AppLanguage {
 fun getAppStrings(language: AppLanguage): AppStrings = when (language) {
     AppLanguage.VI -> AppStrings(
         appTitle = "FCM xTer",
-        appSubtitle = "Bảo vệ FCM & Vị trí thầm lặng cho HyperOS & MIUI",
+        appSubtitle = "Bộ giữ nhịp FCM & Vị trí đa ROM Trung Quốc (HyperOS, OriginOS, ColorOS)",
         tabHome = "Trang chủ",
         tabSetEdit = "SetEdit",
         tabDevice = "Thiết bị",
@@ -178,6 +188,29 @@ fun getAppStrings(language: AppLanguage): AppStrings = when (language) {
         gmsLocationReady = "Định vị & Tìm thiết bị: Sẵn sàng",
         gmsFindMyDeviceReady = "Trung tâm tìm thiết bị (ADM): Đã bảo vệ",
         gmsWhitelistedLabel = { count -> "$count gói trong MILLET_NO_RESTRICT_APP" },
+        gmsLocationProtectedBadge = "Đã nạp GMS + Location Fused vào MILLET",
+        gmsLocationProtectedStatus = "Đã bảo vệ",
+        gmsLocationNeedsSyncStatus = "Chưa nạp Location Fused",
+        romEngineBadgePrefix = "ROM Engine",
+        hyperOsLocationArchNote = "HyperOS gộp Google Location vào gms.persistent & location.fused / com.xiaomi.location.fused (khác OriginOS hiển thị icon riêng).",
+        originOsArchNote = "Vivo / iQOO OriginOS không dùng bảng MILLET Xiaomi — dùng Shizuku + mở nhanh Quản lý pin nền PEM & Tự khởi chạy.",
+        colorOsArchNote = "OPPO / Realme ColorOS dùng Athena / Hans thay cho MILLET — dùng nút mở nhanh Tự khởi chạy & Cho phép chạy nền bên dưới.",
+        openOemAutostartButton = { romType ->
+            when (romType) {
+                ChineseRomType.HYPEROS_MIUI -> "Tự khởi chạy (HyperOS)"
+                ChineseRomType.ORIGINOS_FUNTOUCH -> "Tự khởi chạy (OriginOS)"
+                ChineseRomType.COLOROS_REALME -> "Tự khởi chạy (ColorOS / Realme)"
+                ChineseRomType.GENERIC_ANDROID -> "Cài đặt Tự khởi chạy"
+            }
+        },
+        openOemBackgroundButton = { romType ->
+            when (romType) {
+                ChineseRomType.HYPEROS_MIUI -> "Pin GMS (Không hạn chế)"
+                ChineseRomType.ORIGINOS_FUNTOUCH -> "Pin nền cao (OriginOS PEM)"
+                ChineseRomType.COLOROS_REALME -> "Cho phép chạy nền (Athena)"
+                ChineseRomType.GENERIC_ANDROID -> "Pin & Chạy nền GMS"
+            }
+        },
         openAppDetailsButton = "Cài đặt Pin / Tự khởi chạy",
         instantMilletUpdatedToast = "Đã cập nhật MILLET_NO_RESTRICT_APP ngay lập tức!",
         searchAppsHint = "Tìm kiếm ứng dụng...",
@@ -288,7 +321,7 @@ fun getAppStrings(language: AppLanguage): AppStrings = when (language) {
 
     AppLanguage.EN -> AppStrings(
         appTitle = "FCM xTer",
-        appSubtitle = "Quiet FCM & Location protection for HyperOS & MIUI",
+        appSubtitle = "Universal Chinese ROM FCM & Location Suite (HyperOS, OriginOS, ColorOS)",
         tabHome = "Home",
         tabSetEdit = "SetEdit",
         tabDevice = "Device",
@@ -301,6 +334,29 @@ fun getAppStrings(language: AppLanguage): AppStrings = when (language) {
         gmsLocationReady = "Location & Find Hub: Ready",
         gmsFindMyDeviceReady = "Find My Device (ADM): Protected",
         gmsWhitelistedLabel = { count -> "$count packages in MILLET_NO_RESTRICT_APP" },
+        gmsLocationProtectedBadge = "GMS + Location Fused injected in MILLET",
+        gmsLocationProtectedStatus = "Protected",
+        gmsLocationNeedsSyncStatus = "Sync Location Fused",
+        romEngineBadgePrefix = "ROM Engine",
+        hyperOsLocationArchNote = "HyperOS bundles Location inside gms.persistent & location.fused / com.xiaomi.location.fused (no standalone app icon like OriginOS).",
+        originOsArchNote = "Vivo / iQOO OriginOS does not use Xiaomi's MILLET table — using Shizuku + PEM background power & Autostart shortcuts.",
+        colorOsArchNote = "OPPO / Realme ColorOS uses Athena / Hans freezer instead of MILLET — use Auto-launch & Background Activity shortcuts below.",
+        openOemAutostartButton = { romType ->
+            when (romType) {
+                ChineseRomType.HYPEROS_MIUI -> "Autostart (HyperOS)"
+                ChineseRomType.ORIGINOS_FUNTOUCH -> "Autostart (OriginOS)"
+                ChineseRomType.COLOROS_REALME -> "Auto-launch (ColorOS / Realme)"
+                ChineseRomType.GENERIC_ANDROID -> "Autostart Settings"
+            }
+        },
+        openOemBackgroundButton = { romType ->
+            when (romType) {
+                ChineseRomType.HYPEROS_MIUI -> "GMS Battery (No restrictions)"
+                ChineseRomType.ORIGINOS_FUNTOUCH -> "High Background Power (PEM)"
+                ChineseRomType.COLOROS_REALME -> "Allow Background (Athena)"
+                ChineseRomType.GENERIC_ANDROID -> "GMS Battery Settings"
+            }
+        },
         openAppDetailsButton = "App Info & Battery",
         instantMilletUpdatedToast = "MILLET_NO_RESTRICT_APP updated immediately!",
         searchAppsHint = "Search applications...",
