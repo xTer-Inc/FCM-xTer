@@ -11,6 +11,10 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
@@ -19,9 +23,14 @@ import android.provider.Settings
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.net.InetSocketAddress
 import java.util.Locale
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.SSLSocketFactory
 
 data class InstalledAppInfo(
     val packageName: String,
@@ -65,6 +74,15 @@ data class DeviceProtectionSnapshot(
         get() = !writeSettingsGranted || !batteryOptimizationIgnored
 }
 
+data class FcmWakeResult(
+    val broadcastsSent: Int,
+    val networkConnected: Boolean,
+    val mtalkReachable: Boolean,
+    val latencyMs: Long,
+    val errorMessage: String? = null
+)
+
+    // Note: helper classes above; SystemProtectionHelper starts below
 object SystemProtectionHelper {
 
     const val APP_PACKAGE = "com.xter.fcmxter"
@@ -78,6 +96,9 @@ object SystemProtectionHelper {
     const val MILLET_KEY = "MILLET_NO_RESTRICT_APP"
     const val LEGACY_MILLET_KEY = "millet_no_restrict"
 
+    const val MTALK_HOST = "mtalk.google.com"
+    const val MTALK_PORT = 5228
+
     val FCM_HEARTBEAT_ACTIONS = listOf(
         "com.google.android.intent.action.GTALK_HEARTBEAT",
         "com.google.android.intent.action.MCS_MCS_CONNECTION_SERVICE",
@@ -86,8 +107,7 @@ object SystemProtectionHelper {
         "com.google.android.c2dm.intent.REGISTER"
     )
 
-    val BASE_MILLET_PACKAGES = listOf(
-        APP_PACKAGE,
+    val MANDATORY_CORE_MILLET_PACKAGES = listOf(
         GMS_PACKAGE,
         "com.google.android.gms.persistent",
         GSF_PACKAGE,
@@ -96,7 +116,11 @@ object SystemProtectionHelper {
         ADM_PACKAGE,
         "com.google.android.apps.maps",
         VENDING_PACKAGE,
-        "io.github.muntashirakon.setedit",
+        APP_PACKAGE,
+        "io.github.muntashirakon.setedit"
+    )
+
+    val BASE_MILLET_PACKAGES = (MANDATORY_CORE_MILLET_PACKAGES + listOf(
         "com.github.android",
         "com.google.android.googlequicksearchbox",
         "com.hhglass.widget",
@@ -108,7 +132,7 @@ object SystemProtectionHelper {
         "com.zing.zalo",
         "com.google.android.apps.bard",
         "com.mbmobile"
-    )
+    )).distinct()
 
     fun isXiaomiDevice(): Boolean {
         val manufacturer = Build.MANUFACTURER.orEmpty().lowercase(Locale.ROOT)
@@ -184,7 +208,7 @@ object SystemProtectionHelper {
         packagesToAdd: Collection<String>
     ): String {
         val existing = parseMilletPackages(existingRaw)
-        val combined = (BASE_MILLET_PACKAGES + existing + packagesToAdd)
+        val combined = (MANDATORY_CORE_MILLET_PACKAGES + BASE_MILLET_PACKAGES + existing + packagesToAdd)
             .map { it.trim() }
             .filter { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
         return combined.distinct().joinToString(",")
@@ -303,8 +327,7 @@ object SystemProtectionHelper {
         val fcmZeroWhitelisted = milletContainsApp || batteryIgnored
         val (autostartSupported, autostartGranted) = checkMiuiAutostart(context)
         val selfMaint = writeSettings || hasWriteSecureSettings(context)
-        val gmsReady = entries.contains(GMS_PACKAGE) &&
-            (entries.contains(LOCATION_PACKAGE) || entries.contains(FUSED_LOCATION_PACKAGE))
+        val gmsReady = entries.contains(GMS_PACKAGE) && entries.contains(FUSED_LOCATION_PACKAGE)
 
         return DeviceProtectionSnapshot(
             fcmZeroWhitelisted = fcmZeroWhitelisted,
@@ -367,18 +390,103 @@ object SystemProtectionHelper {
 
     fun wakeFcmNow(context: Context): Int {
         var sentCount = 0
+        val explicitTargets = listOf(GMS_PACKAGE, GSF_PACKAGE)
+        val priorityActions = listOf(
+            "com.google.android.intent.action.GTALK_HEARTBEAT",
+            "com.google.android.intent.action.MCS_MCS_CONNECTION_SERVICE"
+        )
+        priorityActions.forEach { action ->
+            explicitTargets.forEach { targetPkg ->
+                try {
+                    context.sendBroadcast(Intent(action).apply {
+                        setPackage(targetPkg)
+                        addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
+                    })
+                    sentCount++
+                } catch (_: Throwable) {
+                }
+            }
+        }
         FCM_HEARTBEAT_ACTIONS.forEach { action ->
-            runCatching {
+            try {
                 context.sendBroadcast(Intent(action).apply {
                     setPackage(GMS_PACKAGE)
+                    addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
                 })
                 sentCount++
+            } catch (_: Throwable) {
             }
-            runCatching {
-                context.sendBroadcast(Intent(action))
+            try {
+                context.sendBroadcast(Intent(action).apply {
+                    addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
+                })
+            } catch (_: Throwable) {
             }
         }
         return sentCount
+    }
+
+    suspend fun wakeFcmAndProbeMtalk(context: Context): FcmWakeResult = withContext(Dispatchers.IO) {
+        val broadcastsSent = wakeFcmNow(context)
+
+        var networkConnected = false
+        try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            if (cm != null) {
+                val activeNet = cm.activeNetwork
+                val caps = activeNet?.let { cm.getNetworkCapabilities(it) }
+                networkConnected = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+                runCatching { cm.reportNetworkConnectivity(activeNet, true) }
+
+                if (!networkConnected) {
+                    val netReady = CompletableDeferred<Boolean>()
+                    val request = NetworkRequest.Builder()
+                        .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                        .build()
+                    val callback = object : ConnectivityManager.NetworkCallback() {
+                        override fun onAvailable(network: Network) {
+                            netReady.complete(true)
+                        }
+                    }
+                    runCatching { cm.requestNetwork(request, callback) }
+                    networkConnected = withTimeoutOrNull(450L) { netReady.await() } ?: false
+                    runCatching { cm.unregisterNetworkCallback(callback) }
+                }
+            }
+        } catch (_: Throwable) {
+        }
+
+        var mtalkReachable = false
+        var latencyMs = 0L
+        var errorMessage: String? = null
+        val startMs = System.currentTimeMillis()
+        var socket: SSLSocket? = null
+        try {
+            val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
+            val rawSocket = factory.createSocket() as SSLSocket
+            socket = rawSocket
+            rawSocket.soTimeout = 1500
+            rawSocket.connect(InetSocketAddress(MTALK_HOST, MTALK_PORT), 1500)
+            rawSocket.startHandshake()
+            latencyMs = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
+            mtalkReachable = true
+        } catch (t: Throwable) {
+            latencyMs = (System.currentTimeMillis() - startMs).coerceAtLeast(0L)
+            errorMessage = t.localizedMessage ?: t.javaClass.simpleName
+        } finally {
+            try {
+                socket?.close()
+            } catch (_: Throwable) {
+            }
+        }
+
+        FcmWakeResult(
+            broadcastsSent = broadcastsSent,
+            networkConnected = networkConnected,
+            mtalkReachable = mtalkReachable,
+            latencyMs = latencyMs,
+            errorMessage = errorMessage
+        )
     }
 
     fun checkGmsAndLocationStatus(context: Context): GmsDiagnosticStatus {
@@ -392,8 +500,7 @@ object SystemProtectionHelper {
 
         val currentMillet = readMilletNoRestrict(context)
         val packages = parseMilletPackages(currentMillet)
-        val gmsWhitelisted = packages.contains(GMS_PACKAGE) &&
-            (packages.contains(LOCATION_PACKAGE) || packages.contains(FUSED_LOCATION_PACKAGE))
+        val gmsWhitelisted = packages.contains(GMS_PACKAGE) && packages.contains(FUSED_LOCATION_PACKAGE)
 
         return GmsDiagnosticStatus(
             gmsInstalled = gmsInstalled,

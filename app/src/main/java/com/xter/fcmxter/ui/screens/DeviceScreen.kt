@@ -1,5 +1,10 @@
 package com.xter.fcmxter.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +28,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Refresh
@@ -45,13 +49,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.xter.fcmxter.BuildConfig
 import com.xter.fcmxter.system.DeviceProtectionSnapshot
+import com.xter.fcmxter.system.FcmWakeResult
 import com.xter.fcmxter.ui.AppStrings
 import com.xter.fcmxter.ui.components.GlowingPillButton
 import com.xter.fcmxter.ui.components.LiquidGlassCard
@@ -63,6 +70,7 @@ import com.xter.fcmxter.update.OtaUpdateState
 fun DeviceScreen(
     strings: AppStrings,
     snapshot: DeviceProtectionSnapshot,
+    mtalkWakeResult: FcmWakeResult?,
     otaUpdateState: OtaUpdateState,
     onProtectNow: () -> Unit,
     onOpenMiuiAutostart: () -> Unit,
@@ -78,6 +86,12 @@ fun DeviceScreen(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLiquidPalette.current
+    val context = LocalContext.current
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {
+        onTogglePersistentNotification(true)
+    }
     val heroColor = when {
         snapshot.isOverallProtected -> palette.statusGreen
         snapshot.writeSettingsGranted -> palette.statusAmber
@@ -326,7 +340,19 @@ fun DeviceScreen(
                             title = strings.persistentNotificationTitle,
                             subtitle = strings.persistentNotificationDesc,
                             checked = snapshot.persistentNotificationActive,
-                            onCheckedChange = onTogglePersistentNotification,
+                            onCheckedChange = { wantEnabled ->
+                                if (wantEnabled &&
+                                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.POST_NOTIFICATIONS
+                                    ) != PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    onTogglePersistentNotification(wantEnabled)
+                                }
+                            },
                             testTag = "persistent_notification_switch"
                         )
                     }
@@ -345,6 +371,35 @@ fun DeviceScreen(
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
+
+                        if (mtalkWakeResult != null) {
+                            val pillColor = if (mtalkWakeResult.mtalkReachable) palette.statusGreen else palette.statusAmber
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(pillColor.copy(alpha = 0.14f))
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = if (mtalkWakeResult.mtalkReachable) Icons.Filled.CheckCircle else Icons.Filled.Warning,
+                                    contentDescription = null,
+                                    tint = pillColor,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (mtalkWakeResult.mtalkReachable) {
+                                        strings.mtalkReachableStatus(mtalkWakeResult.latencyMs)
+                                    } else {
+                                        strings.mtalkUnreachableStatus
+                                    },
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFontFamily),
+                                    color = pillColor
+                                )
+                            }
+                        }
 
                         OutlinedButton(
                             onClick = onOpenFcmDiagnostics,

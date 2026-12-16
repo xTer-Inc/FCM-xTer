@@ -31,18 +31,17 @@ jobs:
         run: ./gradlew assembleDebug
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-xTer-v1.0.1.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-xTer-v1.0.2.apk
 
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.1
-          name: FCM xTer v1.0.1
+          tag_name: v1.0.2.${{ github.run_number }}
+          name: FCM xTer v1.0.2 (Build ${{ github.run_number }})
           body: |
-            ### Có gì mới trong FCM xTer v1.0.1:
-            - **Icon chuông xTer hiển thị trọn vẹn:** Căn lại tỷ lệ Adaptive Icon (`inset="16%"`) trên nền `#140E2A` giúp toàn bộ quai chuông, quả lắc và chữ `xTer` không bị cắt viền.
-            - **Thanh điều hướng Liquid Glass trượt kiểu Apple:** Icon trên, chữ đầy đủ bên dưới, hỗ trợ nhấn giữ và trượt ngang mượt mà cùng phản hồi rung nhẹ.
-            - **Bảng trạng thái xanh tối ưu & đo chuẩn:** Kiểm tra chính xác quyền sửa hệ thống, chạy nền không hạn chế và `MILLET_NO_RESTRICT_APP` (GMS + Location), hiển thị banner xanh Emerald khi đã bảo vệ tối ưu.
-            - **Tự động cập nhật OTA qua GitHub Releases:** Tự kiểm tra bản mới, tự động dọn APK cũ trong bộ nhớ đệm trước khi tải và cài đặt trực tiếp chỉ với 1 chạm.
-            - **Sửa cắt chữ trên tab Thiết bị & giữ nguyên SetEdit + Chẩn đoán FCM (`mtalk.google.com:5228`).**
-          files: FCM-xTer-v1.0.1.apk
+            ### Có gì mới trong FCM xTer v1.0.2:
+            - **Ép whitelist lõi GMS & Vị trí mạnh mẽ:** Tự động ghi đầy đủ `gms`, `gms.persistent`, `gsf`, `location`, `location.fused`, `adm`, `maps`, `vending`, `fcmxter` và `setedit` vào `MILLET_NO_RESTRICT_APP`, đồng thời hiển thị trạng thái **GMS & Vị trí: Đã có** chuẩn xác.
+            - **Động cơ đánh thức FCM đa tầng & đo ping `mtalk.google.com:5228`:** Gửi broadcast trực tiếp tới GMS + GSF, làm mới kết nối `ConnectivityManager` và kiểm tra TLS socket tới `mtalk.google.com:5228` với độ trễ thời gian thực ngay trên giao diện.
+            - **Dịch vụ giữ nhịp liên tục bền bỉ (`specialUse` + `START_STICKY`):** Lưu trạng thái bật/tắt bằng `SharedPreferences`, xin quyền thông báo Android 13+, tự phục hồi khi vuốt xóa app khỏi Đa nhiệm và gửi nhịp tim FCM định kỳ mỗi 4 phút.
+            - **Cửa sổ cập nhật OTA Liquid Glass chính giữa màn hình:** Hiển thị hộp thoại **Tải xuống / Hủy**, tự dọn APK cũ trong bộ nhớ đệm, theo dõi % tiến trình và **Cập nhật ngay** kèm đóng sạch app để cài bản mới.
+          files: FCM-xTer-v1.0.2.apk

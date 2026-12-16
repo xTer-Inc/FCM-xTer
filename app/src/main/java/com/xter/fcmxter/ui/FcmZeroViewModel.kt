@@ -18,6 +18,7 @@ import com.xter.fcmxter.setedit.SetEditRepository
 import com.xter.fcmxter.setedit.SettingItem
 import com.xter.fcmxter.setedit.SettingTable
 import com.xter.fcmxter.system.DeviceProtectionSnapshot
+import com.xter.fcmxter.system.FcmWakeResult
 import com.xter.fcmxter.system.GmsDiagnosticStatus
 import com.xter.fcmxter.system.InstalledAppInfo
 import com.xter.fcmxter.system.SystemProtectionHelper
@@ -112,6 +113,9 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     private val _showUpdateDialog = MutableStateFlow(false)
     val showUpdateDialog: StateFlow<Boolean> = _showUpdateDialog.asStateFlow()
 
+    private val _mtalkWakeResult = MutableStateFlow<FcmWakeResult?>(null)
+    val mtalkWakeResult: StateFlow<FcmWakeResult?> = _mtalkWakeResult.asStateFlow()
+
     private val _events = MutableSharedFlow<String>()
     val events: SharedFlow<String> = _events.asSharedFlow()
 
@@ -119,17 +123,33 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
 
     init {
         GitHubUpdateManager.cleanOldApkUpdates(application)
+        ensureKeepAliveServiceSynced(application)
         registerMilletContentObserver()
         autoMergeMilletIfPermitted()
         refreshSnapshot()
         loadInstalledApps()
         loadSettingsForCurrentTable()
         checkForUpdates(isManual = false)
+        probeMtalkQuietly()
 
         viewModelScope.launch {
             preferences.collect {
                 refreshSnapshot()
             }
+        }
+    }
+
+    private fun ensureKeepAliveServiceSynced(app: Application) {
+        val persisted = PreferencesRepository.isKeepAliveEnabledSync(app)
+        if (persisted && !FcmKeepAliveService.isRunning) {
+            FcmKeepAliveService.start(app)
+        }
+    }
+
+    private fun probeMtalkQuietly() {
+        viewModelScope.launch {
+            val result = SystemProtectionHelper.wakeFcmAndProbeMtalk(getApplication())
+            _mtalkWakeResult.value = result
         }
     }
 
@@ -189,9 +209,11 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun onAppResumed() {
+        val app = getApplication<Application>()
+        ensureKeepAliveServiceSynced(app)
         autoMergeMilletIfPermitted()
         refreshSnapshot()
-        _isVietnamRegion.value = VietnamRegionDetector.detectFastSync(getApplication())
+        _isVietnamRegion.value = VietnamRegionDetector.detectFastSync(app)
         if (currentTab.value == MainTab.SetEdit) {
             loadSettingsForCurrentTable()
         }
@@ -251,11 +273,32 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         val app = getApplication<Application>()
         val success = SystemProtectionHelper.launchFcmDiagnostics(app)
         viewModelScope.launch {
+            val result = SystemProtectionHelper.wakeFcmAndProbeMtalk(app)
+            _mtalkWakeResult.value = result
             if (success) {
-                _events.emit(currentStrings().fcmWakeSentToast)
+                val msg = if (result.mtalkReachable) {
+                    currentStrings().mtalkReachableStatus(result.latencyMs)
+                } else {
+                    currentStrings().fcmWakeSentToast
+                }
+                _events.emit(msg)
             } else {
                 _events.emit(currentStrings().fcmDiagnosticsMissingToast)
             }
+        }
+    }
+
+    fun wakeFcmAndProbe() {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val result = SystemProtectionHelper.wakeFcmAndProbeMtalk(app)
+            _mtalkWakeResult.value = result
+            val msg = if (result.mtalkReachable) {
+                "${currentStrings().mtalkReachableStatus(result.latencyMs)} • ${currentStrings().fcmWakeSentToast}"
+            } else {
+                currentStrings().fcmWakeSentToast
+            }
+            _events.emit(msg)
         }
     }
 
@@ -348,10 +391,12 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
 
     fun refreshSnapshot() {
         val app = getApplication<Application>()
+        val keepAlivePersisted = PreferencesRepository.isKeepAliveEnabledSync(app) ||
+            preferences.value.persistentNotificationEnabled
         val snapshot = SystemProtectionHelper.getProtectionSnapshot(
             context = app,
             autoProtectionEnabled = preferences.value.autoProtectionEnabled,
-            persistentNotificationActive = FcmKeepAliveService.isRunning
+            persistentNotificationActive = keepAlivePersisted || FcmKeepAliveService.isRunning
         )
         _protectionSnapshot.value = snapshot
         val gmsStatus = SystemProtectionHelper.checkGmsAndLocationStatus(app)
@@ -376,9 +421,10 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun togglePersistentNotification(enabled: Boolean) {
+        val app = getApplication<Application>()
+        PreferencesRepository.setKeepAliveEnabledSync(app, enabled)
         viewModelScope.launch {
             prefsRepo.setPersistentNotificationEnabled(enabled)
-            val app = getApplication<Application>()
             if (enabled) {
                 FcmKeepAliveService.start(app)
             } else {
@@ -419,10 +465,15 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
                 app,
                 preferences.value.selectedPackages
             )
-            SystemProtectionHelper.wakeFcmNow(app)
+            val wakeResult = SystemProtectionHelper.wakeFcmAndProbeMtalk(app)
+            _mtalkWakeResult.value = wakeResult
             refreshSnapshot()
             val msg = if (ok) {
-                currentStrings().protectNowSuccessToast
+                if (wakeResult.mtalkReachable) {
+                    "${currentStrings().protectNowSuccessToast} (${currentStrings().mtalkReachableStatus(wakeResult.latencyMs)})"
+                } else {
+                    currentStrings().protectNowSuccessToast
+                }
             } else {
                 currentStrings().heroNeedsAttentionDesc
             }
@@ -526,10 +577,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
             }
             downloadResult.onSuccess { apkFile ->
                 _otaUpdateState.value = OtaUpdateState.ReadyToInstall(release, apkFile)
-                val launched = GitHubUpdateManager.launchApkInstaller(app, apkFile)
-                if (!launched) {
-                    _events.emit(currentStrings().updatePermissionNote)
-                }
+                _showUpdateDialog.value = true
             }.onFailure { err ->
                 val msg = "${currentStrings().updateErrorPrefix}${err.localizedMessage ?: "Download error"}"
                 _otaUpdateState.value = OtaUpdateState.Error(msg)
@@ -538,12 +586,14 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun installDownloadedApk() {
+    fun installDownloadedApk(onLaunchedInstaller: () -> Unit = {}) {
         val state = _otaUpdateState.value
         if (state is OtaUpdateState.ReadyToInstall) {
             val app = getApplication<Application>()
             val launched = GitHubUpdateManager.launchApkInstaller(app, state.apkFile)
-            if (!launched) {
+            if (launched) {
+                onLaunchedInstaller()
+            } else {
                 viewModelScope.launch {
                     _events.emit(currentStrings().updatePermissionNote)
                 }

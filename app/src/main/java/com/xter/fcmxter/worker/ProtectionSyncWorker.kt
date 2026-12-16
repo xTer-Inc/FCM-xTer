@@ -50,7 +50,12 @@ class ProtectionSyncWorker(
                 applicationContext,
                 prefs.selectedPackages
             )
-            SystemProtectionHelper.wakeFcmNow(applicationContext)
+            SystemProtectionHelper.wakeFcmAndProbeMtalk(applicationContext)
+        }
+        val keepAliveEnabled = PreferencesRepository.isKeepAliveEnabledSync(applicationContext) ||
+            prefs.persistentNotificationEnabled
+        if (keepAliveEnabled && !com.xter.fcmxter.service.FcmKeepAliveService.isRunning) {
+            com.xter.fcmxter.service.FcmKeepAliveService.start(applicationContext)
         }
         return Result.success()
     }

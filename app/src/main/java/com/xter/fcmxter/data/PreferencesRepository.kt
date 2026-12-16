@@ -75,6 +75,7 @@ class PreferencesRepository(private val context: Context) {
     suspend fun setAutoProtectionEnabled(enabled: Boolean) = setAutoProtection(enabled)
 
     suspend fun setPersistentNotification(enabled: Boolean) {
+        setKeepAliveEnabledSync(context, enabled)
         context.dataStore.edit { it[Keys.PERSISTENT_NOTIFICATION] = enabled }
     }
 
@@ -92,5 +93,24 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setXiaomiPromptCompleted(completed: Boolean) {
         context.dataStore.edit { it[Keys.XIAOMI_PROMPT_COMPLETED] = completed }
+    }
+
+    companion object {
+        private const val KEEPALIVE_PREFS_NAME = "fcm_xter_keepalive_prefs"
+        const val KEY_KEEP_ALIVE_ENABLED = "keep_alive_enabled"
+
+        fun isKeepAliveEnabledSync(context: Context): Boolean {
+            return context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_KEEP_ALIVE_ENABLED, false)
+        }
+
+        fun setKeepAliveEnabledSync(context: Context, enabled: Boolean) {
+            context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_KEEP_ALIVE_ENABLED, enabled)
+                .commit()
+        }
     }
 }

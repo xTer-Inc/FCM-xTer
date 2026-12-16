@@ -52,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xter.fcmxter.system.DeviceProtectionSnapshot
+import com.xter.fcmxter.system.FcmWakeResult
 import com.xter.fcmxter.system.GmsDiagnosticStatus
 import com.xter.fcmxter.system.InstalledAppInfo
 import com.xter.fcmxter.ui.AppStrings
@@ -66,6 +67,7 @@ fun HomeScreen(
     strings: AppStrings,
     homeState: HomeUiState,
     snapshot: DeviceProtectionSnapshot,
+    mtalkWakeResult: FcmWakeResult?,
     selectedPackages: Set<String>,
     onSearchQueryChange: (String) -> Unit,
     onToggleShowSystemApps: () -> Unit,
@@ -128,6 +130,7 @@ fun HomeScreen(
                             FcmDiagnosticsCard(
                                 strings = strings,
                                 gmsStatus = homeState.gmsStatus,
+                                mtalkWakeResult = mtalkWakeResult,
                                 onLaunchFcmDiagnostics = onLaunchFcmDiagnostics,
                                 onOpenGmsBatterySettings = onOpenGmsBatterySettings
                             )
@@ -277,6 +280,7 @@ fun HomeScreen(
 private fun FcmDiagnosticsCard(
     strings: AppStrings,
     gmsStatus: GmsDiagnosticStatus,
+    mtalkWakeResult: FcmWakeResult?,
     onLaunchFcmDiagnostics: () -> Unit,
     onOpenGmsBatterySettings: () -> Unit
 ) {
@@ -333,10 +337,22 @@ private fun FcmDiagnosticsCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                val mtalkLabel = when {
+                    mtalkWakeResult?.mtalkReachable == true ->
+                        strings.mtalkReachableStatus(mtalkWakeResult.latencyMs)
+                    mtalkWakeResult != null && !mtalkWakeResult.mtalkReachable ->
+                        strings.mtalkUnreachableStatus
+                    else -> "mtalk.google.com:5228"
+                }
+                val mtalkColor = when {
+                    mtalkWakeResult == null -> palette.statusGreen
+                    mtalkWakeResult.mtalkReachable -> palette.statusGreen
+                    else -> palette.statusAmber
+                }
                 StatusBadgePill(
                     icon = Icons.Filled.CheckCircle,
-                    label = "mtalk.google.com:5228",
-                    color = palette.statusGreen,
+                    label = mtalkLabel,
+                    color = mtalkColor,
                     modifier = Modifier.weight(1f)
                 )
                 StatusBadgePill(

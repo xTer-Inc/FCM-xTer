@@ -1,5 +1,6 @@
 package com.xter.fcmxter.service
 
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -16,18 +17,23 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.xter.fcmxter.MainActivity
 import com.xter.fcmxter.R
 import com.xter.fcmxter.data.PreferencesRepository
+import com.xter.fcmxter.receiver.BootAndProtectionReceiver
 import com.xter.fcmxter.system.SystemProtectionHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class FcmKeepAliveService : Service() {
@@ -37,23 +43,31 @@ class FcmKeepAliveService : Service() {
         const val NOTIFICATION_ID = 1001
         const val ACTION_START = "com.xter.fcmxter.ACTION_START_KEEPALIVE"
         const val ACTION_STOP = "com.xter.fcmxter.ACTION_STOP_KEEPALIVE"
+        const val ACTION_RESTART_KEEPALIVE = "com.xter.fcmxter.ACTION_RESTART_KEEPALIVE"
+        private const val HEARTBEAT_INTERVAL_MS = 4 * 60_000L
 
         @Volatile
         var isRunning: Boolean = false
             private set
 
         fun start(context: Context) {
+            PreferencesRepository.setKeepAliveEnabledSync(context, true)
             val intent = Intent(context, FcmKeepAliveService::class.java).apply {
                 action = ACTION_START
             }
-            ContextCompat.startForegroundService(context, intent)
+            runCatching {
+                ContextCompat.startForegroundService(context, intent)
+            }
         }
 
         fun stop(context: Context) {
+            PreferencesRepository.setKeepAliveEnabledSync(context, false)
             val intent = Intent(context, FcmKeepAliveService::class.java).apply {
                 action = ACTION_STOP
             }
-            context.startService(intent)
+            runCatching {
+                context.startService(intent)
+            }
         }
     }
 
@@ -61,6 +75,7 @@ class FcmKeepAliveService : Service() {
     private lateinit var preferencesRepository: PreferencesRepository
     private var milletObserver: ContentObserver? = null
     private var screenUnlockReceiver: BroadcastReceiver? = null
+    private var heartbeatJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -72,32 +87,44 @@ class FcmKeepAliveService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            PreferencesRepository.setKeepAliveEnabledSync(applicationContext, false)
             isRunning = false
+            heartbeatJob?.cancel()
+            heartbeatJob = null
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
         }
 
         val notification = buildNotification()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
                 NOTIFICATION_ID,
                 notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
             )
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
         isRunning = true
+        PreferencesRepository.setKeepAliveEnabledSync(applicationContext, true)
 
-        serviceScope.launch {
-            enforceProtectionNow()
-        }
+        startHeartbeatLoop()
         return START_STICKY
     }
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        if (PreferencesRepository.isKeepAliveEnabledSync(applicationContext)) {
+            scheduleImmediateRestart()
+        }
+    }
+
     override fun onDestroy() {
+        val shouldRestart = PreferencesRepository.isKeepAliveEnabledSync(applicationContext)
         isRunning = false
+        heartbeatJob?.cancel()
+        heartbeatJob = null
         milletObserver?.let {
             runCatching { contentResolver.unregisterContentObserver(it) }
         }
@@ -107,17 +134,51 @@ class FcmKeepAliveService : Service() {
         }
         screenUnlockReceiver = null
         serviceScope.cancel()
+        if (shouldRestart) {
+            scheduleImmediateRestart()
+        }
         super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun startHeartbeatLoop() {
+        if (heartbeatJob?.isActive == true) return
+        heartbeatJob = serviceScope.launch {
+            while (isActive) {
+                runCatching { enforceProtectionAndWake() }
+                delay(HEARTBEAT_INTERVAL_MS)
+            }
+        }
+    }
+
+    private fun scheduleImmediateRestart() {
+        runCatching {
+            val restartIntent = Intent(applicationContext, BootAndProtectionReceiver::class.java).apply {
+                action = ACTION_RESTART_KEEPALIVE
+            }
+            val pendingIntent = PendingIntent.getBroadcast(
+                applicationContext,
+                2002,
+                restartIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val alarmManager = getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+            alarmManager?.set(
+                AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                SystemClock.elapsedRealtime() + 800L,
+                pendingIntent
+            )
+            sendBroadcast(restartIntent)
+        }
+    }
 
     private fun registerScreenUnlockReceiver() {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 if (intent?.action == Intent.ACTION_USER_PRESENT) {
                     serviceScope.launch {
-                        enforceProtectionNow()
+                        enforceProtectionAndWake()
                     }
                 }
             }
@@ -138,7 +199,7 @@ class FcmKeepAliveService : Service() {
             override fun onChange(selfChange: Boolean, uri: Uri?) {
                 super.onChange(selfChange, uri)
                 serviceScope.launch {
-                    enforceProtectionNow()
+                    enforceProtectionAndWake()
                 }
             }
         }
@@ -167,15 +228,13 @@ class FcmKeepAliveService : Service() {
         }
     }
 
-    private suspend fun enforceProtectionNow() {
+    private suspend fun enforceProtectionAndWake() {
         val prefs = preferencesRepository.preferencesFlow.first()
-        if (prefs.autoProtectionEnabled) {
-            SystemProtectionHelper.enforceMilletWhitelistLocally(
-                applicationContext,
-                prefs.selectedPackages
-            )
-            SystemProtectionHelper.wakeFcmNow(applicationContext)
-        }
+        SystemProtectionHelper.enforceMilletWhitelistLocally(
+            applicationContext,
+            prefs.selectedPackages
+        )
+        SystemProtectionHelper.wakeFcmAndProbeMtalk(applicationContext)
     }
 
     private fun ensureNotificationChannel() {
@@ -211,6 +270,7 @@ class FcmKeepAliveService : Service() {
             .setOngoing(true)
             .setSilent(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setContentIntent(pendingIntent)
             .build()
     }

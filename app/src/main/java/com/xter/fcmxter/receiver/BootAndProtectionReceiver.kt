@@ -18,7 +18,8 @@ class BootAndProtectionReceiver : BroadcastReceiver() {
         if (action == Intent.ACTION_BOOT_COMPLETED ||
             action == Intent.ACTION_LOCKED_BOOT_COMPLETED ||
             action == Intent.ACTION_USER_PRESENT ||
-            action == Intent.ACTION_MY_PACKAGE_REPLACED
+            action == Intent.ACTION_MY_PACKAGE_REPLACED ||
+            action == FcmKeepAliveService.ACTION_RESTART_KEEPALIVE
         ) {
             val pendingResult = goAsync()
             CoroutineScope(Dispatchers.IO).launch {
@@ -32,12 +33,14 @@ class BootAndProtectionReceiver : BroadcastReceiver() {
                             appCtx,
                             prefs.selectedPackages
                         )
-                        SystemProtectionHelper.wakeFcmNow(appCtx)
-                        if (action != Intent.ACTION_USER_PRESENT) {
+                        SystemProtectionHelper.wakeFcmAndProbeMtalk(appCtx)
+                        if (action != Intent.ACTION_USER_PRESENT && action != FcmKeepAliveService.ACTION_RESTART_KEEPALIVE) {
                             ProtectionSyncWorker.schedule(appCtx)
                         }
                     }
-                    if (prefs.persistentNotificationEnabled && action != Intent.ACTION_USER_PRESENT) {
+                    val keepAliveEnabled = PreferencesRepository.isKeepAliveEnabledSync(appCtx) ||
+                        prefs.persistentNotificationEnabled
+                    if (keepAliveEnabled && (action != Intent.ACTION_USER_PRESENT || !FcmKeepAliveService.isRunning)) {
                         FcmKeepAliveService.start(appCtx)
                     }
                 } finally {
