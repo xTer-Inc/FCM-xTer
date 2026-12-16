@@ -228,8 +228,10 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             val app = getApplication<Application>()
             val result = withContext(Dispatchers.IO) {
-                if (SystemProtectionHelper.canSelfMaintainWhitelist(app)) {
-                    SystemProtectionHelper.writeMilletWhitelist(
+                if (SystemProtectionHelper.canSelfMaintainWhitelist(app) ||
+                    SystemProtectionHelper.isLegacyWriteSettingsTarget(app)
+                ) {
+                    SetEditSettingsHelper.writeMilletWhitelist(
                         app,
                         preferences.value.selectedPackages
                     )
@@ -649,11 +651,6 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             val app = getApplication<Application>()
             val canWrite = SystemProtectionHelper.canSelfMaintainWhitelist(app)
-            if (!canWrite) {
-                openManageWriteSettings()
-                _events.emit(currentStrings().heroNeedsAttentionDesc)
-                return@launch
-            }
 
             withContext(Dispatchers.IO) {
                 SetEditSettingsHelper.writeMilletWhitelist(
@@ -686,13 +683,19 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
                     str.protectNowSuccessToast
                 }
                 _events.emit(msg)
+            } else if (!canWrite) {
+                openManageWriteSettings()
+                _events.emit(str.heroNeedsAttentionDesc)
             } else {
                 val showFallback = !SystemProtectionHelper.hasWriteSecureSettings(app) &&
                     !SystemProtectionHelper.isShizukuGranted()
                 if (showFallback && _protectionSnapshot.value.romProfile.usesMilletTable) {
                     _showDiagnosticSheet.value = SetEditSettingsHelper.generateAdbCommand(app)
                 }
-                val partial = "${str.gmsLocationMissingBadge(verifiedAfterDelay.coreGmsFoundCount, verifiedAfterDelay.coreGmsTotalCount)}"
+                val partial = str.gmsLocationMissingBadge(
+                    verifiedAfterDelay.coreGmsFoundCount,
+                    verifiedAfterDelay.coreGmsTotalCount
+                )
                 _events.emit(partial)
             }
         }

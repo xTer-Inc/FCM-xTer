@@ -15,9 +15,10 @@ android {
   defaultConfig {
     applicationId = "com.xter.fcmxter"
     minSdk = 24
-    targetSdk = 36
-    versionCode = 1216
-    versionName = "1.2.16"
+    //noinspection ExpiredTargetSdkVersion
+    targetSdk = 22
+    versionCode = 1217
+    versionName = "1.2.17"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

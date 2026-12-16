@@ -1,9 +1,7 @@
 package com.xter.fcmxter
 
 import android.app.Activity
-import android.content.Context
 import android.os.Bundle
-import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -33,19 +31,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.core.app.ActivityCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xter.fcmxter.service.FcmNetworkPulseVpnService
-import com.xter.fcmxter.system.ChineseRomEngine
-import com.xter.fcmxter.system.ChineseRomType
-import com.xter.fcmxter.system.SystemProtectionHelper
 import com.xter.fcmxter.ui.FcmZeroViewModel
 import com.xter.fcmxter.ui.MainTab
-import android.content.pm.PackageManager
-import androidx.core.content.ContextCompat
 import com.xter.fcmxter.ui.components.LanguagePickerDialog
 import com.xter.fcmxter.ui.components.LiquidGlassBottomBar
 import com.xter.fcmxter.ui.components.LiquidGlassTopBar
@@ -64,69 +56,12 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
 
     private val viewModel: FcmZeroViewModel by viewModels()
-    private var launchHyperOsSheetAfterBatch = false
-
-    companion object {
-        private const val PREFS_FIRST_LAUNCH = "fcm_xter_first_launch_prefs"
-        private const val KEY_FIRST_LAUNCH_PERMS = "first_launch_perms_v1216"
-        private const val REQUEST_CODE_FIRST_LAUNCH_PERMS = 1216
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             FcmZeroApp(viewModel = viewModel)
-        }
-        window.decorView.post {
-            if (!isFinishing && !isDestroyed) {
-                triggerFirstLaunchUnifiedPermissions()
-            }
-        }
-    }
-
-    private fun triggerFirstLaunchUnifiedPermissions() {
-        try {
-            val prefs = getSharedPreferences(PREFS_FIRST_LAUNCH, Context.MODE_PRIVATE)
-            if (prefs.getBoolean(KEY_FIRST_LAUNCH_PERMS, false)) return
-            prefs.edit().putBoolean(KEY_FIRST_LAUNCH_PERMS, true).apply()
-
-            val isXiaomi = SystemProtectionHelper.isXiaomiDevice()
-            launchHyperOsSheetAfterBatch = isXiaomi
-
-            val batchPermissions = SystemProtectionHelper.getFirstLaunchBatchPermissions(
-                isXiaomi = isXiaomi
-            ).filter { perm ->
-                runCatching {
-                    ContextCompat.checkSelfPermission(this, perm) != PackageManager.PERMISSION_GRANTED
-                }.getOrDefault(false)
-            }.toTypedArray()
-
-            if (batchPermissions.isNotEmpty()) {
-                ActivityCompat.requestPermissions(this, batchPermissions, REQUEST_CODE_FIRST_LAUNCH_PERMS)
-            } else if (isXiaomi) {
-                launchHyperOsSheetAfterBatch = false
-                SystemProtectionHelper.openHyperOsUnifiedPermissionEditor(this)
-            }
-        } catch (_: Throwable) {
-            launchHyperOsSheetAfterBatch = false
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<String>,
-        grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQUEST_CODE_FIRST_LAUNCH_PERMS && launchHyperOsSheetAfterBatch) {
-            launchHyperOsSheetAfterBatch = false
-            if (SystemProtectionHelper.isXiaomiDevice() ||
-                ChineseRomEngine.detectRomProfile().romType == ChineseRomType.HYPEROS_MIUI
-            ) {
-                SystemProtectionHelper.openHyperOsUnifiedPermissionEditor(this)
-            }
         }
     }
 

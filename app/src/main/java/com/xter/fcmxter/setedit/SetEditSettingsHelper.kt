@@ -37,6 +37,7 @@ object SetEditSettingsHelper {
         val cr = appContext.contentResolver
         val writeSettings = SystemProtectionHelper.hasWriteSettings(appContext)
         val writeSecure = SystemProtectionHelper.hasWriteSecureSettings(appContext)
+        val isLegacyTarget = SystemProtectionHelper.isLegacyWriteSettingsTarget(appContext)
 
         val currentRaw = readSystemSettingDirect(appContext, MILLET_KEY)
             .ifBlank { SystemProtectionHelper.readMilletNoRestrict(appContext) }
@@ -46,7 +47,7 @@ object SetEditSettingsHelper {
             explicitlyUnchecked = explicitlyUnchecked
         )
 
-        if (!writeSettings && !writeSecure) {
+        if (!writeSettings && !writeSecure && !isLegacyTarget) {
             return SystemProtectionHelper.verifyMilletReadBack(
                 writeAttempted = false,
                 writtenValue = finalValue,
@@ -87,7 +88,9 @@ object SetEditSettingsHelper {
     fun putSystemSettingDirect(context: Context, key: String, value: String): Boolean {
         if (key.isBlank()) return false
         val appContext = context.applicationContext ?: context
-        if (!SystemProtectionHelper.canSelfMaintainWhitelist(appContext)) return false
+        if (!SystemProtectionHelper.canSelfMaintainWhitelist(appContext) &&
+            !SystemProtectionHelper.isLegacyWriteSettingsTarget(appContext)
+        ) return false
         isInternalWriteInProgress = true
         return try {
             executeMultiVectorSystemWrite(appContext, key, value, writeLegacyKeys = (key == MILLET_KEY))
@@ -228,7 +231,10 @@ object SetEditSettingsHelper {
             readBackValue = initialReadBack
         )
 
-        if (!verified.allCoreVerified && SystemProtectionHelper.canSelfMaintainWhitelist(appContext)) {
+        if (!verified.allCoreVerified &&
+            (SystemProtectionHelper.canSelfMaintainWhitelist(appContext) ||
+                SystemProtectionHelper.isLegacyWriteSettingsTarget(appContext))
+        ) {
             isInternalWriteInProgress = true
             try {
                 executeMultiVectorSystemWrite(appContext, MILLET_KEY, expectedValue)

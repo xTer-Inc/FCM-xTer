@@ -1,11 +1,11 @@
 <div align="center">
   <img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" width="110" height="110" alt="FCM xTer Logo" />
-  <h1>FCM xTer v1.2.16</h1>
-  <p><b>AOSP-Safe Startup & Hardenings + SetEdit-Grade Direct Settings.System Engine, Multi-Vector 5/5 HyperOS OS3/OS4 Anti-Strip Persistence, Universal Chinese ROM Suite & Markdown OTA</b><br/>
-  <i>Safe post-frame permission gating on AOSP & Pixel emulators, resolveActivity-guarded HyperOS unified permission sheet on Xiaomi/Redmi devices, multi-vector atomic writes, 250ms anti-strip verification with Shizuku/ADB 1-tap sheet, and 3-stage FCM Reconnect Engine</i></p>
+  <h1>FCM xTer v1.2.17</h1>
+  <p><b>Legacy <code>targetSdk = 22</code> HyperOS Self-Write Engine + <code>ScreenReceiver</code> Auto-Heal (<code>USER_PRESENT</code> & <code>BOOT_COMPLETED</code>), SetEdit-Grade <code>Settings.System</code> Engine, 5/5 GMS & Location Persistence, Universal Chinese ROM Suite & Markdown OTA</b><br/>
+  <i>Automatic first-launch HyperOS unified permission sheet via <code>targetSdk = 22</code> without Shizuku or ADB, crash-free AOSP/Pixel startup, <code>ScreenReceiver</code> unlock/boot auto-heal, 250ms anti-strip verification, and 3-stage FCM Reconnect Engine</i></p>
 
   <p>
-    <img src="https://img.shields.io/badge/Version-1.2.16-00C6FF?style=for-the-badge" />
+    <img src="https://img.shields.io/badge/Version-1.2.17-00C6FF?style=for-the-badge" />
     <img src="https://img.shields.io/badge/License-100%25%20Free-2EA043?style=for-the-badge" />
     <img src="https://img.shields.io/badge/Android-11%20~%2017-3DDC84?style=for-the-badge&logo=android&logoColor=white" />
     <img src="https://img.shields.io/badge/ROM-HyperOS%20%7C%20OriginOS%20%7C%20ColorOS-FF6900?style=for-the-badge&logo=android&logoColor=white" />
@@ -19,48 +19,40 @@
 ## 🇻🇳 Tiếng Việt
 
 ### 💡 Giới thiệu
-**FCM xTer v1.2.16** nâng cấp độ ổn định tuyệt đối trên cả **ROM Trung Quốc (Xiaomi HyperOS, Vivo/iQOO OriginOS, OPPO ColorOS, Realme UI)** lẫn **Android thuần (AOSP / Google Pixel Emulator)**, kết hợp động cơ **SetEdit-grade direct `Settings.System` database engine** và **multi-vector anti-strip persistence (`5/5` GMS & Location)**.
+**FCM xTer v1.2.17** áp dụng cơ chế **`targetSdk = 22`** kết hợp bộ quyền tinh gọn và **`ScreenReceiver` (`USER_PRESENT` & `BOOT_COMPLETED`)**, giúp **Xiaomi HyperOS** tự hiển thị bảng cấp quyền gộp ngay lần mở đầu tiên và tự khóa chặt **5/5 gói GMS & Vị trí** trong `MILLET_NO_RESTRICT_APP` mà **không cần Shizuku hay ADB**, đồng thời giữ ổn định tuyệt đối trên **OriginOS, ColorOS, Realme UI** và **AOSP / Google Pixel Emulator**.
 
-### ✨ Tính năng nổi bật (v1.2.16)
-* **Khởi chạy an toàn tuyệt đối trên AOSP & Google Android Emulator:**
-  * Dời hộp thoại xin quyền lần đầu ra sau frame Compose đầu tiên (`window.decorView.post`), lọc đúng quyền runtime Android theo API Level, chỉ thêm `GET_INSTALLED_APPS` và mở `PermissionsEditorActivity` trên thiết bị Xiaomi/Redmi/POCO có Activity tương ứng (`resolveActivity != null`).
-  * Bọc an toàn mọi thao tác `ContentResolver` (`update`, `insert`, `query`, `call`), đăng ký `ContentObserver`, và khởi tạo `startForegroundService` / `startForeground` trong `FcmKeepAliveService` chống `SecurityException`, `NullPointerException`, và `ForegroundServiceStartNotAllowedException`.
-* **Động cơ `SetEdit`-grade `Settings.System` & Đa vector nguyên tử (Multi-Vector Write):**
-  1. **Vector A (SetEdit ContentProvider):** Giao tiếp trực tiếp với URI `content://settings/system` (`update` / `insert`).
-  2. **Vector B (Framework API & Provider Call):** Gọi đồng thời `Settings.System.putString` và `ContentResolver.call("PUT_system")`.
-  3. **Vector C (Xiaomi PowerKeeper Whitelist Sync):** Đồng bộ vào `content://com.miui.powerkeeper.configure/userTable` khi provider tồn tại trên HyperOS/MIUI.
-* **Xác thực chống tước đoạt 250ms & Bảng chẩn đoán Shizuku/ADB 1 chạm:**
-  * Kiểm tra đọc lại sau 250ms; nếu HyperOS OS4 lọc gói hệ thống (`< 5/5`), tự động ghi lại lần 2, kích hoạt Shizuku (`uid 2000`) nếu đã cấp quyền, hoặc hiển thị bảng chẩn đoán với 3 nút: **"Chạy qua Shizuku"**, **"Mở app Shizuku"**, và **"Copy lệnh ADB (1 dòng)"**.
-* **Động cơ đa ROM Trung Quốc, Động cơ đánh thức FCM 3 tầng (VPN pulse 600ms) & Cửa sổ OTA Markdown.**
+### ✨ Tính năng nổi bật (v1.2.17)
+* **Cơ chế `targetSdk = 22` & Bảng quyền HyperOS tự động (Zero Shizuku / Zero ADB):**
+  * Cấu hình `targetSdk = 22` cùng bộ quyền chuẩn (`WRITE_SETTINGS`, `WRITE_SECURE_SETTINGS`, `FOREGROUND_SERVICE`, `RECEIVE_BOOT_COMPLETED`, `READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE`, `INSTALL_SHORTCUT`) để HyperOS tự kích hoạt bảng cấp quyền gộp và mở khóa ghi `Settings.System`.
+  * Gỡ bỏ lệnh tự mở `PermissionsEditorActivity` trong `MainActivity.onCreate()`, đảm bảo không bao giờ văng app trên AOSP / Google Android Emulator (vẫn bảo vệ bằng `isXiaomi && resolveActivity != null` khi mở thủ công).
+* **`ScreenReceiver` tự chữa lành khi mở khóa & khởi động (`USER_PRESENT` & `BOOT_COMPLETED`):**
+  * Tự động âm thầm gọi `SetEditSettingsHelper.writeMilletWhitelist(...)` mỗi khi bật sáng/mở khóa màn hình hoặc khởi động lại thiết bị, đảm bảo `MILLET_NO_RESTRICT_APP` luôn đủ 5/5 gói (`com.xter.fcmxter,com.google.android.gms,com.google.android.gms.persistent,com.google.android.gsf,com.google.android.location,com.android.location.fused`).
+* **Động cơ `SetEdit`-grade `Settings.System`, Bảng chẩn đoán dự phòng, Động cơ đa ROM Trung Quốc, Đánh thức FCM 3 tầng (VPN pulse 600ms) & Cửa sổ OTA Markdown.**
 
 ### 🚀 Hướng dẫn cài đặt & Sử dụng
-1. **Tải & Cài đặt:** Tải `FCM-xTer-v1.2.16.apk` trong mục **Releases** (hoặc cập nhật OTA trực tiếp).
-2. **Cấp quyền 1 lần:** Trên Xiaomi/HyperOS, gạt bật quyền trong bảng gộp Bảo mật HyperOS lúc mở lần đầu (hoặc qua nút **"Cấp Full Quyền Hệ Thống (1 Chạm)"** trong tab Thiết bị).
-3. **Kiểm tra & Đánh thức FCM:** Quay về Trang chủ xác nhận **Đã bảo vệ • Đủ 5/5 gói GMS & Location** và nhấn **Gửi nhịp tim FCM (Wake)**.
+1. **Tải & Cài đặt:** Tải `FCM-xTer-v1.2.17.apk` trong mục **Releases** (hoặc cập nhật OTA trực tiếp).
+2. **Cấp quyền 1 lần:** Trên Xiaomi/HyperOS, bật các quyền trên bảng gộp HyperOS tự hiện ra khi mở app lần đầu.
+3. **Kiểm tra & Đánh thức FCM:** Xác nhận **Đã bảo vệ • Đủ 5/5 gói GMS & Location** tại Trang chủ và nhấn **Gửi nhịp tim FCM (Wake)**.
 
 ---
 
 ## 🇬🇧 English
 
 ### 💡 Overview
-**FCM xTer v1.2.16** delivers rock-solid startup stability across both **Chinese OEM ROMs (HyperOS, OriginOS, ColorOS, Realme UI)** and **AOSP / Google Pixel Emulators**, powered by a **SetEdit-grade direct `Settings.System` engine** with **multi-vector anti-strip persistence (`5/5` GMS & Location)**.
+**FCM xTer v1.2.17** adopts **`targetSdk = 22`** with a lean manifest permission set and **`ScreenReceiver` (`USER_PRESENT` & `BOOT_COMPLETED`)**, enabling **Xiaomi HyperOS** to present its native unified full-permission sheet automatically on first launch and lock **5/5 GMS & Location packages** in `MILLET_NO_RESTRICT_APP` **without Shizuku or ADB**, while running cleanly across **OriginOS, ColorOS, Realme UI**, and **AOSP / Google Pixel Emulators**.
 
-### ✨ Key Features (v1.2.16)
-* **AOSP / Google Emulator Startup Hardening:**
-  * Defers first-launch runtime permission requests until after the first Compose frame (`window.decorView.post`), filters Android runtime permissions per API level, gates `GET_INSTALLED_APPS` and MIUI `PermissionsEditorActivity` strictly to Xiaomi/Redmi/POCO devices where `resolveActivity != null`, and falls back safely.
-  * Guards all `ContentResolver` operations (`update`, `insert`, `query`, `call`), `ContentObserver` registrations, and `FcmKeepAliveService` `startForegroundService` / `startForeground` calls against `SecurityException`, `NullPointerException`, and `ForegroundServiceStartNotAllowedException`.
-* **SetEdit-Grade Direct `Settings.System` & Multi-Vector Atomic Writes:**
-  1. **Vector A:** Direct `content://settings/system` ContentProvider `update`/`insert`.
-  2. **Vector B:** Framework `Settings.System.putString` and Provider `PUT_system` call.
-  3. **Vector C:** Xiaomi PowerKeeper userTable synchronization (verified via `resolveContentProvider`).
-* **250ms Anti-Strip Verification & 1-Tap Shizuku/ADB Diagnostic Sheet:**
-  * Automated 250ms read-back check re-asserts the whitelist and leverages Shizuku (`uid 2000`) or presents a 3-button diagnostic bottom sheet (**Run via Shizuku**, **Open Shizuku App**, **Copy ADB Command (1-Line)**) if HyperOS OS4 strips protected packages.
-* **Universal Chinese ROM Engine, 3-Stage FCM Reconnect Engine & Markdown OTA Modal.**
+### ✨ Key Features (v1.2.17)
+* **`targetSdk = 22` Legacy `WRITE_SETTINGS` & Automatic HyperOS Sheet:**
+  * Uses `targetSdk = 22` with the lean permission set (`WRITE_SETTINGS`, `WRITE_SECURE_SETTINGS`, `FOREGROUND_SERVICE`, `RECEIVE_BOOT_COMPLETED`, `READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE`, `INSTALL_SHORTCUT`) so HyperOS automatically surfaces the full unified permission sheet on first launch and permits direct `Settings.System` writes.
+  * Removes forced `PermissionsEditorActivity` launches from `MainActivity.onCreate()` for crash-free startup on AOSP emulators (manual triggers remain strictly guarded by `isXiaomi && resolveActivity != null` + `try-catch`).
+* **`ScreenReceiver` Auto-Heal (`USER_PRESENT` & `BOOT_COMPLETED`):**
+  * Silently invokes `SetEditSettingsHelper.writeMilletWhitelist(...)` on every screen unlock and device reboot to keep `MILLET_NO_RESTRICT_APP` locked at 5/5 (`com.xter.fcmxter,com.google.android.gms,com.google.android.gms.persistent,com.google.android.gsf,com.google.android.location,com.android.location.fused`).
+* **SetEdit-Grade `Settings.System` Multi-Vector Engine, 250ms Anti-Strip Verification, Universal Chinese ROM Engine, 3-Stage FCM Reconnect Engine & Markdown OTA Modal.**
 
 ### 🚀 How to Use
-1. **Install APK:** Download `FCM-xTer-v1.2.16.apk` from **Releases** (or update via OTA).
-2. **Grant Permissions Once:** Complete the first-launch permission sheet (or tap **"Grant Full System Permissions (1-Tap)"** in Device).
-3. **Verify & Wake FCM:** Return to Home to verify **Protected • 5/5 GMS & Location** and tap **Send FCM Heartbeat (Wake)**.
+1. **Install APK:** Download `FCM-xTer-v1.2.17.apk` from **Releases** (or update via OTA).
+2. **Grant Permissions Once:** Accept the automatic HyperOS unified permission sheet on first launch.
+3. **Verify & Wake FCM:** Confirm **Protected • 5/5 GMS & Location** on Home and tap **Send FCM Heartbeat (Wake)**.
 
 ---
 

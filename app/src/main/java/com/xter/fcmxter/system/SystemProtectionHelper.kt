@@ -210,22 +210,21 @@ object SystemProtectionHelper {
         sdkInt: Int = Build.VERSION.SDK_INT,
         isXiaomi: Boolean = isXiaomiDevice()
     ): Array<String> {
-        val list = mutableListOf<String>()
-        if (isXiaomi) {
-            list.add("com.android.permission.GET_INSTALLED_APPS")
-        }
-        if (sdkInt >= Build.VERSION_CODES.TIRAMISU) {
+        val list = mutableListOf(
+            Manifest.permission.READ_EXTERNAL_STORAGE,
+            Manifest.permission.WRITE_EXTERNAL_STORAGE
+        )
+        if (sdkInt >= Build.VERSION_CODES.TIRAMISU && !isXiaomi) {
             list.add(Manifest.permission.POST_NOTIFICATIONS)
-            list.add(Manifest.permission.READ_MEDIA_IMAGES)
-            list.add(Manifest.permission.READ_MEDIA_VIDEO)
-            list.add(Manifest.permission.READ_MEDIA_AUDIO)
-        } else {
-            list.add(Manifest.permission.READ_EXTERNAL_STORAGE)
         }
         return list.toTypedArray()
     }
 
     fun getStartupRuntimePermissions(): Array<String> = getFirstLaunchBatchPermissions()
+
+    fun isLegacyWriteSettingsTarget(context: Context): Boolean =
+        runCatching { context.applicationInfo.targetSdkVersion < Build.VERSION_CODES.M }
+            .getOrDefault(false)
 
     fun hasWriteSettings(context: Context): Boolean =
         runCatching { Settings.System.canWrite(context) }.getOrDefault(false)
@@ -514,12 +513,13 @@ object SystemProtectionHelper {
         val rawMillet = readMilletNoRestrict(context)
         val entries = parseMilletPackages(rawMillet).toSet()
         val batteryIgnored = isBatteryOptimizationIgnored(context)
-        val writeSettings = hasWriteSettings(context)
         val milletContainsApp = entries.contains(APP_PACKAGE)
         val fcmZeroWhitelisted = milletContainsApp || batteryIgnored
         val (autostartSupported, autostartGranted) = checkMiuiAutostart(context)
-        val selfMaint = writeSettings || hasWriteSecureSettings(context)
         val gmsStatus = checkGmsAndLocationStatus(context, romProfile, entries, rawMillet)
+        val writeSettings = hasWriteSettings(context) ||
+            (isLegacyWriteSettingsTarget(context) && gmsStatus.gmsWhitelistedInMillet)
+        val selfMaint = writeSettings || hasWriteSecureSettings(context)
 
         return DeviceProtectionSnapshot(
             fcmZeroWhitelisted = fcmZeroWhitelisted,

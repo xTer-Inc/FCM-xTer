@@ -15,9 +15,7 @@ import kotlinx.coroutines.launch
 class BootAndProtectionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
-        if (action == Intent.ACTION_BOOT_COMPLETED ||
-            action == Intent.ACTION_LOCKED_BOOT_COMPLETED ||
-            action == Intent.ACTION_USER_PRESENT ||
+        if (action == Intent.ACTION_LOCKED_BOOT_COMPLETED ||
             action == Intent.ACTION_MY_PACKAGE_REPLACED ||
             action == FcmKeepAliveService.ACTION_RESTART_KEEPALIVE
         ) {
@@ -26,21 +24,24 @@ class BootAndProtectionReceiver : BroadcastReceiver() {
                 try {
                     val appCtx = context.applicationContext
                     val prefs = PreferencesRepository(appCtx).preferencesFlow.first()
-                    val readyForAutoMaintain = SystemProtectionHelper.isBatteryOptimizationIgnored(appCtx) &&
-                        SystemProtectionHelper.hasWriteSettings(appCtx)
-                    if (prefs.autoProtectionEnabled || readyForAutoMaintain) {
-                        SystemProtectionHelper.writeMilletWhitelist(
+                    try {
+                        com.xter.fcmxter.setedit.SetEditSettingsHelper.writeMilletWhitelist(
                             appCtx,
                             prefs.selectedPackages
                         )
-                        SystemProtectionHelper.wakeFcmAndProbeMtalk(appCtx)
-                        if (action != Intent.ACTION_USER_PRESENT && action != FcmKeepAliveService.ACTION_RESTART_KEEPALIVE) {
-                            ProtectionSyncWorker.schedule(appCtx)
+                    } catch (_: Throwable) {
+                    }
+                    val readyForAutoMaintain = SystemProtectionHelper.isBatteryOptimizationIgnored(appCtx) &&
+                        SystemProtectionHelper.canSelfMaintainWhitelist(appCtx)
+                    if (prefs.autoProtectionEnabled || readyForAutoMaintain) {
+                        runCatching { SystemProtectionHelper.wakeFcmAndProbeMtalk(appCtx) }
+                        if (action != FcmKeepAliveService.ACTION_RESTART_KEEPALIVE) {
+                            runCatching { ProtectionSyncWorker.schedule(appCtx) }
                         }
                     }
                     val keepAliveEnabled = PreferencesRepository.isKeepAliveEnabledSync(appCtx) ||
                         prefs.persistentNotificationEnabled
-                    if (keepAliveEnabled && (action != Intent.ACTION_USER_PRESENT || !FcmKeepAliveService.isRunning)) {
+                    if (keepAliveEnabled && !FcmKeepAliveService.isRunning) {
                         FcmKeepAliveService.start(appCtx)
                     }
                 } finally {

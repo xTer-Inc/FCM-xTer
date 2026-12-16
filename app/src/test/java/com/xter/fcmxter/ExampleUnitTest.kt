@@ -28,24 +28,24 @@ import java.util.Locale
 class ExampleUnitTest {
 
     @Test
-    fun `first launch batch permissions include HyperOS installed apps only on Xiaomi and standard permissions on AOSP`() {
-        val xiaomiApi33 = SystemProtectionHelper.getFirstLaunchBatchPermissions(33, isXiaomi = true).toList()
-        assertTrue(xiaomiApi33.contains("com.android.permission.GET_INSTALLED_APPS"))
-        assertTrue(xiaomiApi33.contains(android.Manifest.permission.POST_NOTIFICATIONS))
-        assertTrue(xiaomiApi33.contains(android.Manifest.permission.READ_MEDIA_IMAGES))
-        assertTrue(xiaomiApi33.contains(android.Manifest.permission.READ_MEDIA_VIDEO))
-        assertTrue(xiaomiApi33.contains(android.Manifest.permission.READ_MEDIA_AUDIO))
+    fun `first launch batch permissions match lean targetSdk 22 storage and notification permissions`() {
+        val xiaomiPerms = SystemProtectionHelper.getFirstLaunchBatchPermissions(33, isXiaomi = true).toList()
+        assertFalse(xiaomiPerms.contains("com.android.permission.GET_INSTALLED_APPS"))
+        assertTrue(xiaomiPerms.contains(android.Manifest.permission.READ_EXTERNAL_STORAGE))
+        assertTrue(xiaomiPerms.contains(android.Manifest.permission.WRITE_EXTERNAL_STORAGE))
+        assertEquals(2, xiaomiPerms.size)
 
         val aospApi34 = SystemProtectionHelper.getFirstLaunchBatchPermissions(34, isXiaomi = false).toList()
         assertFalse(aospApi34.contains("com.android.permission.GET_INSTALLED_APPS"))
+        assertTrue(aospApi34.contains(android.Manifest.permission.READ_EXTERNAL_STORAGE))
+        assertTrue(aospApi34.contains(android.Manifest.permission.WRITE_EXTERNAL_STORAGE))
         assertTrue(aospApi34.contains(android.Manifest.permission.POST_NOTIFICATIONS))
-        assertTrue(aospApi34.contains(android.Manifest.permission.READ_MEDIA_IMAGES))
-        assertEquals(4, aospApi34.size)
+        assertEquals(3, aospApi34.size)
 
         val aospLegacy = SystemProtectionHelper.getFirstLaunchBatchPermissions(31, isXiaomi = false).toList()
-        assertFalse(aospLegacy.contains("com.android.permission.GET_INSTALLED_APPS"))
         assertTrue(aospLegacy.contains(android.Manifest.permission.READ_EXTERNAL_STORAGE))
-        assertEquals(1, aospLegacy.size)
+        assertTrue(aospLegacy.contains(android.Manifest.permission.WRITE_EXTERNAL_STORAGE))
+        assertEquals(2, aospLegacy.size)
     }
 
     @Test
@@ -216,15 +216,16 @@ class ExampleUnitTest {
 
     @Test
     fun `github ota semver comparator detects newer releases and ignores same build suffixes`() {
+        assertTrue(GitHubUpdateManager.isNewerVersion("v1.2.17.1", "1.2.16"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.2.16.1", "1.2.15"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.2.15.1", "1.2.11"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.2.11.1", "1.1.27"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.0.27", "1.0.26"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.0.3", "1.0.2"))
         assertTrue(GitHubUpdateManager.isNewerVersion("2.0.0", "1.0.2"))
-        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.16", "1.2.16"))
-        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.16.42", "1.2.16"))
-        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.15", "1.2.16"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.17", "1.2.17"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.17.42", "1.2.17"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.16", "1.2.17"))
         assertEquals(6, SystemProtectionHelper.MANDATORY_CORE_MILLET_PACKAGES.size)
         assertEquals(5, SystemProtectionHelper.CORE_GMS_LOCATION_PACKAGES.size)
         assertEquals(600L, com.xter.fcmxter.service.FcmNetworkPulseVpnService.PULSE_DURATION_MS)
