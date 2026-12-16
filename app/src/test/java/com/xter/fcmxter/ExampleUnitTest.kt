@@ -2,10 +2,12 @@ package com.xter.fcmxter
 
 import com.xter.fcmxter.setedit.SettingItem
 import com.xter.fcmxter.setedit.SettingTable
+import com.xter.fcmxter.system.DeviceProtectionSnapshot
 import com.xter.fcmxter.system.SystemProtectionHelper
 import com.xter.fcmxter.system.VietnamRegionDetector
 import com.xter.fcmxter.ui.AppLanguage
 import com.xter.fcmxter.ui.getAppStrings
+import com.xter.fcmxter.update.GitHubUpdateManager
 import com.xter.fcmxter.ui.screens.BANK_ACCOUNT_NAME
 import com.xter.fcmxter.ui.screens.BANK_ACCOUNT_NO
 import com.xter.fcmxter.ui.screens.BANK_BIN
@@ -162,5 +164,41 @@ class ExampleUnitTest {
         assertTrue(actions.contains("com.google.android.intent.action.MCS_MCS_CONNECTION_SERVICE_STARTED"))
         assertTrue(actions.contains("com.google.android.gms.gcm.ACTION_CHECK_QUEUE"))
         assertTrue(actions.contains("com.google.android.c2dm.intent.REGISTER"))
+    }
+
+    @Test
+    fun `github ota semver comparator detects newer releases and ignores same build suffixes`() {
+        assertTrue(GitHubUpdateManager.isNewerVersion("v1.0.2", "1.0.1"))
+        assertTrue(GitHubUpdateManager.isNewerVersion("v1.1.0", "1.0.1"))
+        assertTrue(GitHubUpdateManager.isNewerVersion("2.0.0", "1.0.1"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.0.1", "1.0.1"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.0.1.42", "1.0.1"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.0.0", "1.0.1"))
+    }
+
+    @Test
+    fun `device protection snapshot marks overall protected only when writeSettings, background, app and gms location ready`() {
+        val protected = DeviceProtectionSnapshot(
+            fcmZeroWhitelisted = true,
+            milletContainsApp = true,
+            fcmZeroAutostartGranted = false,
+            autostartCheckSupported = false,
+            selfMaintenanceGranted = true,
+            writeSettingsGranted = true,
+            batteryOptimizationIgnored = true,
+            automaticProtectionEnabled = true,
+            requiredGmsItemsReady = true,
+            persistentNotificationActive = false,
+            rawMilletNoRestrict = "com.xter.fcmxter,com.google.android.gms,com.android.location.fused"
+        )
+        assertTrue(protected.isBackgroundReady)
+        assertTrue(protected.isOverallProtected)
+
+        val missingGmsLocation = protected.copy(requiredGmsItemsReady = false)
+        assertFalse(missingGmsLocation.isOverallProtected)
+
+        val missingBatteryAndAutostart = protected.copy(batteryOptimizationIgnored = false)
+        assertFalse(missingBatteryAndAutostart.isBackgroundReady)
+        assertFalse(missingBatteryAndAutostart.isOverallProtected)
     }
 }

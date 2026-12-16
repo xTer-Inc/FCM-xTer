@@ -31,17 +31,18 @@ jobs:
         run: ./gradlew assembleDebug
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-xTer-v1.0.0.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-xTer-v1.0.1.apk
 
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0.${{ github.run_number }}
-          name: FCM xTer v1.0.0 (Build ${{ github.run_number }})
+          tag_name: v1.0.1
+          name: FCM xTer v1.0.1
           body: |
-            ### Có gì mới trong FCM xTer v1.0.0:
-            - **Kiến trúc quyền sạch chuẩn SetEdit:** Không bị HyperOS khóa *Cài đặt bị hạn chế (Restricted settings)* khi cài từ file APK ngoài; gạt bật *Sửa cài đặt hệ thống* ngay lập tức.
-            - **Mở trực tiếp màn hình Chẩn đoán FCM (`mtalk.google.com:5228`) & Fix GPS liên tục:** Bảo vệ trọn bộ dịch vụ Google Play Services, Location (`location.fused`) và Trung tâm tìm thiết bị (`apps.adm`) trong `MILLET_NO_RESTRICT_APP` để thông báo và chia sẻ vị trí hoạt động 24/7 không ngắt quãng.
-            - **Tích hợp sẵn trình chỉnh sửa SetEdit ngay cạnh Trang chủ:** Duyệt và chỉnh sửa trực tiếp bảng `System`, `Global`, `Secure` ngay bên trong ứng dụng.
-            - **An toàn 100% cho Ngân hàng & VNeID, 0% hao pin nền.**
-          files: FCM-xTer-v1.0.0.apk
+            ### Có gì mới trong FCM xTer v1.0.1:
+            - **Icon chuông xTer hiển thị trọn vẹn:** Căn lại tỷ lệ Adaptive Icon (`inset="16%"`) trên nền `#140E2A` giúp toàn bộ quai chuông, quả lắc và chữ `xTer` không bị cắt viền.
+            - **Thanh điều hướng Liquid Glass trượt kiểu Apple:** Icon trên, chữ đầy đủ bên dưới, hỗ trợ nhấn giữ và trượt ngang mượt mà cùng phản hồi rung nhẹ.
+            - **Bảng trạng thái xanh tối ưu & đo chuẩn:** Kiểm tra chính xác quyền sửa hệ thống, chạy nền không hạn chế và `MILLET_NO_RESTRICT_APP` (GMS + Location), hiển thị banner xanh Emerald khi đã bảo vệ tối ưu.
+            - **Tự động cập nhật OTA qua GitHub Releases:** Tự kiểm tra bản mới, tự động dọn APK cũ trong bộ nhớ đệm trước khi tải và cài đặt trực tiếp chỉ với 1 chạm.
+            - **Sửa cắt chữ trên tab Thiết bị & giữ nguyên SetEdit + Chẩn đoán FCM (`mtalk.google.com:5228`).**
+          files: FCM-xTer-v1.0.1.apk

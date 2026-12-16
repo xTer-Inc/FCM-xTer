@@ -41,6 +41,7 @@ data class GmsDiagnosticStatus(
 
 data class DeviceProtectionSnapshot(
     val fcmZeroWhitelisted: Boolean,
+    val milletContainsApp: Boolean,
     val fcmZeroAutostartGranted: Boolean,
     val autostartCheckSupported: Boolean,
     val selfMaintenanceGranted: Boolean,
@@ -51,8 +52,14 @@ data class DeviceProtectionSnapshot(
     val persistentNotificationActive: Boolean,
     val rawMilletNoRestrict: String
 ) {
+    val isBackgroundReady: Boolean
+        get() = batteryOptimizationIgnored || (fcmZeroAutostartGranted && milletContainsApp)
+
     val isOverallProtected: Boolean
-        get() = fcmZeroWhitelisted && writeSettingsGranted && requiredGmsItemsReady
+        get() = writeSettingsGranted &&
+            isBackgroundReady &&
+            milletContainsApp &&
+            requiredGmsItemsReady
 
     val needsFirstLaunchSetup: Boolean
         get() = !writeSettingsGranted || !batteryOptimizationIgnored
@@ -292,13 +299,16 @@ object SystemProtectionHelper {
         val entries = parseMilletPackages(rawMillet).toSet()
         val batteryIgnored = isBatteryOptimizationIgnored(context)
         val writeSettings = hasWriteSettings(context)
-        val fcmZeroWhitelisted = batteryIgnored || entries.contains(APP_PACKAGE)
+        val milletContainsApp = entries.contains(APP_PACKAGE)
+        val fcmZeroWhitelisted = milletContainsApp || batteryIgnored
         val (autostartSupported, autostartGranted) = checkMiuiAutostart(context)
         val selfMaint = writeSettings || hasWriteSecureSettings(context)
-        val gmsReady = entries.contains(GMS_PACKAGE) && entries.contains(VENDING_PACKAGE)
+        val gmsReady = entries.contains(GMS_PACKAGE) &&
+            (entries.contains(LOCATION_PACKAGE) || entries.contains(FUSED_LOCATION_PACKAGE))
 
         return DeviceProtectionSnapshot(
             fcmZeroWhitelisted = fcmZeroWhitelisted,
+            milletContainsApp = milletContainsApp,
             fcmZeroAutostartGranted = autostartGranted,
             autostartCheckSupported = autostartSupported,
             selfMaintenanceGranted = selfMaint,
@@ -382,7 +392,8 @@ object SystemProtectionHelper {
 
         val currentMillet = readMilletNoRestrict(context)
         val packages = parseMilletPackages(currentMillet)
-        val gmsWhitelisted = packages.contains(GMS_PACKAGE) && packages.contains(VENDING_PACKAGE)
+        val gmsWhitelisted = packages.contains(GMS_PACKAGE) &&
+            (packages.contains(LOCATION_PACKAGE) || packages.contains(FUSED_LOCATION_PACKAGE))
 
         return GmsDiagnosticStatus(
             gmsInstalled = gmsInstalled,

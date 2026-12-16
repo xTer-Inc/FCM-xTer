@@ -7,14 +7,25 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -25,8 +36,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -46,6 +60,7 @@ import com.xter.fcmxter.ui.screens.DonateScreen
 import com.xter.fcmxter.ui.screens.HomeScreen
 import com.xter.fcmxter.ui.screens.SetEditScreen
 import com.xter.fcmxter.ui.theme.FCMZeroTheme
+import com.xter.fcmxter.update.OtaUpdateState
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -75,6 +90,8 @@ fun FcmZeroApp(
     val homeState by viewModel.homeState.collectAsStateWithLifecycle()
     val setEditState by viewModel.setEditState.collectAsStateWithLifecycle()
     val snapshot by viewModel.protectionSnapshot.collectAsStateWithLifecycle()
+    val otaUpdateState by viewModel.otaUpdateState.collectAsStateWithLifecycle()
+    val showUpdateDialog by viewModel.showUpdateDialog.collectAsStateWithLifecycle()
     val isVietnamRegion by viewModel.isVietnamRegion.collectAsStateWithLifecycle()
 
     val currentLang = remember(prefs.appLanguage) { resolveLanguage(prefs.appLanguage) }
@@ -168,6 +185,7 @@ fun FcmZeroApp(
                                 MainTab.Device -> DeviceScreen(
                                     strings = strings,
                                     snapshot = snapshot,
+                                    otaUpdateState = otaUpdateState,
                                     onProtectNow = viewModel::enforceProtectionNow,
                                     onOpenMiuiAutostart = {
                                         SystemProtectionHelper.openMiuiAutostartSettings(context)
@@ -177,7 +195,10 @@ fun FcmZeroApp(
                                     onWakeFcmNow = viewModel::launchFcmDiagnostics,
                                     onOpenFcmDiagnostics = viewModel::launchFcmDiagnostics,
                                     onOpenGmsBatterySettings = viewModel::openGmsBatterySettings,
-                                    onCopyWhitelist = viewModel::copyMilletWhitelistToClipboard
+                                    onCopyWhitelist = viewModel::copyMilletWhitelistToClipboard,
+                                    onCheckForUpdates = { viewModel.checkForUpdates(isManual = true) },
+                                    onDownloadAndInstallUpdate = viewModel::downloadAndInstallUpdate,
+                                    onInstallDownloadedApk = viewModel::installDownloadedApk
                                 )
                                 MainTab.Donate -> DonateScreen(
                                     strings = strings,
@@ -213,5 +234,85 @@ fun FcmZeroApp(
             },
             onDismiss = { showLanguagePicker = false }
         )
+    }
+
+    if (showUpdateDialog) {
+        when (val state = otaUpdateState) {
+            is OtaUpdateState.UpdateAvailable -> {
+                AlertDialog(
+                    onDismissRequest = viewModel::dismissUpdateDialog,
+                    title = {
+                        Text(
+                            text = strings.updateAvailableTitle(state.release.tagName),
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = strings.updateCurrentVersionLabel(BuildConfig.VERSION_NAME),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            if (state.release.changelog.isNotBlank()) {
+                                Text(
+                                    text = state.release.changelog,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 8,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        Button(onClick = viewModel::downloadAndInstallUpdate) {
+                            Text(strings.updateDownloadInstallButton)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = viewModel::dismissUpdateDialog) {
+                            Text(strings.updateLaterButton)
+                        }
+                    }
+                )
+            }
+            is OtaUpdateState.Downloading -> {
+                val pct = (state.progress * 100f).toInt().coerceIn(0, 100)
+                AlertDialog(
+                    onDismissRequest = {},
+                    title = { Text(strings.updateSectionTitle) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(strings.updateDownloadingLabel(pct))
+                            LinearProgressIndicator(
+                                progress = { state.progress },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(8.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                            )
+                        }
+                    },
+                    confirmButton = {}
+                )
+            }
+            is OtaUpdateState.ReadyToInstall -> {
+                AlertDialog(
+                    onDismissRequest = viewModel::dismissUpdateDialog,
+                    title = { Text(strings.updateAvailableTitle(state.release.tagName)) },
+                    text = { Text(strings.updatePermissionNote) },
+                    confirmButton = {
+                        Button(onClick = viewModel::installDownloadedApk) {
+                            Text(strings.updateReadyToInstallButton)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = viewModel::dismissUpdateDialog) {
+                            Text(strings.updateLaterButton)
+                        }
+                    }
+                )
+            }
+            else -> Unit
+        }
     }
 }

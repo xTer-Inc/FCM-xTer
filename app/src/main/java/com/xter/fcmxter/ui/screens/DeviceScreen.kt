@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,14 +21,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -50,11 +57,13 @@ import com.xter.fcmxter.ui.components.GlowingPillButton
 import com.xter.fcmxter.ui.components.LiquidGlassCard
 import com.xter.fcmxter.ui.theme.LocalLiquidPalette
 import com.xter.fcmxter.ui.theme.MonoFontFamily
+import com.xter.fcmxter.update.OtaUpdateState
 
 @Composable
 fun DeviceScreen(
     strings: AppStrings,
     snapshot: DeviceProtectionSnapshot,
+    otaUpdateState: OtaUpdateState,
     onProtectNow: () -> Unit,
     onOpenMiuiAutostart: () -> Unit,
     onToggleAutoProtection: (Boolean) -> Unit,
@@ -63,10 +72,17 @@ fun DeviceScreen(
     onOpenFcmDiagnostics: () -> Unit,
     onOpenGmsBatterySettings: () -> Unit,
     onCopyWhitelist: () -> Unit,
+    onCheckForUpdates: () -> Unit,
+    onDownloadAndInstallUpdate: () -> Unit,
+    onInstallDownloadedApk: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLiquidPalette.current
-    val heroColor = if (snapshot.isOverallProtected) palette.statusGreen else palette.statusRed
+    val heroColor = when {
+        snapshot.isOverallProtected -> palette.statusGreen
+        snapshot.writeSettingsGranted -> palette.statusAmber
+        else -> palette.statusRed
+    }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -166,8 +182,8 @@ fun DeviceScreen(
                     ) {
                         StatusGridTile(
                             title = strings.gridWhitelist,
-                            value = if (snapshot.fcmZeroWhitelisted) strings.yesLabel else strings.noLabel,
-                            isPositive = snapshot.fcmZeroWhitelisted,
+                            value = if (snapshot.milletContainsApp) strings.yesLabel else strings.noLabel,
+                            isPositive = snapshot.milletContainsApp,
                             modifier = Modifier.weight(1f)
                         )
                         StatusGridTile(
@@ -221,8 +237,8 @@ fun DeviceScreen(
                         )
                         StatusGridTile(
                             title = strings.gridBackgroundMode,
-                            value = if (snapshot.persistentNotificationActive) strings.enabledLabel else strings.disabledLabel,
-                            isPositive = snapshot.persistentNotificationActive,
+                            value = if (snapshot.isBackgroundReady) strings.enabledLabel else strings.disabledLabel,
+                            isPositive = snapshot.isBackgroundReady,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -333,39 +349,60 @@ fun DeviceScreen(
                         OutlinedButton(
                             onClick = onOpenFcmDiagnostics,
                             shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(46.dp)
+                                .defaultMinSize(minHeight = 54.dp)
                         ) {
                             Icon(Icons.Filled.Bolt, contentDescription = null, tint = palette.accentCyan)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(strings.openFcmDiagnosticsButton, color = palette.accentCyan)
+                            Text(
+                                text = strings.openFcmDiagnosticsButton,
+                                color = palette.accentCyan
+                            )
                         }
 
                         OutlinedButton(
                             onClick = onOpenGmsBatterySettings,
                             shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(46.dp)
+                                .defaultMinSize(minHeight = 54.dp)
+                                .testTag("device_gms_battery_button")
                         ) {
                             Icon(Icons.Filled.LocationOn, contentDescription = null, tint = palette.accentCyan)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(strings.openGmsBatterySettingsButton, color = palette.accentCyan)
+                            Text(
+                                text = strings.openGmsBatterySettingsButton,
+                                color = palette.accentCyan
+                            )
                         }
 
                         Button(
                             onClick = onWakeFcmNow,
                             shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(46.dp)
+                                .defaultMinSize(minHeight = 54.dp)
                                 .testTag("wake_fcm_now_button")
                         ) {
                             Text(strings.wakeFcmNowButton)
                         }
                     }
                 }
+            }
+
+            // GitHub OTA Update Card
+            item {
+                OtaUpdateCard(
+                    strings = strings,
+                    otaUpdateState = otaUpdateState,
+                    onCheckForUpdates = onCheckForUpdates,
+                    onDownloadAndInstallUpdate = onDownloadAndInstallUpdate,
+                    onInstallDownloadedApk = onInstallDownloadedApk
+                )
             }
 
             item {
@@ -476,5 +513,187 @@ private fun ToggleRow(
             onCheckedChange = onCheckedChange,
             modifier = Modifier.testTag(testTag)
         )
+    }
+}
+
+@Composable
+private fun OtaUpdateCard(
+    strings: AppStrings,
+    otaUpdateState: OtaUpdateState,
+    onCheckForUpdates: () -> Unit,
+    onDownloadAndInstallUpdate: () -> Unit,
+    onInstallDownloadedApk: () -> Unit
+) {
+    val palette = LocalLiquidPalette.current
+
+    LiquidGlassCard(
+        elevated = otaUpdateState is OtaUpdateState.UpdateAvailable ||
+            otaUpdateState is OtaUpdateState.Downloading ||
+            otaUpdateState is OtaUpdateState.ReadyToInstall,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("ota_update_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.SystemUpdate,
+                        contentDescription = null,
+                        tint = palette.accentCyan,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column {
+                        Text(
+                            text = strings.updateSectionTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = strings.updateCurrentVersionLabel(BuildConfig.VERSION_NAME),
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
+                            color = palette.subtleText
+                        )
+                    }
+                }
+            }
+
+            when (otaUpdateState) {
+                OtaUpdateState.Idle -> Unit
+                OtaUpdateState.Checking -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Text(
+                            text = strings.updateCheckingLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.subtleText
+                        )
+                    }
+                }
+                is OtaUpdateState.UpToDate -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CheckCircle,
+                            contentDescription = null,
+                            tint = palette.statusGreen,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = strings.updateUpToDateLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.statusGreen
+                        )
+                    }
+                }
+                is OtaUpdateState.UpdateAvailable -> {
+                    val release = otaUpdateState.release
+                    Text(
+                        text = strings.updateAvailableTitle(release.tagName),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.statusGreen
+                    )
+                    if (release.changelog.isNotBlank()) {
+                        Text(
+                            text = release.changelog,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.subtleText,
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    GlowingPillButton(
+                        text = strings.updateDownloadInstallButton,
+                        onClick = onDownloadAndInstallUpdate,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("download_update_button")
+                    )
+                }
+                is OtaUpdateState.Downloading -> {
+                    val pct = (otaUpdateState.progress * 100f).toInt().coerceIn(0, 100)
+                    Text(
+                        text = strings.updateDownloadingLabel(pct),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.accentCyan,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    LinearProgressIndicator(
+                        progress = { otaUpdateState.progress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                    )
+                }
+                is OtaUpdateState.ReadyToInstall -> {
+                    Text(
+                        text = strings.updatePermissionNote,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.subtleText
+                    )
+                    GlowingPillButton(
+                        text = strings.updateReadyToInstallButton,
+                        onClick = onInstallDownloadedApk,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("install_update_button")
+                    )
+                }
+                is OtaUpdateState.Error -> {
+                    Text(
+                        text = otaUpdateState.message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.statusAmber
+                    )
+                }
+            }
+
+            if (otaUpdateState !is OtaUpdateState.Downloading) {
+                OutlinedButton(
+                    onClick = onCheckForUpdates,
+                    enabled = otaUpdateState !is OtaUpdateState.Checking,
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 50.dp)
+                        .testTag("check_updates_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = null,
+                        tint = palette.accentCyan,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = strings.updateCheckButton,
+                        color = palette.accentCyan
+                    )
+                }
+            }
+        }
     }
 }

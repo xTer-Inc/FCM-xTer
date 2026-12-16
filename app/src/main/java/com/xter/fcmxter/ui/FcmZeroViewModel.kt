@@ -22,6 +22,8 @@ import com.xter.fcmxter.system.GmsDiagnosticStatus
 import com.xter.fcmxter.system.InstalledAppInfo
 import com.xter.fcmxter.system.SystemProtectionHelper
 import com.xter.fcmxter.system.VietnamRegionDetector
+import com.xter.fcmxter.update.GitHubUpdateManager
+import com.xter.fcmxter.update.OtaUpdateState
 import com.xter.fcmxter.worker.ProtectionSyncWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -90,6 +92,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     private val _protectionSnapshot = MutableStateFlow(
         DeviceProtectionSnapshot(
             fcmZeroWhitelisted = false,
+            milletContainsApp = false,
             fcmZeroAutostartGranted = false,
             autostartCheckSupported = false,
             selfMaintenanceGranted = false,
@@ -103,17 +106,25 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     )
     val protectionSnapshot: StateFlow<DeviceProtectionSnapshot> = _protectionSnapshot.asStateFlow()
 
+    private val _otaUpdateState = MutableStateFlow<OtaUpdateState>(OtaUpdateState.Idle)
+    val otaUpdateState: StateFlow<OtaUpdateState> = _otaUpdateState.asStateFlow()
+
+    private val _showUpdateDialog = MutableStateFlow(false)
+    val showUpdateDialog: StateFlow<Boolean> = _showUpdateDialog.asStateFlow()
+
     private val _events = MutableSharedFlow<String>()
     val events: SharedFlow<String> = _events.asSharedFlow()
 
     private var milletObserver: ContentObserver? = null
 
     init {
+        GitHubUpdateManager.cleanOldApkUpdates(application)
         registerMilletContentObserver()
         autoMergeMilletIfPermitted()
         refreshSnapshot()
         loadInstalledApps()
         loadSettingsForCurrentTable()
+        checkForUpdates(isManual = false)
 
         viewModelScope.launch {
             preferences.collect {
@@ -446,6 +457,97 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     fun setAppLanguage(lang: AppLanguage) {
         viewModelScope.launch {
             prefsRepo.setAppLanguage(lang.code)
+        }
+    }
+
+    // --- GitHub OTA Updater Methods ---
+
+    fun checkForUpdates(isManual: Boolean = true) {
+        if (_otaUpdateState.value is OtaUpdateState.Checking ||
+            _otaUpdateState.value is OtaUpdateState.Downloading
+        ) {
+            return
+        }
+        viewModelScope.launch {
+            if (isManual) {
+                _otaUpdateState.value = OtaUpdateState.Checking
+            }
+            val result = GitHubUpdateManager.fetchLatestRelease()
+            result.onSuccess { release ->
+                if (GitHubUpdateManager.isNewerVersion(release.tagName)) {
+                    _otaUpdateState.value = OtaUpdateState.UpdateAvailable(release)
+                    _showUpdateDialog.value = true
+                } else {
+                    if (isManual) {
+                        _otaUpdateState.value = OtaUpdateState.UpToDate(
+                            com.xter.fcmxter.BuildConfig.VERSION_NAME
+                        )
+                        _events.emit(currentStrings().updateUpToDateLabel)
+                    } else {
+                        _otaUpdateState.value = OtaUpdateState.Idle
+                    }
+                }
+            }.onFailure { err ->
+                if (isManual) {
+                    val msg = "${currentStrings().updateErrorPrefix}${err.localizedMessage ?: "Network error"}"
+                    _otaUpdateState.value = OtaUpdateState.Error(msg)
+                    _events.emit(msg)
+                } else {
+                    _otaUpdateState.value = OtaUpdateState.Idle
+                }
+            }
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        _showUpdateDialog.value = false
+    }
+
+    fun downloadAndInstallUpdate() {
+        val current = _otaUpdateState.value
+        val release = when (current) {
+            is OtaUpdateState.UpdateAvailable -> current.release
+            is OtaUpdateState.Error -> return
+            else -> return
+        }
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            _otaUpdateState.value = OtaUpdateState.Downloading(release, 0f, 0L, release.apkSizeBytes)
+            val downloadResult = GitHubUpdateManager.downloadApk(
+                context = app,
+                release = release
+            ) { progress, downloaded, total ->
+                _otaUpdateState.value = OtaUpdateState.Downloading(
+                    release = release,
+                    progress = progress,
+                    downloadedBytes = downloaded,
+                    totalBytes = total
+                )
+            }
+            downloadResult.onSuccess { apkFile ->
+                _otaUpdateState.value = OtaUpdateState.ReadyToInstall(release, apkFile)
+                val launched = GitHubUpdateManager.launchApkInstaller(app, apkFile)
+                if (!launched) {
+                    _events.emit(currentStrings().updatePermissionNote)
+                }
+            }.onFailure { err ->
+                val msg = "${currentStrings().updateErrorPrefix}${err.localizedMessage ?: "Download error"}"
+                _otaUpdateState.value = OtaUpdateState.Error(msg)
+                _events.emit(msg)
+            }
+        }
+    }
+
+    fun installDownloadedApk() {
+        val state = _otaUpdateState.value
+        if (state is OtaUpdateState.ReadyToInstall) {
+            val app = getApplication<Application>()
+            val launched = GitHubUpdateManager.launchApkInstaller(app, state.apkFile)
+            if (!launched) {
+                viewModelScope.launch {
+                    _events.emit(currentStrings().updatePermissionNote)
+                }
+            }
         }
     }
 }
