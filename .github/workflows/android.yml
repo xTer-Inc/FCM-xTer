@@ -36,19 +36,18 @@ jobs:
         run: ./gradlew assembleDebug
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-xTer-v1.2.17.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-xTer-v1.2.18.apk
 
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.17.${{ github.run_number }}
-          name: FCM xTer v1.2.17 (Build ${{ github.run_number }})
+          tag_name: v1.2.18.${{ github.run_number }}
+          name: FCM xTer v1.2.18 (Build ${{ github.run_number }})
           body: |
-            ### Có gì mới trong FCM xTer v1.2.17:
-            - **Cơ chế `targetSdk = 22` & Quyền hệ thống tinh gọn (Không cần Shizuku / ADB trên HyperOS):**
-              1. Áp dụng `targetSdk = 22` cùng bộ quyền chuẩn trong `AndroidManifest.xml` (`WRITE_SETTINGS`, `WRITE_SECURE_SETTINGS`, `FOREGROUND_SERVICE`, `RECEIVE_BOOT_COMPLETED`, `READ/WRITE_EXTERNAL_STORAGE`, `INSTALL_SHORTCUT`) để **HyperOS tự động hiển thị bảng cấp quyền gộp ngay lần mở đầu tiên** và mở khóa ghi trực tiếp `Settings.System`.
-              2. Gỡ bỏ lệnh tự mở `PermissionsEditorActivity` trong `MainActivity.onCreate()`, tránh văng app trên Google AOSP Emulator mà vẫn kiểm tra `isXiaomi && resolveActivity != null` an toàn khi mở thủ công.
-            - **Thêm `ScreenReceiver` (`USER_PRESENT` & `BOOT_COMPLETED`):**
-              - Tự động âm thầm gọi `SetEditSettingsHelper.writeMilletWhitelist(...)` mỗi khi mở khóa màn hình hoặc khởi động lại máy, giữ chặt `MILLET_NO_RESTRICT_APP` ở mức **5/5 gói GMS & Vị trí** (`com.xter.fcmxter,com.google.android.gms,com.google.android.gms.persistent,com.google.android.gsf,com.google.android.location,com.android.location.fused`).
-            - **Giữ nguyên Động cơ `SetEditSettingsHelper`, Bảng chẩn đoán Shizuku/ADB 1 chạm, Động cơ đa ROM Trung Quốc, Động cơ đánh thức FCM 3 tầng & Cửa sổ OTA Markdown.**
-          files: FCM-xTer-v1.2.17.apk
+            ### Có gì mới trong FCM xTer v1.2.18:
+            - **Hiển thị tràn viền & Tương thích mọi tỷ lệ màn hình Android (16:9, 18:9, 19.5:9, 20:9, 21:9, nốt ruồi, tai thỏ, màn hình gập):**
+              1. Khai báo `android.max_aspect = 3.5`, `resizeableActivity = true`, `windowLayoutInDisplayCutoutMode = shortEdges`, thanh trạng thái/điều hướng trong suốt toàn phần và gọi `enableEdgeToEdge()` + `WindowCompat.setDecorFitsSystemWindows(window, false)`.
+              2. Áp dụng `WindowInsets.safeDrawing` & `imePadding()` + khoảng đệm đáy động (`112.dp`) cho thanh tiêu đề, thanh điều hướng nổi và mọi danh sách cuộn để không bao giờ che mất logo bởi nốt ruồi hay che ô tìm kiếm bởi bàn phím/thanh đáy.
+              3. Tinh chỉnh chip trạng thái ping **FCM 5228** hiển thị gọn 2 dòng (`11.5.sp`), nút **Tự khởi chạy** & **Pin GMS** song song không bị cắt chữ `...` trên màn hình hẹp 360dp, và ép kiểu chữ `FontFamily.SansSerif` đồng nhất trên mọi ROM.
+            - **Giữ nguyên toàn bộ động cơ `v1.2.17` (`targetSdk = 22`, `ScreenReceiver`, `SetEditSettingsHelper` 5/5 GMS & Vị trí, Động cơ đa ROM Trung Quốc, Động cơ đánh thức FCM 3 tầng & OTA Markdown).**
+          files: FCM-xTer-v1.2.18.apk

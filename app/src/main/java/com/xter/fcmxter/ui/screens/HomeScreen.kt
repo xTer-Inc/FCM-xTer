@@ -9,13 +9,21 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -52,9 +60,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.material.icons.filled.BatteryChargingFull
@@ -119,6 +129,8 @@ fun HomeScreen(
         }
     }
 
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
@@ -127,6 +139,8 @@ fun HomeScreen(
             modifier = Modifier
                 .widthIn(max = 640.dp)
                 .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                .imePadding()
                 .padding(horizontal = 16.dp)
         ) {
             when {
@@ -141,7 +155,7 @@ fun HomeScreen(
                 else -> {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(top = 8.dp, bottom = 120.dp),
+                        contentPadding = PaddingValues(top = 8.dp, bottom = 112.dp + navBottom),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         // 1. Google Play Services FCM Diagnostics & Continuous GPS Card
@@ -399,10 +413,14 @@ private fun FcmDiagnosticsCard(
             ) {
                 val mtalkLabel = when {
                     mtalkWakeResult?.mtalkReachable == true ->
-                        strings.mtalkReachableStatus(mtalkWakeResult.latencyMs)
-                    mtalkWakeResult != null && !mtalkWakeResult.mtalkReachable ->
-                        strings.mtalkUnreachableStatus
-                    else -> "mtalk.google.com:5228"
+                        "FCM 5228: OK\nReachable (${mtalkWakeResult.latencyMs}ms)"
+                    mtalkWakeResult != null && !mtalkWakeResult.mtalkReachable -> {
+                        val detail = strings.mtalkUnreachableStatus
+                            .substringAfter("(", "Offline")
+                            .removeSuffix(")")
+                        "FCM 5228: Offline\n$detail"
+                    }
+                    else -> "FCM 5228\nmtalk.google.com"
                 }
                 val mtalkColor = when {
                     mtalkWakeResult == null -> palette.statusGreen
@@ -592,7 +610,7 @@ private fun FcmDiagnosticsCard(
                 OutlinedButton(
                     onClick = onOpenOemAutostart,
                     shape = RoundedCornerShape(16.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
@@ -604,12 +622,13 @@ private fun FcmDiagnosticsCard(
                         tint = palette.accentCyan,
                         modifier = Modifier.size(16.dp)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
                     Text(
                         text = strings.openOemAutostartButton(romProfile.romType),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
                         color = palette.accentCyan,
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -617,7 +636,7 @@ private fun FcmDiagnosticsCard(
                 OutlinedButton(
                     onClick = onOpenOemBackgroundPower,
                     shape = RoundedCornerShape(16.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
@@ -629,12 +648,13 @@ private fun FcmDiagnosticsCard(
                         tint = palette.accentCyan,
                         modifier = Modifier.size(16.dp)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
                     Text(
                         text = strings.openOemBackgroundButton(romProfile.romType),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
                         color = palette.accentCyan,
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -678,11 +698,10 @@ private fun StatusBadgePill(
 ) {
     Row(
         modifier = modifier
+            .defaultMinSize(minHeight = 48.dp)
             .then(
                 if (onClick != null) {
-                    Modifier
-                        .minimumInteractiveComponentSize()
-                        .defaultMinSize(minHeight = 48.dp)
+                    Modifier.minimumInteractiveComponentSize()
                 } else {
                     Modifier
                 }
@@ -708,7 +727,11 @@ private fun StatusBadgePill(
         Spacer(modifier = Modifier.width(6.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontFamily = FontFamily.SansSerif,
+                fontSize = 11.5.sp,
+                lineHeight = 14.sp
+            ),
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis

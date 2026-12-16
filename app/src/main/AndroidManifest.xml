@@ -67,10 +67,15 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.FcmXter">
 
+        <meta-data
+            android:name="android.max_aspect"
+            android:value="3.5" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:label="@string/app_name"
+            android:resizeableActivity="true"
             android:theme="@style/Theme.FcmXter"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>

@@ -216,18 +216,18 @@ fun getAppStrings(language: AppLanguage): AppStrings = when (language) {
         colorOsArchNote = "OPPO / Realme ColorOS dùng Athena / Hans thay cho MILLET — dùng nút mở nhanh Tự khởi chạy & Cho phép chạy nền bên dưới.",
         openOemAutostartButton = { romType ->
             when (romType) {
-                ChineseRomType.HYPEROS_MIUI -> "Tự khởi chạy (HyperOS)"
-                ChineseRomType.ORIGINOS_FUNTOUCH -> "Tự khởi chạy (OriginOS)"
-                ChineseRomType.COLOROS_REALME -> "Tự khởi chạy (ColorOS / Realme)"
-                ChineseRomType.GENERIC_ANDROID -> "Cài đặt Tự khởi chạy"
+                ChineseRomType.HYPEROS_MIUI -> "Tự khởi chạy"
+                ChineseRomType.ORIGINOS_FUNTOUCH -> "Tự khởi chạy"
+                ChineseRomType.COLOROS_REALME -> "Tự khởi chạy"
+                ChineseRomType.GENERIC_ANDROID -> "Tự khởi chạy"
             }
         },
         openOemBackgroundButton = { romType ->
             when (romType) {
-                ChineseRomType.HYPEROS_MIUI -> "Pin GMS (Không hạn chế)"
-                ChineseRomType.ORIGINOS_FUNTOUCH -> "Pin nền cao (OriginOS PEM)"
-                ChineseRomType.COLOROS_REALME -> "Cho phép chạy nền (Athena)"
-                ChineseRomType.GENERIC_ANDROID -> "Pin & Chạy nền GMS"
+                ChineseRomType.HYPEROS_MIUI -> "Pin GMS"
+                ChineseRomType.ORIGINOS_FUNTOUCH -> "Pin PEM"
+                ChineseRomType.COLOROS_REALME -> "Chạy nền GMS"
+                ChineseRomType.GENERIC_ANDROID -> "Pin GMS"
             }
         },
         openAppDetailsButton = "Cài đặt Pin / Tự khởi chạy",
@@ -375,18 +375,18 @@ fun getAppStrings(language: AppLanguage): AppStrings = when (language) {
         colorOsArchNote = "OPPO / Realme ColorOS uses Athena / Hans freezer instead of MILLET — use Auto-launch & Background Activity shortcuts below.",
         openOemAutostartButton = { romType ->
             when (romType) {
-                ChineseRomType.HYPEROS_MIUI -> "Autostart (HyperOS)"
-                ChineseRomType.ORIGINOS_FUNTOUCH -> "Autostart (OriginOS)"
-                ChineseRomType.COLOROS_REALME -> "Auto-launch (ColorOS / Realme)"
-                ChineseRomType.GENERIC_ANDROID -> "Autostart Settings"
+                ChineseRomType.HYPEROS_MIUI -> "Autostart"
+                ChineseRomType.ORIGINOS_FUNTOUCH -> "Autostart"
+                ChineseRomType.COLOROS_REALME -> "Auto-launch"
+                ChineseRomType.GENERIC_ANDROID -> "Autostart"
             }
         },
         openOemBackgroundButton = { romType ->
             when (romType) {
-                ChineseRomType.HYPEROS_MIUI -> "GMS Battery (No restrictions)"
-                ChineseRomType.ORIGINOS_FUNTOUCH -> "High Background Power (PEM)"
-                ChineseRomType.COLOROS_REALME -> "Allow Background (Athena)"
-                ChineseRomType.GENERIC_ANDROID -> "GMS Battery Settings"
+                ChineseRomType.HYPEROS_MIUI -> "GMS Battery"
+                ChineseRomType.ORIGINOS_FUNTOUCH -> "PEM Battery"
+                ChineseRomType.COLOROS_REALME -> "Background"
+                ChineseRomType.GENERIC_ANDROID -> "GMS Battery"
             }
         },
         openAppDetailsButton = "App Info & Battery",
