@@ -16,8 +16,8 @@ android {
     applicationId = "com.xter.fcmxter"
     minSdk = 24
     targetSdk = 36
-    versionCode = 102
-    versionName = "1.0.2"
+    versionCode = 126
+    versionName = "1.0.26"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -123,8 +123,8 @@ dependencies {
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.androidx.work.runtime.ktx)
   // implementation(libs.conscrypt.android)
-  // implementation(libs.shizuku.api)
-  // implementation(libs.shizuku.provider)
+  implementation(libs.shizuku.api)
+  implementation(libs.shizuku.provider)
   // implementation(libs.libadb.android)
   // implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)

@@ -5,6 +5,7 @@ import android.app.AppOpsManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.ServiceConnection
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -17,16 +18,21 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.Uri
 import android.os.Build
+import android.os.IBinder
 import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.ContextCompat
+import com.xter.fcmxter.service.FcmNetworkPulseVpnService
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import moe.shizuku.server.IShizukuService
+import rikka.shizuku.Shizuku
 import java.net.InetSocketAddress
 import java.util.Locale
 import javax.net.ssl.SSLSocket
@@ -79,7 +85,32 @@ data class FcmWakeResult(
     val networkConnected: Boolean,
     val mtalkReachable: Boolean,
     val latencyMs: Long,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val vpnPulseExecuted: Boolean = false,
+    val gmsServicesPoked: Int = 0,
+    val shizukuExecuted: Boolean = false
+)
+
+enum class ReconnectPipelineStage {
+    IDLE,
+    STAGE_1_VPN_PULSE,
+    STAGE_2_GMS_WAKE,
+    STAGE_3_SHIZUKU_WAKE,
+    PROBING_MTALK,
+    COMPLETED
+}
+
+data class FcmReconnectLiveStatus(
+    val isRunning: Boolean = false,
+    val stage: ReconnectPipelineStage = ReconnectPipelineStage.IDLE,
+    val currentStatusLine: String = "",
+    val completedTrail: String = "",
+    val vpnPrepared: Boolean = false,
+    val vpnPulseExecuted: Boolean = false,
+    val gmsServicesPoked: Int = 0,
+    val shizukuRunning: Boolean = false,
+    val shizukuGranted: Boolean = false,
+    val shizukuExecuted: Boolean = false
 )
 
     // Note: helper classes above; SystemProtectionHelper starts below
@@ -426,9 +457,148 @@ object SystemProtectionHelper {
         return sentCount
     }
 
+    /**
+     * Stage 2: Explicitly poke Google Play Services GCM/MCS service components via startService
+     * and brief bindService attempts (safely wrapped for non-exported/restricted components).
+     */
+    suspend fun pokeGmsServices(context: Context): Int = withContext(Dispatchers.IO) {
+        val gmsServiceComponents = listOf(
+            ComponentName(GMS_PACKAGE, "com.google.android.gms.gcm.GcmService"),
+            ComponentName(GMS_PACKAGE, "com.google.android.gms.gcm.McsService"),
+            ComponentName(GMS_PACKAGE, "com.google.android.gms.gcm.http.GoogleHttpService")
+        )
+        var poked = 0
+        gmsServiceComponents.forEach { comp ->
+            val intent = Intent().apply { component = comp }
+            val started = runCatching {
+                context.startService(intent) != null
+            }.getOrDefault(false)
+            if (started) poked++
+
+            val conn = object : ServiceConnection {
+                override fun onServiceConnected(name: ComponentName?, service: IBinder?) {}
+                override fun onServiceDisconnected(name: ComponentName?) {}
+            }
+            val bound = runCatching {
+                context.bindService(intent, conn, Context.BIND_AUTO_CREATE)
+            }.getOrDefault(false)
+            if (bound) {
+                poked++
+                delay(80L)
+                runCatching { context.unbindService(conn) }
+            }
+        }
+        poked
+    }
+
+    fun isShizukuRunning(): Boolean =
+        runCatching { Shizuku.pingBinder() && !Shizuku.isPreV11() }.getOrDefault(false)
+
+    fun isShizukuGranted(): Boolean =
+        runCatching {
+            isShizukuRunning() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+        }.getOrDefault(false)
+
+    fun requestShizukuPermissionIfRunning(requestCode: Int = 1002): Boolean {
+        return runCatching {
+            if (isShizukuRunning() && Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+                Shizuku.requestPermission(requestCode)
+                true
+            } else {
+                false
+            }
+        }.getOrDefault(false)
+    }
+
+    /**
+     * Stage 3: Execute privileged GMS heartbeat broadcast and Doze whitelist boost via Shizuku
+     * remote binder when Shizuku is running and granted.
+     */
+    suspend fun wakeGmsViaShizuku(): Boolean = withContext(Dispatchers.IO) {
+        if (!isShizukuGranted()) return@withContext false
+        runCatching {
+            val binder = Shizuku.getBinder() ?: return@runCatching false
+            val service = IShizukuService.Stub.asInterface(binder) ?: return@runCatching false
+            val cmd = arrayOf(
+                "sh",
+                "-c",
+                "am broadcast --user 0 -a com.google.android.intent.action.GTALK_HEARTBEAT && cmd deviceidle whitelist +com.google.android.gms"
+            )
+            val process = service.newProcess(cmd, null, null) ?: return@runCatching false
+            try {
+                runCatching { process.waitForTimeout(2500L, "MILLISECONDS") }
+                runCatching { process.inputStream?.close() }
+                runCatching { process.errorStream?.close() }
+                runCatching { process.outputStream?.close() }
+            } finally {
+                runCatching { process.destroy() }
+            }
+            true
+        }.getOrDefault(false)
+    }
+
     suspend fun wakeFcmAndProbeMtalk(context: Context): FcmWakeResult = withContext(Dispatchers.IO) {
         val broadcastsSent = wakeFcmNow(context)
+        val (networkConnected, mtalkReachable, latencyMs, errorMessage) = checkNetworkAndProbeMtalk(context)
+        FcmWakeResult(
+            broadcastsSent = broadcastsSent,
+            networkConnected = networkConnected,
+            mtalkReachable = mtalkReachable,
+            latencyMs = latencyMs,
+            errorMessage = errorMessage
+        )
+    }
 
+    suspend fun runAggressiveFcmReconnectPipeline(
+        context: Context,
+        selectedPackages: Set<String>,
+        allowVpnPulse: Boolean,
+        onStageUpdate: suspend (ReconnectPipelineStage) -> Unit = {}
+    ): FcmWakeResult = withContext(Dispatchers.IO) {
+        var vpnPulseExecuted = false
+        if (allowVpnPulse && FcmNetworkPulseVpnService.isPrepared(context)) {
+            onStageUpdate(ReconnectPipelineStage.STAGE_1_VPN_PULSE)
+            vpnPulseExecuted = FcmNetworkPulseVpnService.triggerPulse(context)
+            delay(150L)
+        }
+
+        onStageUpdate(ReconnectPipelineStage.STAGE_2_GMS_WAKE)
+        if (canSelfMaintainWhitelist(context)) {
+            enforceMilletWhitelistLocally(context, selectedPackages)
+        }
+        val gmsPoked = pokeGmsServices(context)
+        val broadcastsSent = wakeFcmNow(context)
+
+        var shizukuExecuted = false
+        if (isShizukuGranted()) {
+            onStageUpdate(ReconnectPipelineStage.STAGE_3_SHIZUKU_WAKE)
+            shizukuExecuted = wakeGmsViaShizuku()
+        }
+
+        onStageUpdate(ReconnectPipelineStage.PROBING_MTALK)
+        val (networkConnected, mtalkReachable, latencyMs, errorMessage) = checkNetworkAndProbeMtalk(context)
+
+        onStageUpdate(ReconnectPipelineStage.COMPLETED)
+        FcmWakeResult(
+            broadcastsSent = broadcastsSent,
+            networkConnected = networkConnected,
+            mtalkReachable = mtalkReachable,
+            latencyMs = latencyMs,
+            errorMessage = errorMessage,
+            vpnPulseExecuted = vpnPulseExecuted,
+            gmsServicesPoked = gmsPoked,
+            shizukuExecuted = shizukuExecuted
+        )
+    }
+
+    private data class NetworkProbeTuple(
+        val networkConnected: Boolean,
+        val mtalkReachable: Boolean,
+        val latencyMs: Long,
+        val errorMessage: String?
+    )
+
+    private suspend fun checkNetworkAndProbeMtalk(context: Context): NetworkProbeTuple {
         var networkConnected = false
         try {
             val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
@@ -480,8 +650,7 @@ object SystemProtectionHelper {
             }
         }
 
-        FcmWakeResult(
-            broadcastsSent = broadcastsSent,
+        return NetworkProbeTuple(
             networkConnected = networkConnected,
             mtalkReachable = mtalkReachable,
             latencyMs = latencyMs,

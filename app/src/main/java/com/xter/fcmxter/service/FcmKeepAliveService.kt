@@ -45,6 +45,7 @@ class FcmKeepAliveService : Service() {
         const val ACTION_STOP = "com.xter.fcmxter.ACTION_STOP_KEEPALIVE"
         const val ACTION_RESTART_KEEPALIVE = "com.xter.fcmxter.ACTION_RESTART_KEEPALIVE"
         private const val HEARTBEAT_INTERVAL_MS = 4 * 60_000L
+        private const val AUTO_VPN_RECOVERY_COOLDOWN_MS = 10 * 60_000L
 
         @Volatile
         var isRunning: Boolean = false
@@ -76,6 +77,8 @@ class FcmKeepAliveService : Service() {
     private var milletObserver: ContentObserver? = null
     private var screenUnlockReceiver: BroadcastReceiver? = null
     private var heartbeatJob: Job? = null
+    @Volatile
+    private var lastAutoVpnPulseMs: Long = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -234,7 +237,22 @@ class FcmKeepAliveService : Service() {
             applicationContext,
             prefs.selectedPackages
         )
-        SystemProtectionHelper.wakeFcmAndProbeMtalk(applicationContext)
+        val result = SystemProtectionHelper.wakeFcmAndProbeMtalk(applicationContext)
+        val now = SystemClock.elapsedRealtime()
+        if (!result.mtalkReachable &&
+            result.networkConnected &&
+            FcmNetworkPulseVpnService.isPrepared(applicationContext) &&
+            (now - lastAutoVpnPulseMs) >= AUTO_VPN_RECOVERY_COOLDOWN_MS
+        ) {
+            lastAutoVpnPulseMs = now
+            SystemProtectionHelper.runAggressiveFcmReconnectPipeline(
+                context = applicationContext,
+                selectedPackages = prefs.selectedPackages,
+                allowVpnPulse = true
+            )
+        } else if (SystemProtectionHelper.isShizukuGranted() && !result.mtalkReachable) {
+            SystemProtectionHelper.wakeGmsViaShizuku()
+        }
     }
 
     private fun ensureNotificationChannel() {

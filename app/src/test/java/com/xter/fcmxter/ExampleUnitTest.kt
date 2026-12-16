@@ -168,13 +168,16 @@ class ExampleUnitTest {
 
     @Test
     fun `github ota semver comparator detects newer releases and ignores same build suffixes`() {
+        assertTrue(GitHubUpdateManager.isNewerVersion("v1.0.26", "1.0.2"))
+        assertTrue(GitHubUpdateManager.isNewerVersion("v1.0.26.1", "1.0.2"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.0.3", "1.0.2"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.1.0", "1.0.2"))
         assertTrue(GitHubUpdateManager.isNewerVersion("2.0.0", "1.0.2"))
-        assertFalse(GitHubUpdateManager.isNewerVersion("v1.0.2", "1.0.2"))
-        assertFalse(GitHubUpdateManager.isNewerVersion("v1.0.2.42", "1.0.2"))
-        assertFalse(GitHubUpdateManager.isNewerVersion("v1.0.1", "1.0.2"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.0.26", "1.0.26"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.0.26.42", "1.0.26"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.0.2", "1.0.26"))
         assertEquals(10, SystemProtectionHelper.MANDATORY_CORE_MILLET_PACKAGES.size)
+        assertEquals(600L, com.xter.fcmxter.service.FcmNetworkPulseVpnService.PULSE_DURATION_MS)
     }
 
     @Test

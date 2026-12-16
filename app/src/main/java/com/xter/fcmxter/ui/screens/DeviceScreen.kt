@@ -58,7 +58,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.xter.fcmxter.BuildConfig
 import com.xter.fcmxter.system.DeviceProtectionSnapshot
+import com.xter.fcmxter.system.FcmReconnectLiveStatus
 import com.xter.fcmxter.system.FcmWakeResult
+import com.xter.fcmxter.system.ReconnectPipelineStage
 import com.xter.fcmxter.ui.AppStrings
 import com.xter.fcmxter.ui.components.GlowingPillButton
 import com.xter.fcmxter.ui.components.LiquidGlassCard
@@ -71,6 +73,7 @@ fun DeviceScreen(
     strings: AppStrings,
     snapshot: DeviceProtectionSnapshot,
     mtalkWakeResult: FcmWakeResult?,
+    reconnectStatus: FcmReconnectLiveStatus,
     otaUpdateState: OtaUpdateState,
     onProtectNow: () -> Unit,
     onOpenMiuiAutostart: () -> Unit,
@@ -372,8 +375,12 @@ fun DeviceScreen(
                             color = MaterialTheme.colorScheme.onSurface
                         )
 
-                        if (mtalkWakeResult != null) {
-                            val pillColor = if (mtalkWakeResult.mtalkReachable) palette.statusGreen else palette.statusAmber
+                        if (mtalkWakeResult != null || reconnectStatus.stage != ReconnectPipelineStage.IDLE) {
+                            val pillColor = when {
+                                reconnectStatus.isRunning -> palette.accentCyan
+                                mtalkWakeResult?.mtalkReachable == true -> palette.statusGreen
+                                else -> palette.statusAmber
+                            }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -382,18 +389,28 @@ fun DeviceScreen(
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    imageVector = if (mtalkWakeResult.mtalkReachable) Icons.Filled.CheckCircle else Icons.Filled.Warning,
-                                    contentDescription = null,
-                                    tint = pillColor,
-                                    modifier = Modifier.size(16.dp)
-                                )
+                                if (reconnectStatus.isRunning) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                        color = pillColor
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = if (mtalkWakeResult?.mtalkReachable == true) Icons.Filled.CheckCircle else Icons.Filled.Warning,
+                                        contentDescription = null,
+                                        tint = pillColor,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = if (mtalkWakeResult.mtalkReachable) {
-                                        strings.mtalkReachableStatus(mtalkWakeResult.latencyMs)
-                                    } else {
-                                        strings.mtalkUnreachableStatus
+                                    text = when {
+                                        reconnectStatus.isRunning -> reconnectStatus.currentStatusLine
+                                        reconnectStatus.completedTrail.isNotBlank() -> reconnectStatus.completedTrail
+                                        mtalkWakeResult?.mtalkReachable == true ->
+                                            strings.mtalkReachableStatus(mtalkWakeResult.latencyMs)
+                                        else -> strings.mtalkUnreachableStatus
                                     },
                                     style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFontFamily),
                                     color = pillColor
@@ -436,6 +453,7 @@ fun DeviceScreen(
 
                         Button(
                             onClick = onWakeFcmNow,
+                            enabled = !reconnectStatus.isRunning,
                             shape = RoundedCornerShape(14.dp),
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                             modifier = Modifier
@@ -443,7 +461,13 @@ fun DeviceScreen(
                                 .defaultMinSize(minHeight = 54.dp)
                                 .testTag("wake_fcm_now_button")
                         ) {
-                            Text(strings.wakeFcmNowButton)
+                            Text(
+                                text = if (reconnectStatus.isRunning) {
+                                    reconnectStatus.currentStatusLine.ifBlank { strings.wakeFcmNowButton }
+                                } else {
+                                    strings.wakeFcmNowButton
+                                }
+                            )
                         }
                     }
                 }

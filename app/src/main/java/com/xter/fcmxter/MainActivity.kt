@@ -4,8 +4,10 @@ import android.app.Activity
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Box
@@ -33,6 +35,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.xter.fcmxter.service.FcmNetworkPulseVpnService
 import com.xter.fcmxter.system.SystemProtectionHelper
 import com.xter.fcmxter.ui.FcmZeroViewModel
 import com.xter.fcmxter.ui.MainTab
@@ -78,6 +81,7 @@ fun FcmZeroApp(
     val setEditState by viewModel.setEditState.collectAsStateWithLifecycle()
     val snapshot by viewModel.protectionSnapshot.collectAsStateWithLifecycle()
     val mtalkWakeResult by viewModel.mtalkWakeResult.collectAsStateWithLifecycle()
+    val reconnectStatus by viewModel.reconnectStatus.collectAsStateWithLifecycle()
     val otaUpdateState by viewModel.otaUpdateState.collectAsStateWithLifecycle()
     val showUpdateDialog by viewModel.showUpdateDialog.collectAsStateWithLifecycle()
     val isVietnamRegion by viewModel.isVietnamRegion.collectAsStateWithLifecycle()
@@ -89,6 +93,21 @@ fun FcmZeroApp(
     val lifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
     var showLanguagePicker by remember { mutableStateOf(false) }
+
+    val vpnPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        viewModel.wakeFcmAndProbe(withVpnPulse = (result.resultCode == Activity.RESULT_OK))
+    }
+
+    val triggerFcmReconnect: () -> Unit = {
+        val prepareIntent = FcmNetworkPulseVpnService.prepareIntent(context)
+        if (prepareIntent != null) {
+            vpnPermissionLauncher.launch(prepareIntent)
+        } else {
+            viewModel.wakeFcmAndProbe(withVpnPulse = true)
+        }
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -147,10 +166,12 @@ fun FcmZeroApp(
                                     homeState = homeState,
                                     snapshot = snapshot,
                                     mtalkWakeResult = mtalkWakeResult,
+                                    reconnectStatus = reconnectStatus,
                                     selectedPackages = prefs.selectedPackages,
                                     onSearchQueryChange = viewModel::updateSearchQuery,
                                     onToggleShowSystemApps = viewModel::toggleShowSystemApps,
                                     onTogglePackage = viewModel::togglePackage,
+                                    onWakeFcmNow = triggerFcmReconnect,
                                     onLaunchFcmDiagnostics = viewModel::launchFcmDiagnostics,
                                     onOpenGmsBatterySettings = viewModel::openGmsBatterySettings,
                                     onOpenAppDetails = viewModel::openAppDetails,
@@ -175,6 +196,7 @@ fun FcmZeroApp(
                                     strings = strings,
                                     snapshot = snapshot,
                                     mtalkWakeResult = mtalkWakeResult,
+                                    reconnectStatus = reconnectStatus,
                                     otaUpdateState = otaUpdateState,
                                     onProtectNow = viewModel::enforceProtectionNow,
                                     onOpenMiuiAutostart = {
@@ -182,7 +204,7 @@ fun FcmZeroApp(
                                     },
                                     onToggleAutoProtection = viewModel::toggleAutoProtection,
                                     onTogglePersistentNotification = viewModel::togglePersistentNotification,
-                                    onWakeFcmNow = viewModel::wakeFcmAndProbe,
+                                    onWakeFcmNow = triggerFcmReconnect,
                                     onOpenFcmDiagnostics = viewModel::launchFcmDiagnostics,
                                     onOpenGmsBatterySettings = viewModel::openGmsBatterySettings,
                                     onCopyWhitelist = viewModel::copyMilletWhitelistToClipboard,

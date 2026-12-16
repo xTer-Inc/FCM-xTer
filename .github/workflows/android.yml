@@ -36,16 +36,18 @@ jobs:
         run: ./gradlew assembleDebug
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-xTer-v1.0.2.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-xTer-v1.0.26.apk
 
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.2.${{ github.run_number }}
-          name: FCM xTer v1.0.2 (Build ${{ github.run_number }})
+          tag_name: v1.0.26.${{ github.run_number }}
+          name: FCM xTer v1.0.26 (Build ${{ github.run_number }})
           body: |
-            ### Có gì mới trong FCM xTer v1.0.2:
-            - **Fix mạnh tay kết nối FCM (`mtalk.google.com:5228`) & Vị trí:** Tự động nạp trọn bộ 10 gói lõi Google Play Services (`gms`, `gms.persistent`, `gsf`), Location (`location.fused`), Find My Device (`apps.adm`), FCM xTer và SetEdit vào `MILLET_NO_RESTRICT_APP`, kèm cơ chế đánh thức đa tầng & kiểm tra độ trễ TLS trực tiếp tới `mtalk.google.com:5228`.
-            - **Dịch vụ giữ nhịp liên tục bền bỉ:** Lưu trạng thái bật/tắt, chạy Foreground Service (`START_STICKY`) không bị tắt khi vuốt đa nhiệm, tự động duy trì kết nối GMS định kỳ 4 phút/lần.
-            - **Cập nhật OTA trực tiếp trong ứng dụng:** Hiển thị hộp thoại thông báo chi tiết bản cập nhật giữa màn hình, tự động xóa file APK rác cũ, tải xuống và cài đặt chỉ với 1 chạm.
-          files: FCM-xTer-v1.0.2.apk
+            ### Có gì mới trong FCM xTer v1.0.26:
+            - **Động cơ đánh thức & kết nối lại FCM 3 tầng (Không cần Chế độ máy bay):**
+              1. **Tầng 1 — Xung mạng VPN cục bộ (`FcmNetworkPulseVpnService`):** Tạo giao diện loopback TUN `10.255.255.1/32` (không định tuyến lưu lượng nên Wi-Fi/5G không bị ngắt) trong 600ms rồi đóng ngay để ép `ConnectivityManager` phát sự kiện mạng mới, reset bộ đếm lùi `Reconnect Scheduler Alarm` của GMS.
+              2. **Tầng 2 — Đánh thức trực tiếp GMS Service & Broadcast:** Nạp trọn bộ 10 gói lõi GMS + Location vào `MILLET_NO_RESTRICT_APP`, gọi `startService`/`bindService` tới `GcmService`/`McsService` kèm broadcast `GTALK_HEARTBEAT` & `MCS` và đo ping TLS trực tiếp tới `mtalk.google.com:5228`.
+              3. **Tầng 3 — Tự động nhận diện Shizuku:** Nếu Shizuku đang chạy và đã cấp quyền, tự động thực thi `am broadcast` và `cmd deviceidle whitelist +com.google.android.gms` ở mức hệ thống.
+            - **Dịch vụ giữ nhịp liên tục bền bỉ & OTA Liquid Glass:** Duy trì Foreground Service (`START_STICKY`), phục hồi tự động khi `mtalk.google.com:5228` mất phản hồi và cập nhật OTA trực tiếp giữa màn hình.
+          files: FCM-xTer-v1.0.26.apk

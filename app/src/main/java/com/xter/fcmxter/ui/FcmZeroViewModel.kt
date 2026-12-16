@@ -14,13 +14,16 @@ import androidx.lifecycle.viewModelScope
 import com.xter.fcmxter.data.PreferencesRepository
 import com.xter.fcmxter.data.UserPreferences
 import com.xter.fcmxter.service.FcmKeepAliveService
+import com.xter.fcmxter.service.FcmNetworkPulseVpnService
 import com.xter.fcmxter.setedit.SetEditRepository
 import com.xter.fcmxter.setedit.SettingItem
 import com.xter.fcmxter.setedit.SettingTable
 import com.xter.fcmxter.system.DeviceProtectionSnapshot
+import com.xter.fcmxter.system.FcmReconnectLiveStatus
 import com.xter.fcmxter.system.FcmWakeResult
 import com.xter.fcmxter.system.GmsDiagnosticStatus
 import com.xter.fcmxter.system.InstalledAppInfo
+import com.xter.fcmxter.system.ReconnectPipelineStage
 import com.xter.fcmxter.system.SystemProtectionHelper
 import com.xter.fcmxter.system.VietnamRegionDetector
 import com.xter.fcmxter.update.GitHubUpdateManager
@@ -116,6 +119,15 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     private val _mtalkWakeResult = MutableStateFlow<FcmWakeResult?>(null)
     val mtalkWakeResult: StateFlow<FcmWakeResult?> = _mtalkWakeResult.asStateFlow()
 
+    private val _reconnectStatus = MutableStateFlow(
+        FcmReconnectLiveStatus(
+            vpnPrepared = FcmNetworkPulseVpnService.isPrepared(application),
+            shizukuRunning = SystemProtectionHelper.isShizukuRunning(),
+            shizukuGranted = SystemProtectionHelper.isShizukuGranted()
+        )
+    )
+    val reconnectStatus: StateFlow<FcmReconnectLiveStatus> = _reconnectStatus.asStateFlow()
+
     private val _events = MutableSharedFlow<String>()
     val events: SharedFlow<String> = _events.asSharedFlow()
 
@@ -148,8 +160,15 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
 
     private fun probeMtalkQuietly() {
         viewModelScope.launch {
-            val result = SystemProtectionHelper.wakeFcmAndProbeMtalk(getApplication())
-            _mtalkWakeResult.value = result
+            val app = getApplication<Application>()
+            val initial = SystemProtectionHelper.wakeFcmAndProbeMtalk(app)
+            _mtalkWakeResult.value = initial
+            if (!initial.mtalkReachable &&
+                initial.networkConnected &&
+                FcmNetworkPulseVpnService.isPrepared(app)
+            ) {
+                wakeFcmAndProbe(withVpnPulse = true, emitToast = false)
+            }
         }
     }
 
@@ -288,17 +307,102 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun wakeFcmAndProbe() {
+    fun wakeFcmAndProbe(withVpnPulse: Boolean = true, emitToast: Boolean = true) {
         val app = getApplication<Application>()
+        if (_reconnectStatus.value.isRunning) return
+
+        // If Shizuku is running but permission hasn't been requested yet, ask non-blockingly
+        if (emitToast) {
+            SystemProtectionHelper.requestShizukuPermissionIfRunning()
+        }
+
         viewModelScope.launch {
-            val result = SystemProtectionHelper.wakeFcmAndProbeMtalk(app)
-            _mtalkWakeResult.value = result
-            val msg = if (result.mtalkReachable) {
-                "${currentStrings().mtalkReachableStatus(result.latencyMs)} • ${currentStrings().fcmWakeSentToast}"
-            } else {
-                currentStrings().fcmWakeSentToast
+            val str = currentStrings()
+            val trailParts = mutableListOf<String>()
+
+            _reconnectStatus.update {
+                it.copy(
+                    isRunning = true,
+                    stage = ReconnectPipelineStage.STAGE_1_VPN_PULSE,
+                    currentStatusLine = if (withVpnPulse && FcmNetworkPulseVpnService.isPrepared(app)) {
+                        str.reconnectStage1VpnPulse
+                    } else {
+                        str.reconnectStage2GmsWake
+                    },
+                    completedTrail = "",
+                    vpnPrepared = FcmNetworkPulseVpnService.isPrepared(app),
+                    shizukuRunning = SystemProtectionHelper.isShizukuRunning(),
+                    shizukuGranted = SystemProtectionHelper.isShizukuGranted()
+                )
             }
-            _events.emit(msg)
+
+            val result = SystemProtectionHelper.runAggressiveFcmReconnectPipeline(
+                context = app,
+                selectedPackages = preferences.value.selectedPackages,
+                allowVpnPulse = withVpnPulse
+            ) { stage ->
+                val curStr = currentStrings()
+                val stageText = when (stage) {
+                    ReconnectPipelineStage.STAGE_1_VPN_PULSE -> {
+                        trailParts.add(curStr.reconnectStage1VpnPulse.removeSuffix("..."))
+                        curStr.reconnectStage1VpnPulse
+                    }
+                    ReconnectPipelineStage.STAGE_2_GMS_WAKE -> {
+                        trailParts.add(curStr.reconnectTrailReset)
+                        curStr.reconnectStage2GmsWake
+                    }
+                    ReconnectPipelineStage.STAGE_3_SHIZUKU_WAKE -> {
+                        trailParts.add("Shizuku")
+                        curStr.reconnectStage3Shizuku
+                    }
+                    ReconnectPipelineStage.PROBING_MTALK -> curStr.reconnectProbingMtalk
+                    ReconnectPipelineStage.COMPLETED, ReconnectPipelineStage.IDLE -> ""
+                }
+                if (stageText.isNotEmpty()) {
+                    _reconnectStatus.update {
+                        it.copy(
+                            isRunning = true,
+                            stage = stage,
+                            currentStatusLine = stageText,
+                            completedTrail = trailParts.joinToString(" -> ")
+                        )
+                    }
+                }
+            }
+
+            _mtalkWakeResult.value = result
+            val finalStrings = currentStrings()
+            val finalOutcome = if (result.mtalkReachable) {
+                finalStrings.mtalkReachableStatus(result.latencyMs)
+            } else {
+                finalStrings.mtalkUnreachableStatus
+            }
+            val fullTrail = (trailParts + finalOutcome).joinToString(" -> ")
+
+            _reconnectStatus.update {
+                it.copy(
+                    isRunning = false,
+                    stage = ReconnectPipelineStage.COMPLETED,
+                    currentStatusLine = finalOutcome,
+                    completedTrail = fullTrail,
+                    vpnPrepared = FcmNetworkPulseVpnService.isPrepared(app),
+                    vpnPulseExecuted = result.vpnPulseExecuted,
+                    gmsServicesPoked = result.gmsServicesPoked,
+                    shizukuRunning = SystemProtectionHelper.isShizukuRunning(),
+                    shizukuGranted = SystemProtectionHelper.isShizukuGranted(),
+                    shizukuExecuted = result.shizukuExecuted
+                )
+            }
+            refreshSnapshot()
+
+            if (emitToast) {
+                val msg = if (result.mtalkReachable) {
+                    "${finalStrings.mtalkReachableStatus(result.latencyMs)} • ${finalStrings.fcmWakeSentToast}"
+                } else {
+                    finalStrings.fcmWakeSentToast
+                }
+                _events.emit(msg)
+            }
         }
     }
 
@@ -401,6 +505,13 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         _protectionSnapshot.value = snapshot
         val gmsStatus = SystemProtectionHelper.checkGmsAndLocationStatus(app)
         _homeState.update { it.copy(gmsStatus = gmsStatus) }
+        _reconnectStatus.update {
+            it.copy(
+                vpnPrepared = FcmNetworkPulseVpnService.isPrepared(app),
+                shizukuRunning = SystemProtectionHelper.isShizukuRunning(),
+                shizukuGranted = SystemProtectionHelper.isShizukuGranted()
+            )
+        }
     }
 
     fun toggleAutoProtection(enabled: Boolean) {
