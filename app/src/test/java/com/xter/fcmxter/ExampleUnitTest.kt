@@ -28,11 +28,17 @@ import java.util.Locale
 class ExampleUnitTest {
 
     @Test
-    fun `clean SetEdit startup runtime permissions exclude dangerous and restricted permissions`() {
-        val perms = SystemProtectionHelper.getStartupRuntimePermissions().toList()
-        // Must NOT declare GET_INSTALLED_APPS or SYSTEM_ALERT_WINDOW at startup runtime
-        assertFalse(perms.contains("com.android.permission.GET_INSTALLED_APPS"))
-        assertFalse(perms.contains("android.permission.SYSTEM_ALERT_WINDOW"))
+    fun `first launch batch permissions include HyperOS installed apps and media permissions`() {
+        val permsApi33 = SystemProtectionHelper.getFirstLaunchBatchPermissions(33).toList()
+        assertTrue(permsApi33.contains("com.android.permission.GET_INSTALLED_APPS"))
+        assertTrue(permsApi33.contains(android.Manifest.permission.POST_NOTIFICATIONS))
+        assertTrue(permsApi33.contains(android.Manifest.permission.READ_MEDIA_IMAGES))
+        assertTrue(permsApi33.contains(android.Manifest.permission.READ_MEDIA_VIDEO))
+        assertTrue(permsApi33.contains(android.Manifest.permission.READ_MEDIA_AUDIO))
+
+        val permsLegacy = SystemProtectionHelper.getFirstLaunchBatchPermissions(31).toList()
+        assertTrue(permsLegacy.contains("com.android.permission.GET_INSTALLED_APPS"))
+        assertTrue(permsLegacy.contains(android.Manifest.permission.READ_EXTERNAL_STORAGE))
     }
 
     @Test
@@ -93,6 +99,9 @@ class ExampleUnitTest {
         )
         val mergedList = SystemProtectionHelper.parseMilletPackages(merged)
 
+        // Strictly comma-separated with NO spaces after commas
+        assertFalse(merged.contains(", "))
+        assertFalse(merged.contains(" "))
         // Does not force-inject setedit when user never checked it
         assertFalse(mergedList.contains("io.github.muntashirakon.setedit"))
         // Respects explicit uncheck
@@ -200,16 +209,15 @@ class ExampleUnitTest {
 
     @Test
     fun `github ota semver comparator detects newer releases and ignores same build suffixes`() {
+        assertTrue(GitHubUpdateManager.isNewerVersion("v1.2.11.1", "1.1.27"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.1.27.1", "1.1.26"))
-        assertTrue(GitHubUpdateManager.isNewerVersion("v1.1.27.1", "1.0.27"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.0.27", "1.0.26"))
-        assertTrue(GitHubUpdateManager.isNewerVersion("v1.0.27.1", "1.0.2"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.0.3", "1.0.2"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.1.0", "1.0.2"))
         assertTrue(GitHubUpdateManager.isNewerVersion("2.0.0", "1.0.2"))
-        assertFalse(GitHubUpdateManager.isNewerVersion("v1.1.27", "1.1.27"))
-        assertFalse(GitHubUpdateManager.isNewerVersion("v1.1.27.42", "1.1.27"))
-        assertFalse(GitHubUpdateManager.isNewerVersion("v1.1.26", "1.1.27"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.11", "1.2.11"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.11.42", "1.2.11"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.1.27", "1.2.11"))
         assertEquals(6, SystemProtectionHelper.MANDATORY_CORE_MILLET_PACKAGES.size)
         assertEquals(5, SystemProtectionHelper.CORE_GMS_LOCATION_PACKAGES.size)
         assertEquals(600L, com.xter.fcmxter.service.FcmNetworkPulseVpnService.PULSE_DURATION_MS)

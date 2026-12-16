@@ -447,13 +447,13 @@ private fun FcmDiagnosticsCard(
                     modifier = Modifier.weight(1f)
                 )
                 StatusBadgePill(
-                    icon = if (reconnectStatus.shizukuGranted) Icons.Filled.Shield else Icons.Filled.Tune,
-                    label = if (reconnectStatus.shizukuGranted) {
+                    icon = if (snapshot.writeSettingsGranted) Icons.Filled.Shield else Icons.Filled.Tune,
+                    label = if (snapshot.writeSettingsGranted) {
                         strings.reconnectShizukuActiveBadge
                     } else {
                         strings.gmsWhitelistedLabel(gmsStatus.totalWhitelistedCount)
                     },
-                    color = if (reconnectStatus.shizukuGranted) palette.statusGreen else palette.accentCyan,
+                    color = if (snapshot.writeSettingsGranted) palette.statusGreen else palette.accentCyan,
                     modifier = Modifier.weight(1f)
                 )
             }

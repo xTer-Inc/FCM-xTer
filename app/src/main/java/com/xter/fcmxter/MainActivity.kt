@@ -1,7 +1,9 @@
 package com.xter.fcmxter
 
 import android.app.Activity
+import android.content.Context
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -31,11 +33,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xter.fcmxter.service.FcmNetworkPulseVpnService
+import com.xter.fcmxter.system.ChineseRomEngine
+import com.xter.fcmxter.system.ChineseRomType
 import com.xter.fcmxter.system.SystemProtectionHelper
 import com.xter.fcmxter.ui.FcmZeroViewModel
 import com.xter.fcmxter.ui.MainTab
@@ -56,12 +61,47 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
 
     private val viewModel: FcmZeroViewModel by viewModels()
+    private var launchHyperOsSheetAfterBatch = false
+
+    companion object {
+        private const val PREFS_FIRST_LAUNCH = "fcm_xter_first_launch_prefs"
+        private const val KEY_FIRST_LAUNCH_PERMS = "first_launch_perms_v1211"
+        private const val REQUEST_CODE_FIRST_LAUNCH_PERMS = 1211
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             FcmZeroApp(viewModel = viewModel)
+        }
+        triggerFirstLaunchUnifiedPermissions()
+    }
+
+    private fun triggerFirstLaunchUnifiedPermissions() {
+        val prefs = getSharedPreferences(PREFS_FIRST_LAUNCH, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_FIRST_LAUNCH_PERMS, false)) return
+        prefs.edit().putBoolean(KEY_FIRST_LAUNCH_PERMS, true).apply()
+        launchHyperOsSheetAfterBatch = true
+
+        val batchPermissions = SystemProtectionHelper.getFirstLaunchBatchPermissions()
+        ActivityCompat.requestPermissions(this, batchPermissions, REQUEST_CODE_FIRST_LAUNCH_PERMS)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_CODE_FIRST_LAUNCH_PERMS && launchHyperOsSheetAfterBatch) {
+            launchHyperOsSheetAfterBatch = false
+            val isHyperOsOrMiui = SystemProtectionHelper.isXiaomiDevice() ||
+                ChineseRomEngine.detectRomProfile().romType == ChineseRomType.HYPEROS_MIUI
+            if (isHyperOsOrMiui || !Settings.System.canWrite(this)) {
+                SystemProtectionHelper.openHyperOsUnifiedPermissionEditor(this)
+            }
         }
     }
 
@@ -203,6 +243,7 @@ fun FcmZeroApp(
                                     reconnectStatus = reconnectStatus,
                                     otaUpdateState = otaUpdateState,
                                     onProtectNow = viewModel::enforceProtectionNow,
+                                    onOpenFullPermissions = viewModel::openFullPermissionsSheet,
                                     onOpenMiuiAutostart = viewModel::openOemAutostartSettings,
                                     onOpenOemBackgroundPower = viewModel::openOemBackgroundPowerSettings,
                                     onToggleAutoProtection = viewModel::toggleAutoProtection,

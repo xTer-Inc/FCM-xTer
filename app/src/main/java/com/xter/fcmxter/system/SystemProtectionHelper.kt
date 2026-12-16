@@ -3,6 +3,7 @@ package com.xter.fcmxter.system
 import android.Manifest
 import android.app.AppOpsManager
 import android.content.ComponentName
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
@@ -190,6 +191,10 @@ object SystemProtectionHelper {
 
     val BASE_MILLET_PACKAGES = MANDATORY_CORE_MILLET_PACKAGES
 
+    @Volatile
+    var isWritingMillet: Boolean = false
+        private set
+
     fun isXiaomiDevice(): Boolean {
         val manufacturer = Build.MANUFACTURER.orEmpty().lowercase(Locale.ROOT)
         val brand = Build.BRAND.orEmpty().lowercase(Locale.ROOT)
@@ -201,13 +206,20 @@ object SystemProtectionHelper {
             brand.contains("poco")
     }
 
-    fun getStartupRuntimePermissions(): Array<String> {
-        val list = mutableListOf<String>()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    fun getFirstLaunchBatchPermissions(sdkInt: Int = Build.VERSION.SDK_INT): Array<String> {
+        val list = mutableListOf("com.android.permission.GET_INSTALLED_APPS")
+        if (sdkInt >= Build.VERSION_CODES.TIRAMISU) {
             list.add(Manifest.permission.POST_NOTIFICATIONS)
+            list.add(Manifest.permission.READ_MEDIA_IMAGES)
+            list.add(Manifest.permission.READ_MEDIA_VIDEO)
+            list.add(Manifest.permission.READ_MEDIA_AUDIO)
+        } else {
+            list.add(Manifest.permission.READ_EXTERNAL_STORAGE)
         }
         return list.toTypedArray()
     }
+
+    fun getStartupRuntimePermissions(): Array<String> = getFirstLaunchBatchPermissions()
 
     fun hasWriteSettings(context: Context): Boolean =
         runCatching { Settings.System.canWrite(context) }.getOrDefault(false)
@@ -220,6 +232,37 @@ object SystemProtectionHelper {
 
     fun canSelfMaintainWhitelist(context: Context): Boolean =
         hasWriteSettings(context) || hasWriteSecureSettings(context)
+
+    fun openHyperOsUnifiedPermissionEditor(context: Context): Boolean {
+        val candidates = listOf(
+            Intent("miui.intent.action.APP_PERM_EDITOR").apply {
+                setClassName(
+                    "com.miui.securitycenter",
+                    "com.miui.permcenter.permissions.PermissionsEditorActivity"
+                )
+                putExtra("extra_pkgname", context.packageName)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+            Intent("miui.intent.action.APP_PERM_EDITOR").apply {
+                putExtra("extra_pkgname", context.packageName)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+            Intent(
+                Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                Uri.parse("package:${context.packageName}")
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        )
+        for (intent in candidates) {
+            val launched = runCatching {
+                context.startActivity(intent)
+                true
+            }.getOrDefault(false)
+            if (launched) return true
+        }
+        return false
+    }
 
     fun openManageWriteSettings(context: Context): Boolean {
         val intent = Intent(
@@ -310,10 +353,17 @@ object SystemProtectionHelper {
         return candidates.firstOrNull { !it.isNullOrBlank() && !it.equals("null", ignoreCase = true) } ?: ""
     }
 
+    fun hasAllMandatoryCorePackages(context: Context): Boolean {
+        val raw = runCatching { Settings.System.getString(context.contentResolver, MILLET_KEY) }.getOrNull()
+        val entries = parseMilletPackages(raw).toSet()
+        return MANDATORY_CORE_MILLET_PACKAGES.all { entries.contains(it) }
+    }
+
     /**
      * Single-source-of-truth writer for Settings.System["MILLET_NO_RESTRICT_APP"].
-     * Every write path (app launch, user toggle, Protect Now, ContentObserver, Worker, Wake)
-     * routes through this method and immediately reads back the stored value for verification.
+     * Every write path (onCreate, onResume, user toggle, Protect Now, ContentObserver, Worker, Wake)
+     * routes through this method, pauses ContentObserver self-triggers during the write,
+     * and immediately reads back the stored value for 5/5 verification.
      */
     fun writeMilletWhitelist(
         context: Context,
@@ -353,17 +403,37 @@ object SystemProtectionHelper {
             )
         }
 
-        if (currentSystemRaw != finalValue) {
-            if (writeSettingsGranted) {
-                runCatching { Settings.System.putString(cr, MILLET_KEY, finalValue) }
-                runCatching { Settings.System.putString(cr, LEGACY_MILLET_KEY, finalValue) }
-                writeSecondaryHyperOsWhitelists(cr, finalValue)
+        isWritingMillet = true
+        try {
+            if (currentSystemRaw != finalValue) {
+                if (writeSettingsGranted) {
+                    runCatching { Settings.System.putString(cr, MILLET_KEY, finalValue) }
+                    runCatching {
+                        val values = ContentValues().apply {
+                            put("name", MILLET_KEY)
+                            put("value", finalValue)
+                        }
+                        val updated = cr.update(
+                            Settings.System.CONTENT_URI,
+                            values,
+                            "name=?",
+                            arrayOf(MILLET_KEY)
+                        )
+                        if (updated == 0) {
+                            cr.insert(Settings.System.CONTENT_URI, values)
+                        }
+                    }
+                    runCatching { Settings.System.putString(cr, LEGACY_MILLET_KEY, finalValue) }
+                    writeSecondaryHyperOsWhitelists(cr, finalValue)
+                }
+                if (writeSecureGranted) {
+                    runCatching { Settings.System.putString(cr, MILLET_KEY, finalValue) }
+                    runCatching { Settings.Global.putString(cr, LEGACY_MILLET_KEY, finalValue) }
+                    writeSecondaryHyperOsWhitelists(cr, finalValue)
+                }
             }
-            if (writeSecureGranted) {
-                runCatching { Settings.System.putString(cr, MILLET_KEY, finalValue) }
-                runCatching { Settings.Global.putString(cr, LEGACY_MILLET_KEY, finalValue) }
-                writeSecondaryHyperOsWhitelists(cr, finalValue)
-            }
+        } finally {
+            isWritingMillet = false
         }
 
         val readBackRaw = runCatching { Settings.System.getString(cr, MILLET_KEY) }.getOrNull()

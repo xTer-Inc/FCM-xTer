@@ -187,9 +187,22 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean, uri: Uri?) {
                 super.onChange(selfChange, uri)
-                refreshSnapshot()
-                if (currentTab.value == MainTab.SetEdit) {
-                    loadSettingsForCurrentTable()
+                if (SystemProtectionHelper.isWritingMillet) return
+                viewModelScope.launch {
+                    withContext(Dispatchers.IO) {
+                        if (SystemProtectionHelper.canSelfMaintainWhitelist(app) &&
+                            !SystemProtectionHelper.hasAllMandatoryCorePackages(app)
+                        ) {
+                            SystemProtectionHelper.writeMilletWhitelist(
+                                app,
+                                preferences.value.selectedPackages
+                            )
+                        }
+                    }
+                    refreshSnapshot()
+                    if (currentTab.value == MainTab.SetEdit) {
+                        loadSettingsForCurrentTable()
+                    }
                 }
             }
         }
@@ -310,11 +323,6 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     fun wakeFcmAndProbe(withVpnPulse: Boolean = true, emitToast: Boolean = true) {
         val app = getApplication<Application>()
         if (_reconnectStatus.value.isRunning) return
-
-        // If Shizuku is running but permission hasn't been requested yet, ask non-blockingly
-        if (emitToast) {
-            SystemProtectionHelper.requestShizukuPermissionIfRunning()
-        }
 
         viewModelScope.launch {
             val str = currentStrings()
@@ -564,7 +572,16 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun openManageWriteSettings() {
-        SystemProtectionHelper.openManageWriteSettings(getApplication())
+        val app = getApplication<Application>()
+        if (SystemProtectionHelper.isXiaomiDevice()) {
+            SystemProtectionHelper.openHyperOsUnifiedPermissionEditor(app)
+        } else {
+            SystemProtectionHelper.openManageWriteSettings(app)
+        }
+    }
+
+    fun openFullPermissionsSheet() {
+        SystemProtectionHelper.openHyperOsUnifiedPermissionEditor(getApplication())
     }
 
     fun requestIgnoreBatteryOptimizations() {
@@ -584,6 +601,13 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     fun enforceProtectionNow() {
         viewModelScope.launch {
             val app = getApplication<Application>()
+            val canWrite = SystemProtectionHelper.canSelfMaintainWhitelist(app)
+            if (!canWrite) {
+                openManageWriteSettings()
+                _events.emit(currentStrings().heroNeedsAttentionDesc)
+                return@launch
+            }
+
             val writeResult = withContext(Dispatchers.IO) {
                 SystemProtectionHelper.writeMilletWhitelist(
                     app,
@@ -594,15 +618,15 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
             _mtalkWakeResult.value = wakeResult
             refreshSnapshot()
             val str = currentStrings()
-            val msg = if (writeResult.writeSucceeded) {
-                val baseToast = "${str.protectNowSuccessToast} (${writeResult.coreGmsFoundCount}/${writeResult.coreGmsTotalCount})"
-                if (wakeResult.mtalkReachable) {
-                    "$baseToast • ${str.mtalkReachableStatus(wakeResult.latencyMs)}"
-                } else {
-                    baseToast
-                }
+            val baseToast = if (writeResult.allCoreVerified) {
+                str.protectNowSuccessToast
             } else {
-                str.heroNeedsAttentionDesc
+                "${str.protectNowSuccessToast} (${writeResult.coreGmsFoundCount}/${writeResult.coreGmsTotalCount})"
+            }
+            val msg = if (wakeResult.mtalkReachable) {
+                "$baseToast • ${str.mtalkReachableStatus(wakeResult.latencyMs)}"
+            } else {
+                baseToast
             }
             _events.emit(msg)
         }

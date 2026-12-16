@@ -82,6 +82,7 @@ fun DeviceScreen(
     reconnectStatus: FcmReconnectLiveStatus,
     otaUpdateState: OtaUpdateState,
     onProtectNow: () -> Unit,
+    onOpenFullPermissions: () -> Unit,
     onOpenMiuiAutostart: () -> Unit,
     onOpenOemBackgroundPower: () -> Unit,
     onToggleAutoProtection: (Boolean) -> Unit,
@@ -203,6 +204,32 @@ fun DeviceScreen(
                                 .fillMaxWidth()
                                 .testTag("protect_now_button")
                         )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        OutlinedButton(
+                            onClick = onOpenFullPermissions,
+                            shape = RoundedCornerShape(16.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("device_grant_full_permissions_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Shield,
+                                contentDescription = null,
+                                tint = palette.accentCyan,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = strings.grantFullPermissionsButton,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.accentCyan
+                            )
+                        }
                     }
                 }
             }

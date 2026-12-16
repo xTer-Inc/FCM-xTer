@@ -201,8 +201,19 @@ class FcmKeepAliveService : Service() {
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean, uri: Uri?) {
                 super.onChange(selfChange, uri)
+                if (SystemProtectionHelper.isWritingMillet) return
                 serviceScope.launch {
-                    enforceProtectionAndWake()
+                    val prefs = preferencesRepository.preferencesFlow.first()
+                    if (SystemProtectionHelper.hasWriteSettings(applicationContext) &&
+                        !SystemProtectionHelper.hasAllMandatoryCorePackages(applicationContext)
+                    ) {
+                        SystemProtectionHelper.writeMilletWhitelist(
+                            applicationContext,
+                            prefs.selectedPackages
+                        )
+                    } else {
+                        enforceProtectionAndWake()
+                    }
                 }
             }
         }
