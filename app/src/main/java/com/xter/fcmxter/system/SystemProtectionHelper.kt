@@ -56,7 +56,23 @@ data class GmsDiagnosticStatus(
     val totalWhitelistedCount: Int,
     val gmsPersistentWhitelisted: Boolean = false,
     val locationFusedWhitelisted: Boolean = false,
-    val systemLocationEnabled: Boolean = true
+    val systemLocationEnabled: Boolean = true,
+    val coreGmsMatchedCount: Int = 0,
+    val coreGmsTotalCount: Int = 5,
+    val appPackageWhitelisted: Boolean = false,
+    val liveMilletString: String = ""
+)
+
+data class MilletWriteResult(
+    val writeAttempted: Boolean,
+    val writeSucceeded: Boolean,
+    val writtenValue: String,
+    val readBackValue: String,
+    val coreGmsFoundCount: Int,
+    val coreGmsTotalCount: Int,
+    val appPackagePresent: Boolean,
+    val allCoreVerified: Boolean,
+    val totalPackagesCount: Int
 )
 
 data class DeviceProtectionSnapshot(
@@ -71,6 +87,8 @@ data class DeviceProtectionSnapshot(
     val requiredGmsItemsReady: Boolean,
     val persistentNotificationActive: Boolean,
     val rawMilletNoRestrict: String,
+    val coreGmsMatchedCount: Int = 0,
+    val coreGmsTotalCount: Int = 5,
     val romProfile: RomProfile = RomProfile(
         romType = ChineseRomType.HYPEROS_MIUI,
         oemDisplayName = "Xiaomi HyperOS",
@@ -160,34 +178,17 @@ object SystemProtectionHelper {
         "com.google.android.c2dm.intent.REGISTER"
     )
 
-    val MANDATORY_CORE_MILLET_PACKAGES = listOf(
+    val CORE_GMS_LOCATION_PACKAGES = listOf(
         GMS_PACKAGE,
         GMS_PERSISTENT_PACKAGE,
-        GMS_LOCATION_PACKAGE,
         GSF_PACKAGE,
         LOCATION_PACKAGE,
-        FUSED_LOCATION_PACKAGE,
-        XIAOMI_FUSED_LOCATION_PACKAGE,
-        ADM_PACKAGE,
-        "com.google.android.apps.maps",
-        VENDING_PACKAGE,
-        APP_PACKAGE,
-        "io.github.muntashirakon.setedit"
+        FUSED_LOCATION_PACKAGE
     )
 
-    val BASE_MILLET_PACKAGES = (MANDATORY_CORE_MILLET_PACKAGES + listOf(
-        "com.github.android",
-        "com.google.android.googlequicksearchbox",
-        "com.hhglass.widget",
-        "com.ddut.e_dut",
-        "vn.stttt.hues",
-        "com.vnid",
-        "com.vietinbank.ipay",
-        "com.facebook.orca",
-        "com.zing.zalo",
-        "com.google.android.apps.bard",
-        "com.mbmobile"
-    )).distinct()
+    val MANDATORY_CORE_MILLET_PACKAGES = listOf(APP_PACKAGE) + CORE_GMS_LOCATION_PACKAGES
+
+    val BASE_MILLET_PACKAGES = MANDATORY_CORE_MILLET_PACKAGES
 
     fun isXiaomiDevice(): Boolean {
         val manufacturer = Build.MANUFACTURER.orEmpty().lowercase(Locale.ROOT)
@@ -258,21 +259,48 @@ object SystemProtectionHelper {
             .filter { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
             .distinct()
 
+    fun buildMergedMilletWhitelist(
+        existingRaw: String?,
+        userSelectedPackages: Collection<String>,
+        explicitlyUnchecked: Set<String> = emptySet()
+    ): String {
+        val merged = LinkedHashSet<String>()
+
+        // 1. All currently checked user apps
+        userSelectedPackages
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
+            .forEach { merged.add(it) }
+
+        // 2. Existing non-empty entries already in MILLET_NO_RESTRICT_APP not explicitly unchecked
+        parseMilletPackages(existingRaw)
+            .filterNot { explicitlyUnchecked.contains(it) }
+            .forEach { merged.add(it) }
+
+        // 3. Mandatory Core App, GMS & Location Packages ALWAYS appended at the end
+        MANDATORY_CORE_MILLET_PACKAGES.forEach { corePkg ->
+            merged.remove(corePkg)
+            merged.add(corePkg)
+        }
+
+        return merged.joinToString(",")
+    }
+
     fun mergeMilletPackages(
         existingRaw: String?,
         packagesToAdd: Collection<String>
-    ): String {
-        val existing = parseMilletPackages(existingRaw)
-        val combined = (MANDATORY_CORE_MILLET_PACKAGES + BASE_MILLET_PACKAGES + existing + packagesToAdd)
-            .map { it.trim() }
-            .filter { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
-        return combined.distinct().joinToString(",")
-    }
+    ): String = buildMergedMilletWhitelist(
+        existingRaw = existingRaw,
+        userSelectedPackages = packagesToAdd
+    )
 
     fun readMilletNoRestrict(context: Context): String {
         val cr = context.contentResolver
+        val systemPrimary = runCatching { Settings.System.getString(cr, MILLET_KEY) }.getOrNull()
+        if (!systemPrimary.isNullOrBlank() && !systemPrimary.equals("null", ignoreCase = true)) {
+            return systemPrimary
+        }
         val candidates = listOfNotNull(
-            runCatching { Settings.System.getString(cr, MILLET_KEY) }.getOrNull(),
             runCatching { Settings.Secure.getString(cr, MILLET_KEY) }.getOrNull(),
             runCatching { Settings.Global.getString(cr, MILLET_KEY) }.getOrNull(),
             runCatching { Settings.System.getString(cr, LEGACY_MILLET_KEY) }.getOrNull(),
@@ -282,11 +310,27 @@ object SystemProtectionHelper {
         return candidates.firstOrNull { !it.isNullOrBlank() && !it.equals("null", ignoreCase = true) } ?: ""
     }
 
-    fun enforceMilletWhitelistLocally(context: Context, selectedPackages: Set<String>): Boolean {
+    /**
+     * Single-source-of-truth writer for Settings.System["MILLET_NO_RESTRICT_APP"].
+     * Every write path (app launch, user toggle, Protect Now, ContentObserver, Worker, Wake)
+     * routes through this method and immediately reads back the stored value for verification.
+     */
+    fun writeMilletWhitelist(
+        context: Context,
+        userSelectedPackages: Set<String>
+    ): MilletWriteResult = writeMilletWhitelist(
+        context = context,
+        userSelectedPackages = userSelectedPackages,
+        explicitlyUnchecked = emptySet()
+    )
+
+    fun writeMilletWhitelist(
+        context: Context,
+        userSelectedPackages: Set<String>,
+        explicitlyUnchecked: Set<String>
+    ): MilletWriteResult {
         val writeSettingsGranted = hasWriteSettings(context)
         val writeSecureGranted = hasWriteSecureSettings(context)
-        if (!writeSettingsGranted && !writeSecureGranted) return false
-
         val cr = context.contentResolver
         val currentSystemRaw = runCatching { Settings.System.getString(cr, MILLET_KEY) }.getOrNull().orEmpty()
         val existingRaw = if (currentSystemRaw.isNotBlank() && !currentSystemRaw.equals("null", ignoreCase = true)) {
@@ -294,25 +338,68 @@ object SystemProtectionHelper {
         } else {
             readMilletNoRestrict(context)
         }
-        val merged = mergeMilletPackages(existingRaw, selectedPackages)
-        if (currentSystemRaw == merged) {
-            return true
+
+        val finalValue = buildMergedMilletWhitelist(
+            existingRaw = existingRaw,
+            userSelectedPackages = userSelectedPackages,
+            explicitlyUnchecked = explicitlyUnchecked
+        )
+
+        if (!writeSettingsGranted && !writeSecureGranted) {
+            return verifyMilletReadBack(
+                writeAttempted = false,
+                writtenValue = finalValue,
+                readBackValue = currentSystemRaw
+            )
         }
 
-        var systemOk = false
-        if (writeSettingsGranted) {
-            systemOk = runCatching { Settings.System.putString(cr, MILLET_KEY, merged) }.getOrDefault(false)
-            runCatching { Settings.System.putString(cr, LEGACY_MILLET_KEY, merged) }
-            writeSecondaryHyperOsWhitelists(cr, merged)
+        if (currentSystemRaw != finalValue) {
+            if (writeSettingsGranted) {
+                runCatching { Settings.System.putString(cr, MILLET_KEY, finalValue) }
+                runCatching { Settings.System.putString(cr, LEGACY_MILLET_KEY, finalValue) }
+                writeSecondaryHyperOsWhitelists(cr, finalValue)
+            }
+            if (writeSecureGranted) {
+                runCatching { Settings.System.putString(cr, MILLET_KEY, finalValue) }
+                runCatching { Settings.Global.putString(cr, LEGACY_MILLET_KEY, finalValue) }
+                writeSecondaryHyperOsWhitelists(cr, finalValue)
+            }
         }
-        var secureFallbackOk = false
-        if (writeSecureGranted) {
-            val sOk = runCatching { Settings.System.putString(cr, MILLET_KEY, merged) }.getOrDefault(false)
-            val gOk = runCatching { Settings.Global.putString(cr, LEGACY_MILLET_KEY, merged) }.getOrDefault(false)
-            writeSecondaryHyperOsWhitelists(cr, merged)
-            secureFallbackOk = sOk || gOk
-        }
-        return systemOk || secureFallbackOk
+
+        val readBackRaw = runCatching { Settings.System.getString(cr, MILLET_KEY) }.getOrNull()
+            ?.takeIf { !it.equals("null", ignoreCase = true) }
+            ?: ""
+        return verifyMilletReadBack(
+            writeAttempted = true,
+            writtenValue = finalValue,
+            readBackValue = readBackRaw
+        )
+    }
+
+    fun verifyMilletReadBack(
+        writeAttempted: Boolean,
+        writtenValue: String,
+        readBackValue: String
+    ): MilletWriteResult {
+        val entries = parseMilletPackages(readBackValue).toSet()
+        val coreGmsFound = CORE_GMS_LOCATION_PACKAGES.count { entries.contains(it) }
+        val appPresent = entries.contains(APP_PACKAGE)
+        val allVerified = appPresent && coreGmsFound == CORE_GMS_LOCATION_PACKAGES.size
+        return MilletWriteResult(
+            writeAttempted = writeAttempted,
+            writeSucceeded = writeAttempted && allVerified,
+            writtenValue = writtenValue,
+            readBackValue = readBackValue,
+            coreGmsFoundCount = coreGmsFound,
+            coreGmsTotalCount = CORE_GMS_LOCATION_PACKAGES.size,
+            appPackagePresent = appPresent,
+            allCoreVerified = allVerified,
+            totalPackagesCount = entries.size
+        )
+    }
+
+    fun enforceMilletWhitelistLocally(context: Context, selectedPackages: Set<String>): Boolean {
+        return writeMilletWhitelist(context, selectedPackages).allCoreVerified
     }
 
     private fun writeSecondaryHyperOsWhitelists(cr: android.content.ContentResolver, merged: String) {
@@ -333,32 +420,13 @@ object SystemProtectionHelper {
             currentSelection + pkg
         }
 
-        val writeSettingsGranted = hasWriteSettings(context)
-        val writeSecureGranted = hasWriteSecureSettings(context)
-        if (!writeSettingsGranted && !writeSecureGranted) {
-            return false to nextSelection
-        }
-
-        val existingWithoutRemoved = if (wasChecked) {
-            currentMillet.filterNot { it == pkg }.joinToString(",")
-        } else {
-            readMilletNoRestrict(context)
-        }
-        val merged = mergeMilletPackages(existingWithoutRemoved, nextSelection)
-        val (ok, _) = writeMilletDirectly(context, merged)
-        return ok to nextSelection
-    }
-
-    fun writeMilletDirectly(context: Context, mergedPackages: String): Pair<Boolean, Int> {
-        val cr = context.contentResolver
-        runCatching { Settings.System.putString(cr, MILLET_KEY, mergedPackages) }
-        runCatching { Settings.System.putString(cr, LEGACY_MILLET_KEY, mergedPackages) }
-        runCatching { Settings.Global.putString(cr, LEGACY_MILLET_KEY, mergedPackages) }
-        writeSecondaryHyperOsWhitelists(cr, mergedPackages)
-        val readBack = runCatching { Settings.System.getString(cr, MILLET_KEY) }.getOrNull() ?: readMilletNoRestrict(context)
-        val count = parseMilletPackages(readBack).size
-        val success = !readBack.isNullOrBlank() && readBack.contains(APP_PACKAGE)
-        return success to count
+        val unchecked = if (wasChecked) setOf(pkg) else emptySet()
+        val result = writeMilletWhitelist(
+            context = context,
+            userSelectedPackages = nextSelection,
+            explicitlyUnchecked = unchecked
+        )
+        return result.writeSucceeded to nextSelection
     }
 
     fun checkMiuiAutostart(context: Context): Pair<Boolean, Boolean> {
@@ -391,7 +459,7 @@ object SystemProtectionHelper {
         val fcmZeroWhitelisted = milletContainsApp || batteryIgnored
         val (autostartSupported, autostartGranted) = checkMiuiAutostart(context)
         val selfMaint = writeSettings || hasWriteSecureSettings(context)
-        val gmsStatus = checkGmsAndLocationStatus(context, romProfile, entries)
+        val gmsStatus = checkGmsAndLocationStatus(context, romProfile, entries, rawMillet)
 
         return DeviceProtectionSnapshot(
             fcmZeroWhitelisted = fcmZeroWhitelisted,
@@ -405,6 +473,8 @@ object SystemProtectionHelper {
             requiredGmsItemsReady = gmsStatus.gmsWhitelistedInMillet,
             persistentNotificationActive = persistentNotificationActive,
             rawMilletNoRestrict = rawMillet,
+            coreGmsMatchedCount = gmsStatus.coreGmsMatchedCount,
+            coreGmsTotalCount = gmsStatus.coreGmsTotalCount,
             romProfile = romProfile
         )
     }
@@ -596,7 +666,7 @@ object SystemProtectionHelper {
 
         onStageUpdate(ReconnectPipelineStage.STAGE_2_GMS_WAKE)
         if (canSelfMaintainWhitelist(context)) {
-            enforceMilletWhitelistLocally(context, selectedPackages)
+            writeMilletWhitelist(context, selectedPackages)
         }
         val gmsPoked = pokeGmsServices(context)
         val broadcastsSent = wakeFcmNow(context)
@@ -700,7 +770,8 @@ object SystemProtectionHelper {
     fun checkGmsAndLocationStatus(
         context: Context,
         romProfile: RomProfile = ChineseRomEngine.detectRomProfile(),
-        parsedEntries: Set<String>? = null
+        parsedEntries: Set<String>? = null,
+        rawMilletOverride: String? = null
     ): GmsDiagnosticStatus {
         val pm = context.packageManager
         val gmsInstalled = runCatching { pm.getPackageInfo(GMS_PACKAGE, 0) != null }.getOrDefault(false)
@@ -714,31 +785,30 @@ object SystemProtectionHelper {
         val findMyDeviceReady = runCatching { pm.getPackageInfo(ADM_PACKAGE, 0) != null }.getOrDefault(false)
         val systemLocationEnabled = isSystemLocationEnabled(context)
 
-        val packages = parsedEntries?.toList() ?: parseMilletPackages(readMilletNoRestrict(context))
+        val liveRaw = rawMilletOverride ?: readMilletNoRestrict(context)
+        val packages = parsedEntries?.toList() ?: parseMilletPackages(liveRaw)
         val packageSet = packages.toSet()
-        val hasGms = packageSet.contains(GMS_PACKAGE)
         val hasGmsPersistent = packageSet.contains(GMS_PERSISTENT_PACKAGE)
-        val hasLocationFused = packageSet.contains(FUSED_LOCATION_PACKAGE) ||
-            packageSet.contains(LOCATION_PACKAGE) ||
-            packageSet.contains(XIAOMI_FUSED_LOCATION_PACKAGE) ||
-            packageSet.contains(GMS_LOCATION_PACKAGE)
-
-        val gmsAndLocationReady = if (romProfile.usesMilletTable) {
-            hasGms && hasGmsPersistent && hasLocationFused && (gmsInstalled || locationProviderReady)
-        } else {
-            gmsInstalled && (locationProviderReady || systemLocationEnabled)
-        }
+        val hasLocationFused = packageSet.contains(FUSED_LOCATION_PACKAGE) &&
+            packageSet.contains(LOCATION_PACKAGE)
+        val coreGmsMatchedCount = CORE_GMS_LOCATION_PACKAGES.count { packageSet.contains(it) }
+        val appPackageWhitelisted = packageSet.contains(APP_PACKAGE)
+        val allFiveCorePresent = coreGmsMatchedCount == CORE_GMS_LOCATION_PACKAGES.size
 
         return GmsDiagnosticStatus(
             gmsInstalled = gmsInstalled,
             gsfInstalled = gsfInstalled,
             locationProviderReady = locationProviderReady,
             findMyDeviceReady = findMyDeviceReady,
-            gmsWhitelistedInMillet = gmsAndLocationReady,
+            gmsWhitelistedInMillet = allFiveCorePresent,
             totalWhitelistedCount = packages.size,
             gmsPersistentWhitelisted = hasGmsPersistent,
             locationFusedWhitelisted = hasLocationFused,
-            systemLocationEnabled = systemLocationEnabled
+            systemLocationEnabled = systemLocationEnabled,
+            coreGmsMatchedCount = coreGmsMatchedCount,
+            coreGmsTotalCount = CORE_GMS_LOCATION_PACKAGES.size,
+            appPackageWhitelisted = appPackageWhitelisted,
+            liveMilletString = liveRaw
         )
     }
 

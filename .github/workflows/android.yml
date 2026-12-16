@@ -36,19 +36,16 @@ jobs:
         run: ./gradlew assembleDebug
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-xTer-v1.1.26.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-xTer-v1.1.27.apk
 
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.1.26.${{ github.run_number }}
-          name: FCM xTer v1.1.26 (Build ${{ github.run_number }})
+          tag_name: v1.1.27.${{ github.run_number }}
+          name: FCM xTer v1.1.27 (Build ${{ github.run_number }})
           body: |
-            ### Có gì mới trong FCM xTer v1.1.26:
-            - **Sửa triệt để tích xanh "GMS & Vị trí" trên Xiaomi / Redmi HyperOS:** Tự động nạp đủ 12 gói lõi (bổ sung `com.google.android.gms.location` và `com.xiaomi.location.fused`) vào `MILLET_NO_RESTRICT_APP` cùng bảng phụ HyperOS (`POWER_SAVE_PRE_CLEAN_WHITE_LIST`), hiển thị rõ kiến trúc HyperOS gộp Location trong `gms.persistent` & `location.fused` và bật trạng thái xanh **"Đã bảo vệ"**.
-            - **Động cơ đa ROM Trung Quốc (`ChineseRomEngine`):** Tự động nhận diện hãng & ROM ngay trên màn hình chính:
-              1. **Xiaomi / Redmi / POCO (HyperOS / MIUI):** Quản lý `MILLET`, Shizuku `deviceidle whitelist` + `RUN_ANY_IN_BACKGROUND` + `standby-bucket active`, nút mở nhanh Tự khởi chạy & Pin GMS.
-              2. **Vivo / iQOO (OriginOS / FuntouchOS):** Hiển thị rõ không dùng `MILLET`, kích hoạt Shizuku đa tầng và nút mở thẳng Pin nền cao (PEM) & Tự khởi chạy.
-              3. **OPPO / Realme / OnePlus (ColorOS / Realme UI):** Nút mở thẳng Tự khởi chạy & Cho phép chạy nền (Athena / Hans) kèm Shizuku.
-            - **Giữ nguyên Động cơ đánh thức FCM 3 tầng (Không cần Chế độ máy bay) & Cửa sổ OTA chuẩn Markdown từ v1.0.27.**
-          files: FCM-xTer-v1.1.26.apk
+            ### Có gì mới trong FCM xTer v1.1.27:
+            - **Sửa triệt để lỗi `MILLET_NO_RESTRICT_APP` bị mất gói GMS & Vị trí ẩn:** Mọi thao tác ghi whitelist (mở app, bật/tắt công tắc từng app, bấm **"Cập nhật Whitelist ngay"**, `ContentObserver` & `ProtectionSyncWorker`) đều đi qua **1 hàm duy nhất `writeMilletWhitelist`** tự động hợp nhất app người dùng + danh sách hiện có + **6 gói lõi cố định ở cuối chuỗi** (`com.xter.fcmxter`, `com.google.android.gms`, `com.google.android.gms.persistent`, `com.google.android.gsf`, `com.google.android.location`, `com.android.location.fused`), không tự chèn `setedit` khi người dùng không chọn.
+            - **Kiểm tra đọc lại ngay lập tức & Xem trực tiếp chuỗi MILLET:** Thẻ **"GMS & Vị trí"** chỉ bật xanh **"Đã bảo vệ • Đủ 5/5 gói GMS & Location"** khi đọc lại từ `Settings.System` xác nhận đủ 5/5 gói GMS/Location, đồng thời chạm trực tiếp vào huy hiệu để xem toàn bộ chuỗi `MILLET_NO_RESTRICT_APP` đang lưu.
+            - **Giữ nguyên Động cơ đa ROM Trung Quốc (HyperOS, OriginOS, ColorOS / Realme UI), Động cơ đánh thức FCM 3 tầng (VPN pulse 600ms + GMS + Shizuku) & Cửa sổ OTA chuẩn Markdown.**
+          files: FCM-xTer-v1.1.27.apk

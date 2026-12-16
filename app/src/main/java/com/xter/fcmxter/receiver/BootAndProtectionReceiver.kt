@@ -29,7 +29,7 @@ class BootAndProtectionReceiver : BroadcastReceiver() {
                     val readyForAutoMaintain = SystemProtectionHelper.isBatteryOptimizationIgnored(appCtx) &&
                         SystemProtectionHelper.hasWriteSettings(appCtx)
                     if (prefs.autoProtectionEnabled || readyForAutoMaintain) {
-                        SystemProtectionHelper.enforceMilletWhitelistLocally(
+                        SystemProtectionHelper.writeMilletWhitelist(
                             appCtx,
                             prefs.selectedPackages
                         )

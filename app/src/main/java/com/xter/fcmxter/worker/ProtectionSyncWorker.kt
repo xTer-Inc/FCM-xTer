@@ -46,7 +46,7 @@ class ProtectionSyncWorker(
         val canAutoMaintain = SystemProtectionHelper.isBatteryOptimizationIgnored(applicationContext) &&
             SystemProtectionHelper.hasWriteSettings(applicationContext)
         if (prefs.autoProtectionEnabled || canAutoMaintain) {
-            SystemProtectionHelper.enforceMilletWhitelistLocally(
+            SystemProtectionHelper.writeMilletWhitelist(
                 applicationContext,
                 prefs.selectedPackages
             )

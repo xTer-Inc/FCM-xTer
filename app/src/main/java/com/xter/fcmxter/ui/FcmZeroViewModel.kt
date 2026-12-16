@@ -211,17 +211,17 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     private fun autoMergeMilletIfPermitted() {
         viewModelScope.launch {
             val app = getApplication<Application>()
-            val changed = withContext(Dispatchers.IO) {
+            val result = withContext(Dispatchers.IO) {
                 if (SystemProtectionHelper.canSelfMaintainWhitelist(app)) {
-                    SystemProtectionHelper.enforceMilletWhitelistLocally(
+                    SystemProtectionHelper.writeMilletWhitelist(
                         app,
                         preferences.value.selectedPackages
                     )
                 } else {
-                    false
+                    null
                 }
             }
-            if (changed) {
+            if (result != null) {
                 refreshSnapshot()
             }
         }
@@ -531,7 +531,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
             prefsRepo.setAutoProtectionEnabled(enabled)
             val app = getApplication<Application>()
             if (enabled) {
-                SystemProtectionHelper.enforceMilletWhitelistLocally(
+                SystemProtectionHelper.writeMilletWhitelist(
                     app,
                     preferences.value.selectedPackages
                 )
@@ -584,21 +584,25 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     fun enforceProtectionNow() {
         viewModelScope.launch {
             val app = getApplication<Application>()
-            val ok = SystemProtectionHelper.enforceMilletWhitelistLocally(
-                app,
-                preferences.value.selectedPackages
-            )
+            val writeResult = withContext(Dispatchers.IO) {
+                SystemProtectionHelper.writeMilletWhitelist(
+                    app,
+                    preferences.value.selectedPackages
+                )
+            }
             val wakeResult = SystemProtectionHelper.wakeFcmAndProbeMtalk(app)
             _mtalkWakeResult.value = wakeResult
             refreshSnapshot()
-            val msg = if (ok) {
+            val str = currentStrings()
+            val msg = if (writeResult.writeSucceeded) {
+                val baseToast = "${str.protectNowSuccessToast} (${writeResult.coreGmsFoundCount}/${writeResult.coreGmsTotalCount})"
                 if (wakeResult.mtalkReachable) {
-                    "${currentStrings().protectNowSuccessToast} (${currentStrings().mtalkReachableStatus(wakeResult.latencyMs)})"
+                    "$baseToast • ${str.mtalkReachableStatus(wakeResult.latencyMs)}"
                 } else {
-                    currentStrings().protectNowSuccessToast
+                    baseToast
                 }
             } else {
-                currentStrings().heroNeedsAttentionDesc
+                str.heroNeedsAttentionDesc
             }
             _events.emit(msg)
         }

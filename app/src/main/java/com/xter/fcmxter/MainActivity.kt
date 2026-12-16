@@ -176,6 +176,8 @@ fun FcmZeroApp(
                                     onOpenGmsBatterySettings = viewModel::openGmsBatterySettings,
                                     onOpenOemAutostart = viewModel::openOemAutostartSettings,
                                     onOpenOemBackgroundPower = viewModel::openOemBackgroundPowerSettings,
+                                    onProtectNow = viewModel::enforceProtectionNow,
+                                    onCopyWhitelist = viewModel::copyMilletWhitelistToClipboard,
                                     onOpenAppDetails = viewModel::openAppDetails,
                                     onRequestWriteSettings = viewModel::openManageWriteSettings,
                                     onRequestIgnoreBattery = viewModel::requestIgnoreBatteryOptimizations

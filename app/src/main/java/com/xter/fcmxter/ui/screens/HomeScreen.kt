@@ -42,8 +42,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,6 +70,7 @@ import com.xter.fcmxter.ui.AppStrings
 import com.xter.fcmxter.ui.HomeUiState
 import com.xter.fcmxter.ui.components.GlowingPillButton
 import com.xter.fcmxter.ui.components.LiquidGlassCard
+import com.xter.fcmxter.ui.components.MilletLivePreviewDialog
 import com.xter.fcmxter.ui.theme.LocalLiquidPalette
 import com.xter.fcmxter.ui.theme.MonoFontFamily
 
@@ -85,12 +90,15 @@ fun HomeScreen(
     onOpenGmsBatterySettings: () -> Unit,
     onOpenOemAutostart: () -> Unit,
     onOpenOemBackgroundPower: () -> Unit,
+    onProtectNow: () -> Unit,
+    onCopyWhitelist: () -> Unit,
     onOpenAppDetails: (String) -> Unit,
     onRequestWriteSettings: () -> Unit,
     onRequestIgnoreBattery: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLiquidPalette.current
+    var showMilletPreview by remember { mutableStateOf(false) }
 
     val milletPackages = remember(snapshot.rawMilletNoRestrict) {
         com.xter.fcmxter.system.SystemProtectionHelper.parseMilletPackages(snapshot.rawMilletNoRestrict).toSet()
@@ -148,7 +156,8 @@ fun HomeScreen(
                                 onLaunchFcmDiagnostics = onLaunchFcmDiagnostics,
                                 onOpenGmsBatterySettings = onOpenGmsBatterySettings,
                                 onOpenOemAutostart = onOpenOemAutostart,
-                                onOpenOemBackgroundPower = onOpenOemBackgroundPower
+                                onOpenOemBackgroundPower = onOpenOemBackgroundPower,
+                                onInspectMillet = { showMilletPreview = true }
                             )
                         }
 
@@ -289,6 +298,16 @@ fun HomeScreen(
                 }
             }
         }
+
+        if (showMilletPreview) {
+            MilletLivePreviewDialog(
+                strings = strings,
+                rawMilletString = snapshot.rawMilletNoRestrict,
+                onCopyWhitelist = onCopyWhitelist,
+                onProtectNow = onProtectNow,
+                onDismiss = { showMilletPreview = false }
+            )
+        }
     }
 }
 
@@ -303,11 +322,14 @@ private fun FcmDiagnosticsCard(
     onLaunchFcmDiagnostics: () -> Unit,
     onOpenGmsBatterySettings: () -> Unit,
     onOpenOemAutostart: () -> Unit,
-    onOpenOemBackgroundPower: () -> Unit
+    onOpenOemBackgroundPower: () -> Unit,
+    onInspectMillet: () -> Unit
 ) {
     val palette = LocalLiquidPalette.current
     val romProfile = snapshot.romProfile
-    val locationGreen = gmsStatus.gmsWhitelistedInMillet || snapshot.requiredGmsItemsReady
+    val coreMatched = gmsStatus.coreGmsMatchedCount
+    val coreTotal = gmsStatus.coreGmsTotalCount.coerceAtLeast(5)
+    val locationGreen = gmsStatus.gmsWhitelistedInMillet && coreMatched == coreTotal
 
     LiquidGlassCard(
         elevated = true,
@@ -395,12 +417,13 @@ private fun FcmDiagnosticsCard(
                 )
                 StatusBadgePill(
                     icon = if (locationGreen) Icons.Filled.CheckCircle else Icons.Filled.MyLocation,
-                    label = when {
-                        locationGreen && romProfile.usesMilletTable -> strings.gmsLocationProtectedBadge
-                        locationGreen -> strings.gmsLocationProtectedStatus
-                        else -> strings.gmsLocationNeedsSyncStatus
+                    label = if (locationGreen) {
+                        strings.gmsLocationProtectedBadge
+                    } else {
+                        strings.gmsLocationMissingBadge(coreMatched, coreTotal)
                     },
                     color = if (locationGreen) palette.statusGreen else palette.statusAmber,
+                    onClick = onInspectMillet,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("home_gms_location_badge")
@@ -650,12 +673,29 @@ private fun StatusBadgePill(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     color: androidx.compose.ui.graphics.Color,
+    onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     Row(
         modifier = modifier
+            .then(
+                if (onClick != null) {
+                    Modifier
+                        .minimumInteractiveComponentSize()
+                        .defaultMinSize(minHeight = 48.dp)
+                } else {
+                    Modifier
+                }
+            )
             .clip(RoundedCornerShape(10.dp))
             .background(color.copy(alpha = 0.12f))
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(onClick = onClick)
+                } else {
+                    Modifier
+                }
+            )
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -670,7 +710,7 @@ private fun StatusBadgePill(
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
     }

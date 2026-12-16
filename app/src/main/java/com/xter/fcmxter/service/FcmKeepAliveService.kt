@@ -233,7 +233,7 @@ class FcmKeepAliveService : Service() {
 
     private suspend fun enforceProtectionAndWake() {
         val prefs = preferencesRepository.preferencesFlow.first()
-        SystemProtectionHelper.enforceMilletWhitelistLocally(
+        SystemProtectionHelper.writeMilletWhitelist(
             applicationContext,
             prefs.selectedPackages
         )

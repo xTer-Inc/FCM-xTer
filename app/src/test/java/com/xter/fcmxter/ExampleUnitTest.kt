@@ -52,24 +52,33 @@ class ExampleUnitTest {
     }
 
     @Test
-    fun `base millet packages contain all essential Google GMS, Location, Adm, and SetEdit packages`() {
-        val base = SystemProtectionHelper.BASE_MILLET_PACKAGES
-        assertTrue(base.contains(SystemProtectionHelper.APP_PACKAGE))
-        assertEquals("com.xter.fcmxter", SystemProtectionHelper.APP_PACKAGE)
-        assertTrue(base.contains(SystemProtectionHelper.GMS_PACKAGE))
-        assertTrue(base.contains("com.google.android.gms.persistent"))
-        assertTrue(base.contains(SystemProtectionHelper.GSF_PACKAGE))
-        assertTrue(base.contains(SystemProtectionHelper.LOCATION_PACKAGE))
-        assertTrue(base.contains(SystemProtectionHelper.FUSED_LOCATION_PACKAGE))
-        assertTrue(base.contains(SystemProtectionHelper.ADM_PACKAGE))
-        assertTrue(base.contains("com.google.android.apps.maps"))
-        assertTrue(base.contains(SystemProtectionHelper.VENDING_PACKAGE))
-        assertTrue(base.contains("io.github.muntashirakon.setedit"))
-        assertTrue(base.contains("com.github.android"))
+    fun `mandatory millet packages contain exact app and 5 core GMS and Location packages without force-injecting setedit`() {
+        val coreGms = SystemProtectionHelper.CORE_GMS_LOCATION_PACKAGES
+        assertEquals(5, coreGms.size)
+        assertTrue(coreGms.contains("com.google.android.gms"))
+        assertTrue(coreGms.contains("com.google.android.gms.persistent"))
+        assertTrue(coreGms.contains("com.google.android.gsf"))
+        assertTrue(coreGms.contains("com.google.android.location"))
+        assertTrue(coreGms.contains("com.android.location.fused"))
+
+        val mandatory = SystemProtectionHelper.MANDATORY_CORE_MILLET_PACKAGES
+        assertEquals(6, mandatory.size)
+        assertEquals(
+            listOf(
+                "com.xter.fcmxter",
+                "com.google.android.gms",
+                "com.google.android.gms.persistent",
+                "com.google.android.gsf",
+                "com.google.android.location",
+                "com.android.location.fused"
+            ),
+            mandatory
+        )
+        assertFalse(mandatory.contains("io.github.muntashirakon.setedit"))
     }
 
     @Test
-    fun `millet whitelist parser and merger preserve existing packages`() {
+    fun `millet whitelist merger preserves order prevents duplicates and appends mandatory 6 at end`() {
         assertEquals("MILLET_NO_RESTRICT_APP", SystemProtectionHelper.MILLET_KEY)
 
         val parsed = SystemProtectionHelper.parseMilletPackages(
@@ -77,26 +86,43 @@ class ExampleUnitTest {
         )
         assertEquals(listOf("com.google.android.apps.maps", "com.zing.zalo"), parsed)
 
-        val merged = SystemProtectionHelper.mergeMilletPackages(
-            existingRaw = "com.google.android.apps.maps, com.zing.zalo",
-            packagesToAdd = listOf("com.facebook.orca", "com.zing.zalo", "  ")
+        val merged = SystemProtectionHelper.buildMergedMilletWhitelist(
+            existingRaw = "com.google.android.apps.maps, com.zing.zalo, com.google.android.gms",
+            userSelectedPackages = setOf("com.facebook.orca", "com.zing.zalo", "  "),
+            explicitlyUnchecked = setOf("com.google.android.apps.maps")
         )
         val mergedList = SystemProtectionHelper.parseMilletPackages(merged)
-        assertTrue(mergedList.contains("io.github.muntashirakon.setedit"))
-        assertTrue(mergedList.contains("com.google.android.gms"))
-        assertTrue(mergedList.contains("com.xter.fcmxter"))
+
+        // Does not force-inject setedit when user never checked it
+        assertFalse(mergedList.contains("io.github.muntashirakon.setedit"))
+        // Respects explicit uncheck
+        assertFalse(mergedList.contains("com.google.android.apps.maps"))
+        // Preserves checked + non-unchecked existing
         assertTrue(mergedList.contains("com.facebook.orca"))
         assertTrue(mergedList.contains("com.zing.zalo"))
-        assertTrue(mergedList.contains("com.google.android.apps.maps"))
-
-        val mergedFromNull = SystemProtectionHelper.mergeMilletPackages(
-            existingRaw = "null",
-            packagesToAdd = listOf("com.whatsapp")
+        // Mandatory 6 packages always appended at the very end without duplicates
+        assertEquals(
+            SystemProtectionHelper.MANDATORY_CORE_MILLET_PACKAGES,
+            mergedList.takeLast(6)
         )
-        val nullList = SystemProtectionHelper.parseMilletPackages(mergedFromNull)
-        assertTrue(nullList.contains("com.xter.fcmxter"))
-        assertTrue(nullList.contains("com.google.android.gms"))
-        assertTrue(nullList.contains("com.whatsapp"))
+
+        val verified = SystemProtectionHelper.verifyMilletReadBack(
+            writeAttempted = true,
+            writtenValue = merged,
+            readBackValue = merged
+        )
+        assertTrue(verified.writeSucceeded)
+        assertTrue(verified.allCoreVerified)
+        assertEquals(5, verified.coreGmsFoundCount)
+
+        val stripped = SystemProtectionHelper.verifyMilletReadBack(
+            writeAttempted = true,
+            writtenValue = merged,
+            readBackValue = "com.facebook.orca,com.xter.fcmxter,com.google.android.gms"
+        )
+        assertFalse(stripped.writeSucceeded)
+        assertFalse(stripped.allCoreVerified)
+        assertEquals(1, stripped.coreGmsFoundCount)
     }
 
     @Test
@@ -174,18 +200,18 @@ class ExampleUnitTest {
 
     @Test
     fun `github ota semver comparator detects newer releases and ignores same build suffixes`() {
-        assertTrue(GitHubUpdateManager.isNewerVersion("v1.1.26.1", "1.0.27"))
+        assertTrue(GitHubUpdateManager.isNewerVersion("v1.1.27.1", "1.1.26"))
+        assertTrue(GitHubUpdateManager.isNewerVersion("v1.1.27.1", "1.0.27"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.0.27", "1.0.26"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.0.27.1", "1.0.2"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.0.3", "1.0.2"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.1.0", "1.0.2"))
         assertTrue(GitHubUpdateManager.isNewerVersion("2.0.0", "1.0.2"))
-        assertFalse(GitHubUpdateManager.isNewerVersion("v1.1.26", "1.1.26"))
-        assertFalse(GitHubUpdateManager.isNewerVersion("v1.1.26.42", "1.1.26"))
-        assertFalse(GitHubUpdateManager.isNewerVersion("v1.0.27", "1.1.26"))
-        assertEquals(12, SystemProtectionHelper.MANDATORY_CORE_MILLET_PACKAGES.size)
-        assertTrue(SystemProtectionHelper.MANDATORY_CORE_MILLET_PACKAGES.contains("com.google.android.gms.location"))
-        assertTrue(SystemProtectionHelper.MANDATORY_CORE_MILLET_PACKAGES.contains("com.xiaomi.location.fused"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.1.27", "1.1.27"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.1.27.42", "1.1.27"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.1.26", "1.1.27"))
+        assertEquals(6, SystemProtectionHelper.MANDATORY_CORE_MILLET_PACKAGES.size)
+        assertEquals(5, SystemProtectionHelper.CORE_GMS_LOCATION_PACKAGES.size)
         assertEquals(600L, com.xter.fcmxter.service.FcmNetworkPulseVpnService.PULSE_DURATION_MS)
     }
 

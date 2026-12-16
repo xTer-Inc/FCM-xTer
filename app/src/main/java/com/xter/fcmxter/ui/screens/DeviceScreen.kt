@@ -45,6 +45,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,6 +69,7 @@ import com.xter.fcmxter.system.ReconnectPipelineStage
 import com.xter.fcmxter.ui.AppStrings
 import com.xter.fcmxter.ui.components.GlowingPillButton
 import com.xter.fcmxter.ui.components.LiquidGlassCard
+import com.xter.fcmxter.ui.components.MilletLivePreviewDialog
 import com.xter.fcmxter.ui.theme.LocalLiquidPalette
 import com.xter.fcmxter.ui.theme.MonoFontFamily
 import com.xter.fcmxter.update.OtaUpdateState
@@ -92,6 +97,7 @@ fun DeviceScreen(
 ) {
     val palette = LocalLiquidPalette.current
     val context = LocalContext.current
+    var showMilletPreview by remember { mutableStateOf(false) }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) {
@@ -262,9 +268,10 @@ fun DeviceScreen(
                             value = if (snapshot.requiredGmsItemsReady) {
                                 strings.gmsLocationProtectedStatus
                             } else {
-                                strings.noLabel
+                                "${snapshot.coreGmsMatchedCount}/${snapshot.coreGmsTotalCount}"
                             },
                             isPositive = snapshot.requiredGmsItemsReady,
+                            onClick = { showMilletPreview = true },
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("device_gms_location_tile")
@@ -564,6 +571,16 @@ fun DeviceScreen(
                     Spacer(modifier = Modifier.height(40.dp))
                 }
             }
+        }
+
+        if (showMilletPreview) {
+            MilletLivePreviewDialog(
+                strings = strings,
+                rawMilletString = snapshot.rawMilletNoRestrict,
+                onCopyWhitelist = onCopyWhitelist,
+                onProtectNow = onProtectNow,
+                onDismiss = { showMilletPreview = false }
+            )
         }
     }
 }
