@@ -191,9 +191,9 @@ object SystemProtectionHelper {
 
     val BASE_MILLET_PACKAGES = MANDATORY_CORE_MILLET_PACKAGES
 
-    @Volatile
-    var isWritingMillet: Boolean = false
-        private set
+    var isWritingMillet: Boolean
+        get() = com.xter.fcmxter.setedit.SetEditSettingsHelper.isInternalWriteInProgress
+        set(_) {}
 
     fun isXiaomiDevice(): Boolean {
         val manufacturer = Build.MANUFACTURER.orEmpty().lowercase(Locale.ROOT)
@@ -206,8 +206,14 @@ object SystemProtectionHelper {
             brand.contains("poco")
     }
 
-    fun getFirstLaunchBatchPermissions(sdkInt: Int = Build.VERSION.SDK_INT): Array<String> {
-        val list = mutableListOf("com.android.permission.GET_INSTALLED_APPS")
+    fun getFirstLaunchBatchPermissions(
+        sdkInt: Int = Build.VERSION.SDK_INT,
+        isXiaomi: Boolean = isXiaomiDevice()
+    ): Array<String> {
+        val list = mutableListOf<String>()
+        if (isXiaomi) {
+            list.add("com.android.permission.GET_INSTALLED_APPS")
+        }
         if (sdkInt >= Build.VERSION_CODES.TIRAMISU) {
             list.add(Manifest.permission.POST_NOTIFICATIONS)
             list.add(Manifest.permission.READ_MEDIA_IMAGES)
@@ -225,72 +231,118 @@ object SystemProtectionHelper {
         runCatching { Settings.System.canWrite(context) }.getOrDefault(false)
 
     fun hasWriteSecureSettings(context: Context): Boolean =
-        ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.WRITE_SECURE_SETTINGS
-        ) == PackageManager.PERMISSION_GRANTED
+        runCatching {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.WRITE_SECURE_SETTINGS
+            ) == PackageManager.PERMISSION_GRANTED
+        }.getOrDefault(false)
 
     fun canSelfMaintainWhitelist(context: Context): Boolean =
         hasWriteSettings(context) || hasWriteSecureSettings(context)
 
     fun openHyperOsUnifiedPermissionEditor(context: Context): Boolean {
-        val candidates = listOf(
-            Intent("miui.intent.action.APP_PERM_EDITOR").apply {
-                setClassName(
-                    "com.miui.securitycenter",
-                    "com.miui.permcenter.permissions.PermissionsEditorActivity"
+        val pm = context.packageManager
+        val candidates = buildList {
+            if (isXiaomiDevice()) {
+                add(
+                    Intent("miui.intent.action.APP_PERM_EDITOR").apply {
+                        setClassName(
+                            "com.miui.securitycenter",
+                            "com.miui.permcenter.permissions.PermissionsEditorActivity"
+                        )
+                        putExtra("extra_pkgname", context.packageName)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
                 )
-                putExtra("extra_pkgname", context.packageName)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            },
-            Intent("miui.intent.action.APP_PERM_EDITOR").apply {
-                putExtra("extra_pkgname", context.packageName)
+                add(
+                    Intent("miui.intent.action.APP_PERM_EDITOR").apply {
+                        putExtra("extra_pkgname", context.packageName)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                )
+            }
+            add(
+                Intent(
+                    Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                    Uri.parse("package:${context.packageName}")
+                ).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            )
+            add(
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:${context.packageName}")
+                ).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            )
+        }
+        for (intent in candidates) {
+            try {
+                if (intent.resolveActivity(pm) != null) {
+                    context.startActivity(intent)
+                    return true
+                }
+            } catch (_: Throwable) {
+                // Fall through safely to next candidate
+            }
+        }
+        return false
+    }
+
+    fun openManageWriteSettings(context: Context): Boolean {
+        val pm = context.packageManager
+        val candidates = listOf(
+            Intent(
+                Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                Uri.parse("package:${context.packageName}")
+            ).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             },
             Intent(
-                Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                 Uri.parse("package:${context.packageName}")
             ).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
         )
         for (intent in candidates) {
-            val launched = runCatching {
-                context.startActivity(intent)
-                true
-            }.getOrDefault(false)
-            if (launched) return true
+            try {
+                if (intent.resolveActivity(pm) != null) {
+                    context.startActivity(intent)
+                    return true
+                }
+            } catch (_: Throwable) {
+            }
         }
         return false
     }
 
-    fun openManageWriteSettings(context: Context): Boolean {
-        val intent = Intent(
-            Settings.ACTION_MANAGE_WRITE_SETTINGS,
-            Uri.parse("package:${context.packageName}")
-        ).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
+    fun isBatteryOptimizationIgnored(context: Context): Boolean {
         return runCatching {
-            context.startActivity(intent)
-            true
+            val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
+            pm.isIgnoringBatteryOptimizations(context.packageName)
         }.getOrDefault(false)
     }
 
-    fun isBatteryOptimizationIgnored(context: Context): Boolean {
-        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
-        return pm.isIgnoringBatteryOptimizations(context.packageName)
-    }
-
     fun requestIgnoreBatteryOptimizations(context: Context): Boolean {
+        val pm = context.packageManager
         val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
             data = Uri.parse("package:${context.packageName}")
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        return runCatching {
-            context.startActivity(intent)
-            true
-        }.getOrDefault(false)
+        return try {
+            if (intent.resolveActivity(pm) != null) {
+                context.startActivity(intent)
+                true
+            } else {
+                openAppDetailsSettings(context, context.packageName)
+            }
+        } catch (_: Throwable) {
+            openAppDetailsSettings(context, context.packageName)
+        }
     }
 
     fun isVietnamRegion(): Boolean = VietnamRegionDetector.isVietnamLocale()
@@ -368,7 +420,7 @@ object SystemProtectionHelper {
     fun writeMilletWhitelist(
         context: Context,
         userSelectedPackages: Set<String>
-    ): MilletWriteResult = writeMilletWhitelist(
+    ): MilletWriteResult = com.xter.fcmxter.setedit.SetEditSettingsHelper.writeMilletWhitelist(
         context = context,
         userSelectedPackages = userSelectedPackages,
         explicitlyUnchecked = emptySet()
@@ -378,73 +430,11 @@ object SystemProtectionHelper {
         context: Context,
         userSelectedPackages: Set<String>,
         explicitlyUnchecked: Set<String>
-    ): MilletWriteResult {
-        val writeSettingsGranted = hasWriteSettings(context)
-        val writeSecureGranted = hasWriteSecureSettings(context)
-        val cr = context.contentResolver
-        val currentSystemRaw = runCatching { Settings.System.getString(cr, MILLET_KEY) }.getOrNull().orEmpty()
-        val existingRaw = if (currentSystemRaw.isNotBlank() && !currentSystemRaw.equals("null", ignoreCase = true)) {
-            currentSystemRaw
-        } else {
-            readMilletNoRestrict(context)
-        }
-
-        val finalValue = buildMergedMilletWhitelist(
-            existingRaw = existingRaw,
-            userSelectedPackages = userSelectedPackages,
-            explicitlyUnchecked = explicitlyUnchecked
-        )
-
-        if (!writeSettingsGranted && !writeSecureGranted) {
-            return verifyMilletReadBack(
-                writeAttempted = false,
-                writtenValue = finalValue,
-                readBackValue = currentSystemRaw
-            )
-        }
-
-        isWritingMillet = true
-        try {
-            if (currentSystemRaw != finalValue) {
-                if (writeSettingsGranted) {
-                    runCatching { Settings.System.putString(cr, MILLET_KEY, finalValue) }
-                    runCatching {
-                        val values = ContentValues().apply {
-                            put("name", MILLET_KEY)
-                            put("value", finalValue)
-                        }
-                        val updated = cr.update(
-                            Settings.System.CONTENT_URI,
-                            values,
-                            "name=?",
-                            arrayOf(MILLET_KEY)
-                        )
-                        if (updated == 0) {
-                            cr.insert(Settings.System.CONTENT_URI, values)
-                        }
-                    }
-                    runCatching { Settings.System.putString(cr, LEGACY_MILLET_KEY, finalValue) }
-                    writeSecondaryHyperOsWhitelists(cr, finalValue)
-                }
-                if (writeSecureGranted) {
-                    runCatching { Settings.System.putString(cr, MILLET_KEY, finalValue) }
-                    runCatching { Settings.Global.putString(cr, LEGACY_MILLET_KEY, finalValue) }
-                    writeSecondaryHyperOsWhitelists(cr, finalValue)
-                }
-            }
-        } finally {
-            isWritingMillet = false
-        }
-
-        val readBackRaw = runCatching { Settings.System.getString(cr, MILLET_KEY) }.getOrNull()
-            ?.takeIf { !it.equals("null", ignoreCase = true) }
-            ?: ""
-        return verifyMilletReadBack(
-            writeAttempted = true,
-            writtenValue = finalValue,
-            readBackValue = readBackRaw
-        )
-    }
+    ): MilletWriteResult = com.xter.fcmxter.setedit.SetEditSettingsHelper.writeMilletWhitelist(
+        context = context,
+        userSelectedPackages = userSelectedPackages,
+        explicitlyUnchecked = explicitlyUnchecked
+    )
 
     fun verifyMilletReadBack(
         writeAttempted: Boolean,
@@ -903,36 +893,53 @@ object SystemProtectionHelper {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
         )
+        val pm = context.packageManager
         for (intent in candidates) {
-            val launched = runCatching {
-                context.startActivity(intent)
-                true
-            }.getOrDefault(false)
-            if (launched) return true
+            try {
+                if (intent.resolveActivity(pm) != null) {
+                    context.startActivity(intent)
+                    return true
+                }
+            } catch (_: Throwable) {
+            }
         }
         return false
     }
 
     fun openGmsBatteryAndLocationSettings(context: Context): Boolean {
+        val pm = context.packageManager
         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
             data = Uri.parse("package:$GMS_PACKAGE")
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        return runCatching {
-            context.startActivity(intent)
-            true
-        }.getOrDefault(false)
+        return try {
+            if (intent.resolveActivity(pm) != null) {
+                context.startActivity(intent)
+                true
+            } else {
+                false
+            }
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     fun openAppDetailsSettings(context: Context, packageName: String): Boolean {
+        val pm = context.packageManager
         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
             data = Uri.parse("package:$packageName")
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        return runCatching {
-            context.startActivity(intent)
-            true
-        }.getOrDefault(false)
+        return try {
+            if (intent.resolveActivity(pm) != null) {
+                context.startActivity(intent)
+                true
+            } else {
+                false
+            }
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     fun openOemAutostartSettings(context: Context): Boolean {

@@ -56,8 +56,20 @@ class FcmKeepAliveService : Service() {
             val intent = Intent(context, FcmKeepAliveService::class.java).apply {
                 action = ACTION_START
             }
-            runCatching {
-                ContextCompat.startForegroundService(context, intent)
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    ContextCompat.startForegroundService(context, intent)
+                } else {
+                    context.startService(intent)
+                }
+            } catch (t: Throwable) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    t is android.app.ForegroundServiceStartNotAllowedException
+                ) {
+                    android.util.Log.w("FcmKeepAliveService", "FGS start not allowed in background", t)
+                } else {
+                    android.util.Log.w("FcmKeepAliveService", "Failed to start keep-alive service", t)
+                }
             }
         }
 
@@ -66,8 +78,9 @@ class FcmKeepAliveService : Service() {
             val intent = Intent(context, FcmKeepAliveService::class.java).apply {
                 action = ACTION_STOP
             }
-            runCatching {
+            try {
                 context.startService(intent)
+            } catch (_: Throwable) {
             }
         }
     }
@@ -94,26 +107,32 @@ class FcmKeepAliveService : Service() {
             isRunning = false
             heartbeatJob?.cancel()
             heartbeatJob = null
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+            runCatching { stopSelf() }
             return START_NOT_STICKY
         }
 
-        val notification = buildNotification()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        try {
+            val notification = buildNotification()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+            isRunning = true
+            PreferencesRepository.setKeepAliveEnabledSync(applicationContext, true)
+            startHeartbeatLoop()
+            return START_STICKY
+        } catch (t: Throwable) {
+            android.util.Log.w("FcmKeepAliveService", "startForeground failed safely", t)
+            isRunning = false
+            runCatching { stopSelf() }
+            return START_NOT_STICKY
         }
-        isRunning = true
-        PreferencesRepository.setKeepAliveEnabledSync(applicationContext, true)
-
-        startHeartbeatLoop()
-        return START_STICKY
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -218,27 +237,17 @@ class FcmKeepAliveService : Service() {
             }
         }
         milletObserver = observer
-        runCatching {
-            contentResolver.registerContentObserver(
-                Settings.System.getUriFor(SystemProtectionHelper.MILLET_KEY),
-                false,
-                observer
-            )
-            contentResolver.registerContentObserver(
-                Settings.System.getUriFor("system_locales"),
-                false,
-                observer
-            )
-            contentResolver.registerContentObserver(
-                Settings.Global.getUriFor(SystemProtectionHelper.LEGACY_MILLET_KEY),
-                false,
-                observer
-            )
-            contentResolver.registerContentObserver(
-                Settings.System.getUriFor(SystemProtectionHelper.LEGACY_MILLET_KEY),
-                false,
-                observer
-            )
+        val uris = listOfNotNull(
+            runCatching { Settings.System.getUriFor(SystemProtectionHelper.MILLET_KEY) }.getOrNull(),
+            runCatching { Settings.System.getUriFor("system_locales") }.getOrNull(),
+            runCatching { Settings.Global.getUriFor(SystemProtectionHelper.LEGACY_MILLET_KEY) }.getOrNull(),
+            runCatching { Settings.System.getUriFor(SystemProtectionHelper.LEGACY_MILLET_KEY) }.getOrNull()
+        )
+        uris.forEach { uri ->
+            try {
+                contentResolver.registerContentObserver(uri, false, observer)
+            } catch (_: Throwable) {
+            }
         }
     }
 
@@ -268,16 +277,19 @@ class FcmKeepAliveService : Service() {
 
     private fun ensureNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val nm = getSystemService(NotificationManager::class.java)
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                getString(R.string.notification_channel_keepalive),
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = getString(R.string.notification_channel_keepalive_desc)
-                setShowBadge(false)
+            try {
+                val nm = getSystemService(NotificationManager::class.java) ?: return
+                val channel = NotificationChannel(
+                    CHANNEL_ID,
+                    getString(R.string.notification_channel_keepalive),
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply {
+                    description = getString(R.string.notification_channel_keepalive_desc)
+                    setShowBadge(false)
+                }
+                nm.createNotificationChannel(channel)
+            } catch (_: Throwable) {
             }
-            nm.createNotificationChannel(channel)
         }
     }
 

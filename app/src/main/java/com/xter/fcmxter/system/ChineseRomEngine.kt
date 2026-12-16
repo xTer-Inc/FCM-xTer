@@ -317,13 +317,16 @@ object ChineseRomEngine {
     }
 
     private fun launchFirstAvailable(context: Context, intents: List<Intent>): Boolean {
+        val pm = context.packageManager
         for (intent in intents) {
-            val launched = runCatching {
+            try {
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(intent)
-                true
-            }.getOrDefault(false)
-            if (launched) return true
+                if (intent.resolveActivity(pm) != null) {
+                    context.startActivity(intent)
+                    return true
+                }
+            } catch (_: Throwable) {
+            }
         }
         return false
     }

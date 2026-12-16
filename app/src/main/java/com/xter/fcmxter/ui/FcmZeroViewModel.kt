@@ -16,8 +16,10 @@ import com.xter.fcmxter.data.UserPreferences
 import com.xter.fcmxter.service.FcmKeepAliveService
 import com.xter.fcmxter.service.FcmNetworkPulseVpnService
 import com.xter.fcmxter.setedit.SetEditRepository
+import com.xter.fcmxter.setedit.SetEditSettingsHelper
 import com.xter.fcmxter.setedit.SettingItem
 import com.xter.fcmxter.setedit.SettingTable
+import kotlinx.coroutines.delay
 import com.xter.fcmxter.system.DeviceProtectionSnapshot
 import com.xter.fcmxter.system.FcmReconnectLiveStatus
 import com.xter.fcmxter.system.FcmWakeResult
@@ -131,6 +133,9 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     private val _events = MutableSharedFlow<String>()
     val events: SharedFlow<String> = _events.asSharedFlow()
 
+    private val _showDiagnosticSheet = MutableStateFlow<String?>(null)
+    val showDiagnosticSheet: StateFlow<String?> = _showDiagnosticSheet.asStateFlow()
+
     private var milletObserver: ContentObserver? = null
 
     init {
@@ -207,17 +212,15 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
             }
         }
         milletObserver = observer
-        runCatching {
-            app.contentResolver.registerContentObserver(
-                Settings.System.getUriFor(SystemProtectionHelper.MILLET_KEY),
-                false,
-                observer
-            )
-            app.contentResolver.registerContentObserver(
-                Settings.System.getUriFor("system_locales"),
-                false,
-                observer
-            )
+        val uris = listOfNotNull(
+            runCatching { Settings.System.getUriFor(SystemProtectionHelper.MILLET_KEY) }.getOrNull(),
+            runCatching { Settings.System.getUriFor("system_locales") }.getOrNull()
+        )
+        uris.forEach { uri ->
+            try {
+                app.contentResolver.registerContentObserver(uri, false, observer)
+            } catch (_: Throwable) {
+            }
         }
     }
 
@@ -598,6 +601,50 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun dismissDiagnosticSheet() {
+        _showDiagnosticSheet.value = null
+    }
+
+    fun runMilletViaShizuku() {
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val str = currentStrings()
+            if (SystemProtectionHelper.isShizukuGranted()) {
+                val ok = withContext(Dispatchers.IO) {
+                    SetEditSettingsHelper.runShizukuImmediateWake(app)
+                }
+                refreshSnapshot()
+                if (ok && SystemProtectionHelper.hasAllMandatoryCorePackages(app)) {
+                    _showDiagnosticSheet.value = null
+                    _events.emit(str.diagnosticShizukuSuccessToast)
+                } else {
+                    _events.emit(str.diagnosticShizukuNotReadyToast)
+                }
+            } else if (SystemProtectionHelper.isShizukuRunning()) {
+                SystemProtectionHelper.requestShizukuPermissionIfRunning()
+                _events.emit(str.diagnosticShizukuNotReadyToast)
+            } else {
+                _events.emit(str.diagnosticShizukuNotReadyToast)
+            }
+        }
+    }
+
+    fun openShizukuApp() {
+        SetEditSettingsHelper.openShizukuApp(getApplication())
+    }
+
+    fun copyAdbCommandToClipboard() {
+        val app = getApplication<Application>()
+        val cmd = SetEditSettingsHelper.generateAdbCommand(app)
+        runCatching {
+            val cm = app.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("ADB_MILLET_CMD", cmd))
+        }
+        viewModelScope.launch {
+            _events.emit(currentStrings().diagnosticAdbCopiedToast)
+        }
+    }
+
     fun enforceProtectionNow() {
         viewModelScope.launch {
             val app = getApplication<Application>()
@@ -608,27 +655,46 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
                 return@launch
             }
 
-            val writeResult = withContext(Dispatchers.IO) {
-                SystemProtectionHelper.writeMilletWhitelist(
+            withContext(Dispatchers.IO) {
+                SetEditSettingsHelper.writeMilletWhitelist(
                     app,
                     preferences.value.selectedPackages
+                )
+            }
+            // Wait 300ms so the 250ms anti-strip verification & auto-heal finishes before evaluating final read-back
+            delay(300L)
+            val verifiedAfterDelay = withContext(Dispatchers.IO) {
+                val readBack = SetEditSettingsHelper.readSystemSettingDirect(
+                    app,
+                    SetEditSettingsHelper.MILLET_KEY
+                )
+                SystemProtectionHelper.verifyMilletReadBack(
+                    writeAttempted = true,
+                    writtenValue = readBack,
+                    readBackValue = readBack
                 )
             }
             val wakeResult = SystemProtectionHelper.wakeFcmAndProbeMtalk(app)
             _mtalkWakeResult.value = wakeResult
             refreshSnapshot()
+
             val str = currentStrings()
-            val baseToast = if (writeResult.allCoreVerified) {
-                str.protectNowSuccessToast
+            if (verifiedAfterDelay.allCoreVerified) {
+                val msg = if (wakeResult.mtalkReachable) {
+                    "${str.protectNowSuccessToast} • ${str.mtalkReachableStatus(wakeResult.latencyMs)}"
+                } else {
+                    str.protectNowSuccessToast
+                }
+                _events.emit(msg)
             } else {
-                "${str.protectNowSuccessToast} (${writeResult.coreGmsFoundCount}/${writeResult.coreGmsTotalCount})"
+                val showFallback = !SystemProtectionHelper.hasWriteSecureSettings(app) &&
+                    !SystemProtectionHelper.isShizukuGranted()
+                if (showFallback && _protectionSnapshot.value.romProfile.usesMilletTable) {
+                    _showDiagnosticSheet.value = SetEditSettingsHelper.generateAdbCommand(app)
+                }
+                val partial = "${str.gmsLocationMissingBadge(verifiedAfterDelay.coreGmsFoundCount, verifiedAfterDelay.coreGmsTotalCount)}"
+                _events.emit(partial)
             }
-            val msg = if (wakeResult.mtalkReachable) {
-                "$baseToast • ${str.mtalkReachableStatus(wakeResult.latencyMs)}"
-            } else {
-                baseToast
-            }
-            _events.emit(msg)
         }
     }
 

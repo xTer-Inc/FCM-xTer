@@ -119,9 +119,7 @@ object SetEditRepository {
         val cr = context.contentResolver
         return when (table) {
             SettingTable.SYSTEM -> {
-                runCatching {
-                    Settings.System.putString(cr, name, value)
-                }.getOrDefault(false)
+                SetEditSettingsHelper.putSystemSettingDirect(context, name, value)
             }
             SettingTable.GLOBAL -> {
                 runCatching {

@@ -36,19 +36,19 @@ jobs:
         run: ./gradlew assembleDebug
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-xTer-v1.2.11.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-xTer-v1.2.16.apk
 
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.11.${{ github.run_number }}
-          name: FCM xTer v1.2.11 (Build ${{ github.run_number }})
+          tag_name: v1.2.16.${{ github.run_number }}
+          name: FCM xTer v1.2.16 (Build ${{ github.run_number }})
           body: |
-            ### Có gì mới trong FCM xTer v1.2.11:
-            - **100% Zero-Shizuku & Zero-ADB — Kiến trúc cấp quyền HyperOS gộp 1 chạm:**
-              1. Khai báo đầy đủ bộ quyền hệ thống cho phép **Bảo mật HyperOS** hiển thị hộp thoại gộp (Ứng dụng đã cài, Ảnh/Video/Âm thanh, Sửa đổi cài đặt hệ thống, Hiển thị trên màn hình khóa, Cửa sổ pop-up chạy nền) ngay lần mở đầu tiên.
-              2. Bổ sung nút **"Cấp Full Quyền (1 Chạm)"** trong tab Thiết bị mở thẳng `PermissionsEditorActivity` (`miui.intent.action.APP_PERM_EDITOR`).
-              3. Ngay khi người dùng gạt **OK** và quay lại app (`onResume`), `writeMilletWhitelist` tự động nạp tức thì đủ **5/5 gói GMS & Vị trí** mà không cần thêm thao tác.
-            - **Sửa triệt để nút "Cập nhật Whitelist ngay" & Tự phục hồi `MILLET_NO_RESTRICT_APP`:** Tự động tạm ngưng `ContentObserver` khi ghi, ghi trực tiếp qua `Settings.System.putString` + `ContentValues` (chuỗi `pkg1,pkg2` không khoảng trắng), đọc lại kiểm tra `5/5` gói lõi (`gms`, `gms.persistent`, `gsf`, `location`, `location.fused`) và tự phục hồi khi HyperOS xóa danh sách.
+            ### Có gì mới trong FCM xTer v1.2.16:
+            - **Sửa triệt để lỗi văng app khi mở trên AOSP / Google Android Emulator (Pixel/AOSP):**
+              1. Chỉ kích hoạt `PermissionsEditorActivity` và quyền `GET_INSTALLED_APPS` trên thiết bị Xiaomi/Redmi/POCO và luôn kiểm tra `resolveActivity(packageManager) != null` kèm `try-catch` dự phòng.
+              2. Lọc bộ quyền runtime chuẩn theo API Level và dời hộp thoại xin quyền lần đầu ra sau frame đầu tiên (`window.decorView.post`) để giao diện Compose dựng mượt mà không xung đột vòng đời.
+              3. Bọc an toàn toàn bộ thao tác `ContentResolver` (`update`/`insert`/`query`/`call`) trong `SetEditSettingsHelper`, `ContentObserver`, và `startForeground` / `startForegroundService` trong `FcmKeepAliveService` chống `SecurityException` và `ForegroundServiceStartNotAllowedException`.
+            - **Hoàn thiện động cơ `SetEditSettingsHelper` 5/5 & Bảng chẩn đoán Shizuku/ADB 1 chạm:** Khi HyperOS OS4 lọc gói hệ thống (< 5/5), tự động hiện bảng tùy chọn nhanh (**Chạy qua Shizuku**, **Mở app Shizuku**, **Copy lệnh ADB (1 dòng)**).
             - **Giữ nguyên Động cơ đa ROM Trung Quốc, Động cơ đánh thức FCM 3 tầng (VPN pulse 600ms) & Cửa sổ OTA Markdown.**
-          files: FCM-xTer-v1.2.11.apk
+          files: FCM-xTer-v1.2.16.apk
