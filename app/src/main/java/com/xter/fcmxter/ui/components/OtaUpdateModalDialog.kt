@@ -1,5 +1,6 @@
 package com.xter.fcmxter.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -28,17 +29,27 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.ParagraphStyle
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextIndent
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.xter.fcmxter.BuildConfig
@@ -47,6 +58,203 @@ import com.xter.fcmxter.ui.theme.LocalLiquidPalette
 import com.xter.fcmxter.ui.theme.MonoFontFamily
 import com.xter.fcmxter.update.OtaUpdateState
 import java.util.Locale
+
+private val InlineCodeHighlightColor = Color(0x2200B4D8)
+
+/**
+ * Parses GitHub Release Markdown notes into a styled [AnnotatedString]:
+ * - Normalizes `\r\n` / `\r` line breaks and splits inline headings/numbered items onto clean paragraphs
+ * - Converts `### ` headings into bold 15.sp section headers without raw `#` symbols
+ * - Converts `- ` and `* ` bullets into indented `• ` bullets with clean wrapped alignment
+ * - Formats `**bold**`, `*italic*`, and inline `` `code` `` spans with zero raw Markdown symbols left
+ */
+fun parseReleaseNotes(rawBody: String): AnnotatedString {
+    val normalized = rawBody
+        .replace("\r\n", "\n")
+        .replace('\r', '\n')
+        // Ensure inline Markdown headings (e.g. "... ### Section") start on their own line
+        .replace(Regex("([^\\n])\\s+(#{1,6}\\s+)"), "$1\n$2")
+        // Ensure inline numbered list items (e.g. "...: 1. ...") start on their own line
+        .replace(Regex("([.:])\\s+(\\d+\\.\\s+)"), "$1\n$2")
+        .trim()
+
+    if (normalized.isEmpty()) return AnnotatedString("")
+
+    val rawLines = normalized.split('\n')
+    val blocks = mutableListOf<String>()
+    for (line in rawLines) {
+        val trimmedEnd = line.trimEnd()
+        if (trimmedEnd.isBlank()) {
+            continue
+        }
+        blocks.add(trimmedEnd)
+    }
+
+    return buildAnnotatedString {
+        blocks.forEachIndexed { index, rawLine ->
+            if (index > 0) {
+                // 6.sp spacer line creates ~6.dp vertical breathing room between items
+                withStyle(SpanStyle(fontSize = 6.sp)) {
+                    append("\n\n")
+                }
+            }
+
+            val trimmed = rawLine.trimStart()
+            val leadingSpaces = rawLine.length - trimmed.length
+
+            when {
+                // Markdown headings: #, ##, ###, ####
+                trimmed.startsWith("#") && trimmed.dropWhile { it == '#' }.startsWith(" ") -> {
+                    val headingText = trimmed.dropWhile { it == '#' }.trim()
+                    withStyle(
+                        ParagraphStyle(lineHeight = 22.sp)
+                    ) {
+                        withStyle(
+                            SpanStyle(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp
+                            )
+                        ) {
+                            appendInlineMarkdown(headingText)
+                        }
+                    }
+                }
+
+                // Bullet list items: - item or * item
+                trimmed.startsWith("- ") || trimmed.startsWith("* ") -> {
+                    val content = trimmed.substring(2).trimStart()
+                    val isNested = leadingSpaces >= 2
+                    val bulletPrefix = if (isNested) "   ◦  " else "•  "
+                    val restIndent = if (isNested) 24.sp else 14.sp
+                    val firstIndent = if (isNested) 8.sp else 0.sp
+
+                    withStyle(
+                        ParagraphStyle(
+                            lineHeight = 20.sp,
+                            textIndent = TextIndent(firstLine = firstIndent, restLine = restIndent)
+                        )
+                    ) {
+                        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                            append(bulletPrefix)
+                        }
+                        appendInlineMarkdown(content)
+                    }
+                }
+
+                // Numbered list items: 1. item, 2. item, ...
+                Regex("^\\d+\\.\\s+.*").matches(trimmed) -> {
+                    val match = Regex("^(\\d+\\.)\\s+(.*)$").find(trimmed)
+                    val numberPrefix = match?.groupValues?.getOrNull(1) ?: ""
+                    val content = match?.groupValues?.getOrNull(2) ?: trimmed
+                    val isNested = leadingSpaces >= 2
+                    val firstIndent = if (isNested) 8.sp else 0.sp
+                    val restIndent = if (isNested) 24.sp else 16.sp
+
+                    withStyle(
+                        ParagraphStyle(
+                            lineHeight = 20.sp,
+                            textIndent = TextIndent(firstLine = firstIndent, restLine = restIndent)
+                        )
+                    ) {
+                        if (isNested) append("  ")
+                        withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
+                            append("$numberPrefix ")
+                        }
+                        appendInlineMarkdown(content)
+                    }
+                }
+
+                // Normal text paragraph
+                else -> {
+                    withStyle(ParagraphStyle(lineHeight = 20.sp)) {
+                        appendInlineMarkdown(trimmed)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun AnnotatedString.Builder.appendInlineMarkdown(text: String) {
+    var i = 0
+    val len = text.length
+    while (i < len) {
+        when {
+            // 1. Inline `code`
+            text[i] == '`' -> {
+                val end = text.indexOf('`', startIndex = i + 1)
+                if (end != -1) {
+                    val codeContent = text.substring(i + 1, end)
+                    withStyle(
+                        SpanStyle(
+                            fontFamily = FontFamily.Monospace,
+                            background = InlineCodeHighlightColor,
+                            fontWeight = FontWeight.Medium
+                        )
+                    ) {
+                        append(codeContent)
+                    }
+                    i = end + 1
+                } else {
+                    // Unmatched backtick: strip raw symbol cleanly
+                    i++
+                }
+            }
+
+            // 2. **bold**
+            text.startsWith("**", startIndex = i) -> {
+                val end = text.indexOf("**", startIndex = i + 2)
+                if (end != -1) {
+                    val inner = text.substring(i + 2, end)
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                        appendInlineMarkdown(inner)
+                    }
+                    i = end + 2
+                } else {
+                    i += 2
+                }
+            }
+
+            // 3. *italic*
+            text[i] == '*' -> {
+                val end = text.indexOf('*', startIndex = i + 1)
+                if (end != -1 && end > i + 1) {
+                    val inner = text.substring(i + 1, end)
+                    withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
+                        appendInlineMarkdown(inner)
+                    }
+                    i = end + 1
+                } else {
+                    i++
+                }
+            }
+
+            // 4. Markdown link [label](url) -> render label cleanly
+            text[i] == '[' -> {
+                val closeBracket = text.indexOf(']', startIndex = i + 1)
+                if (closeBracket != -1 &&
+                    closeBracket + 1 < len &&
+                    text[closeBracket + 1] == '('
+                ) {
+                    val closeParen = text.indexOf(')', startIndex = closeBracket + 2)
+                    if (closeParen != -1) {
+                        val label = text.substring(i + 1, closeBracket)
+                        appendInlineMarkdown(label)
+                        i = closeParen + 1
+                        continue
+                    }
+                }
+                append(text[i])
+                i++
+            }
+
+            else -> {
+                append(text[i])
+                i++
+            }
+        }
+    }
+}
 
 @Composable
 fun OtaUpdateModalDialog(
@@ -59,6 +267,21 @@ fun OtaUpdateModalDialog(
 ) {
     val palette = LocalLiquidPalette.current
     val isDownloading = otaUpdateState is OtaUpdateState.Downloading
+
+    val modalBorderBrush = remember(palette.isDark, palette.otaModalBorder, palette.accentMagenta) {
+        if (palette.isDark) {
+            Brush.linearGradient(
+                colors = listOf(
+                    palette.otaModalBorder,
+                    palette.accentMagenta.copy(alpha = 0.45f)
+                )
+            )
+        } else {
+            Brush.linearGradient(
+                colors = listOf(palette.otaModalBorder, palette.otaModalBorder)
+            )
+        }
+    }
 
     Dialog(
         onDismissRequest = {
@@ -73,19 +296,19 @@ fun OtaUpdateModalDialog(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp),
+                .padding(horizontal = 16.dp),
             contentAlignment = Alignment.Center
         ) {
-            LiquidGlassCard(
-                elevated = true,
-                cornerRadius = 28.dp,
+            Surface(
+                color = palette.otaModalSurface,
+                shape = RoundedCornerShape(28.dp),
+                shadowElevation = 18.dp,
                 modifier = Modifier
                     .widthIn(max = 420.dp)
                     .fillMaxWidth()
-                    .background(
-                        color = MaterialTheme.colorScheme.surface.copy(
-                            alpha = if (palette.isDark) 0.90f else 0.95f
-                        ),
+                    .border(
+                        width = 1.2.dp,
+                        brush = modalBorderBrush,
                         shape = RoundedCornerShape(28.dp)
                     )
                     .testTag("ota_update_modal")
@@ -93,39 +316,46 @@ fun OtaUpdateModalDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(22.dp),
+                        .padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     when (otaUpdateState) {
                         is OtaUpdateState.UpdateAvailable -> {
                             val release = otaUpdateState.release
+                            val parsedChangelog = remember(release.changelog) {
+                                parseReleaseNotes(release.changelog)
+                            }
+
                             ModalHeader(
                                 iconTint = palette.accentCyan,
                                 title = strings.updateAvailableTitle(release.tagName),
                                 subtitle = "v${BuildConfig.VERSION_NAME} → ${release.tagName}"
                             )
 
-                            if (release.changelog.isNotBlank()) {
-                                Box(
+                            if (parsedChangelog.text.isNotBlank()) {
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .heightIn(min = 60.dp, max = 180.dp)
+                                        .heightIn(min = 60.dp, max = 230.dp)
                                         .clip(RoundedCornerShape(16.dp))
-                                        .background(
-                                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-                                        )
+                                        .background(palette.otaChangelogSurface)
                                         .border(
                                             width = 1.dp,
-                                            color = palette.glassBorderMid.copy(alpha = 0.35f),
+                                            color = palette.otaModalBorder.copy(
+                                                alpha = if (palette.isDark) 0.4f else 0.85f
+                                            ),
                                             shape = RoundedCornerShape(16.dp)
                                         )
                                         .verticalScroll(rememberScrollState())
-                                        .padding(12.dp)
+                                        .padding(14.dp)
                                 ) {
                                     Text(
-                                        text = release.changelog,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        text = parsedChangelog,
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            lineHeight = 20.sp
+                                        ),
+                                        color = palette.otaBodyColor,
+                                        modifier = Modifier.testTag("ota_release_notes_text")
                                     )
                                 }
                             }
@@ -138,7 +368,8 @@ fun OtaUpdateModalDialog(
                                 OutlinedButton(
                                     onClick = onDismiss,
                                     shape = RoundedCornerShape(24.dp),
-                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                    border = BorderStroke(1.dp, palette.otaModalBorder),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
                                     modifier = Modifier
                                         .weight(1f)
                                         .defaultMinSize(minHeight = 52.dp)
@@ -146,14 +377,19 @@ fun OtaUpdateModalDialog(
                                 ) {
                                     Text(
                                         text = strings.updateCancelButton,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = palette.otaBodyColor,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        softWrap = false
                                     )
                                 }
 
                                 GlowingPillButton(
                                     text = strings.updateDownloadButton,
                                     onClick = onDownload,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
+                                    fontSize = 14.sp,
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("ota_modal_download_button")
@@ -204,8 +440,8 @@ fun OtaUpdateModalDialog(
 
                             Text(
                                 text = strings.updatePermissionNote,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.subtleText
+                                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 20.sp),
+                                color = palette.otaSubtitleColor
                             )
 
                             Row(
@@ -216,7 +452,8 @@ fun OtaUpdateModalDialog(
                                 OutlinedButton(
                                     onClick = onDismiss,
                                     shape = RoundedCornerShape(24.dp),
-                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                    border = BorderStroke(1.dp, palette.otaModalBorder),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
                                     modifier = Modifier
                                         .weight(1f)
                                         .defaultMinSize(minHeight = 52.dp)
@@ -224,14 +461,19 @@ fun OtaUpdateModalDialog(
                                 ) {
                                     Text(
                                         text = strings.closeLabel,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = palette.otaBodyColor,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        softWrap = false
                                     )
                                 }
 
                                 GlowingPillButton(
                                     text = strings.updateInstallNowButton,
                                     onClick = onInstallNow,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
+                                    fontSize = 14.sp,
                                     accentBrush = Brush.horizontalGradient(
                                         listOf(palette.statusGreen, palette.accentCyan)
                                     ),
@@ -251,25 +493,37 @@ fun OtaUpdateModalDialog(
                             )
                             Text(
                                 text = otaUpdateState.message,
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 20.sp),
                                 color = palette.statusAmber
                             )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 OutlinedButton(
                                     onClick = onDismiss,
                                     shape = RoundedCornerShape(24.dp),
+                                    border = BorderStroke(1.dp, palette.otaModalBorder),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
                                     modifier = Modifier
                                         .weight(1f)
                                         .defaultMinSize(minHeight = 52.dp)
                                 ) {
-                                    Text(strings.closeLabel)
+                                    Text(
+                                        text = strings.closeLabel,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = palette.otaBodyColor,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
                                 }
                                 GlowingPillButton(
                                     text = strings.updateRetryButton,
                                     onClick = onRetryCheck,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
+                                    fontSize = 14.sp,
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -321,12 +575,14 @@ private fun ModalHeader(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
+                color = palette.otaTitleColor
             )
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
-                color = palette.subtleText
+                fontWeight = FontWeight.Medium,
+                color = palette.otaSubtitleColor
             )
         }
     }

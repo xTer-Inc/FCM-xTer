@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -74,6 +75,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xter.fcmxter.BuildConfig
@@ -549,7 +551,9 @@ fun GlowingPillButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    accentBrush: Brush? = null
+    accentBrush: Brush? = null,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 24.dp, vertical = 0.dp),
+    fontSize: TextUnit = TextUnit.Unspecified
 ) {
     val palette = LocalLiquidPalette.current
     val gradient = accentBrush ?: Brush.horizontalGradient(
@@ -576,15 +580,18 @@ fun GlowingPillButton(
             )
             .minimumInteractiveComponentSize()
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 24.dp),
+            .padding(contentPadding),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelLarge.let { base ->
+                if (fontSize != TextUnit.Unspecified) base.copy(fontSize = fontSize) else base
+            },
             fontWeight = FontWeight.Bold,
             color = if (enabled) Color.White else palette.subtleText,
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis
         )
     }

@@ -28,7 +28,13 @@ data class LiquidGlassPalette(
     val statusRed: Color,
     val accentCyan: Color,
     val accentMagenta: Color,
-    val subtleText: Color
+    val subtleText: Color,
+    val otaModalSurface: Color,
+    val otaModalBorder: Color,
+    val otaChangelogSurface: Color,
+    val otaTitleColor: Color,
+    val otaSubtitleColor: Color,
+    val otaBodyColor: Color
 ) {
     val cardGlass: Color get() = glassFillElevated
 }
@@ -51,7 +57,13 @@ private val DarkLiquidPalette = LiquidGlassPalette(
     statusRed = CrimsonAttention,
     accentCyan = CyanNeon,
     accentMagenta = MagentaAntigravity,
-    subtleText = Color(0xFFB3C0E0)
+    subtleText = Color(0xFFB3C0E0),
+    otaModalSurface = Color(0xF7141A2E),
+    otaModalBorder = Color(0x6638BDF8),
+    otaChangelogSurface = Color(0xFF1E293B),
+    otaTitleColor = Color(0xFFFFFFFF),
+    otaSubtitleColor = Color(0xFFCBD5E1),
+    otaBodyColor = Color(0xFFF1F5F9)
 )
 
 private val LightLiquidPalette = LiquidGlassPalette(
@@ -72,7 +84,13 @@ private val LightLiquidPalette = LiquidGlassPalette(
     statusRed = Color(0xFFDC2626),
     accentCyan = SkyCyanDeep,
     accentMagenta = MagentaCrystal,
-    subtleText = SlateMuted
+    subtleText = SlateMuted,
+    otaModalSurface = Color(0xFAFFFFFF),
+    otaModalBorder = Color(0xFFCBD5E1),
+    otaChangelogSurface = Color(0xFFF1F5F9),
+    otaTitleColor = Color(0xFF0F172A),
+    otaSubtitleColor = Color(0xFF334155),
+    otaBodyColor = Color(0xFF1E293B)
 )
 
 val LocalLiquidPalette = staticCompositionLocalOf { DarkLiquidPalette }

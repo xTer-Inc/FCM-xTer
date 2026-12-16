@@ -1,11 +1,15 @@
 package com.xter.fcmxter
 
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import com.xter.fcmxter.setedit.SettingItem
 import com.xter.fcmxter.setedit.SettingTable
 import com.xter.fcmxter.system.DeviceProtectionSnapshot
 import com.xter.fcmxter.system.SystemProtectionHelper
 import com.xter.fcmxter.system.VietnamRegionDetector
 import com.xter.fcmxter.ui.AppLanguage
+import com.xter.fcmxter.ui.components.parseReleaseNotes
 import com.xter.fcmxter.ui.getAppStrings
 import com.xter.fcmxter.update.GitHubUpdateManager
 import com.xter.fcmxter.ui.screens.BANK_ACCOUNT_NAME
@@ -168,16 +172,38 @@ class ExampleUnitTest {
 
     @Test
     fun `github ota semver comparator detects newer releases and ignores same build suffixes`() {
-        assertTrue(GitHubUpdateManager.isNewerVersion("v1.0.26", "1.0.2"))
-        assertTrue(GitHubUpdateManager.isNewerVersion("v1.0.26.1", "1.0.2"))
+        assertTrue(GitHubUpdateManager.isNewerVersion("v1.0.27", "1.0.26"))
+        assertTrue(GitHubUpdateManager.isNewerVersion("v1.0.27.1", "1.0.2"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.0.3", "1.0.2"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.1.0", "1.0.2"))
         assertTrue(GitHubUpdateManager.isNewerVersion("2.0.0", "1.0.2"))
-        assertFalse(GitHubUpdateManager.isNewerVersion("v1.0.26", "1.0.26"))
-        assertFalse(GitHubUpdateManager.isNewerVersion("v1.0.26.42", "1.0.26"))
-        assertFalse(GitHubUpdateManager.isNewerVersion("v1.0.2", "1.0.26"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.0.27", "1.0.27"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.0.27.42", "1.0.27"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.0.26", "1.0.27"))
         assertEquals(10, SystemProtectionHelper.MANDATORY_CORE_MILLET_PACKAGES.size)
         assertEquals(600L, com.xter.fcmxter.service.FcmNetworkPulseVpnService.PULSE_DURATION_MS)
+    }
+
+    @Test
+    fun `parseReleaseNotes strips raw markdown symbols and formats headers bullets bold italic and code`() {
+        val raw = "### Có gì mới trong FCM xTer v1.0.27:\r\n" +
+            "- **Động cơ 3 tầng (`FcmNetworkPulseVpnService`):** *Không cần* Chế độ máy bay.\r\n" +
+            "  1. **Tầng 1:** Xung `10.255.255.1/32` 600ms."
+
+        val parsed = parseReleaseNotes(raw)
+        val text = parsed.text
+
+        assertFalse(text.contains("###"))
+        assertFalse(text.contains("**"))
+        assertFalse(text.contains("*"))
+        assertFalse(text.contains("`"))
+        assertTrue(text.contains("Có gì mới trong FCM xTer v1.0.27:"))
+        assertTrue(text.contains("•  Động cơ 3 tầng (FcmNetworkPulseVpnService): Không cần Chế độ máy bay."))
+        assertTrue(text.contains("1. Tầng 1: Xung 10.255.255.1/32 600ms."))
+
+        assertTrue(parsed.spanStyles.any { it.item.fontWeight == FontWeight.Bold })
+        assertTrue(parsed.spanStyles.any { it.item.fontStyle == FontStyle.Italic })
+        assertTrue(parsed.spanStyles.any { it.item.fontFamily == FontFamily.Monospace })
     }
 
     @Test
