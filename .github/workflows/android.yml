@@ -36,17 +36,21 @@ jobs:
         run: ./gradlew assembleDebug
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-xTer-v1.2.19.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-xTer-v1.2.20.apk
 
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.19.${{ github.run_number }}
-          name: FCM xTer v1.2.19 (Build ${{ github.run_number }})
+          tag_name: v1.2.20.${{ github.run_number }}
+          name: FCM xTer v1.2.20 (Build ${{ github.run_number }})
           body: |
-            ### Có gì mới trong FCM xTer v1.2.19:
-            - **Khắc phục triệt để vòng lặp vô hạn "Cài đặt ứng dụng không rõ nguồn gốc" (OTA Unknown Source Loop do `targetSdk = 22` trên HyperOS / Android 14+):**
-              1. Tránh tình trạng `packageManager.canRequestPackageInstalls()` trả về giá trị cũ hoặc sai lệch trên HyperOS gây lặp vô tận trong màn hình cài đặt. Sau lần nhắc đầu tiên (`ota_unknown_source_prompted_v1219`), các lần bấm cài đặt tiếp theo sẽ **không bị chặn**, lập tức chuyển thẳng sang trình cài đặt gói tin hệ thống trực tiếp.
-              2. Bổ sung nút phụ **"Tải APK qua trình duyệt"** ngay trong Hộp thoại OTA (Modal Dialog) để người dùng có thể tải trực tiếp file APK từ GitHub nếu muốn.
-            - **Giữ nguyên v1.2.18:** Tràn viền `edge-to-edge` (`shortEdges`, `max_aspect 3.5`), `targetSdk = 22`, `ScreenReceiver` (`USER_PRESENT`, `BOOT_COMPLETED`), `SetEditSettingsHelper` 5/5 GMS & Vị trí, Động cơ đa ROM Trung Quốc và Cửa sổ OTA Markdown.
-          files: FCM-xTer-v1.2.19.apk
+            ### Có gì mới trong FCM xTer v1.2.20:
+            - **Thanh điều hướng & Nút bấm iOS 27 Liquid Glass:**
+              1. Hỗ trợ **nhấn giữ và kéo trượt (press-and-drag)** trên thanh đáy: thấu kính kính lỏng tỏa sáng theo ngón tay theo thời gian thực (`Spring.DampingRatioLowBouncy`), xem trước tab đang trỏ và **chỉ chuyển trang khi thả tay**.
+              2. Nâng cấp các nút hành động chính & Hộp thoại OTA (`Gửi nhịp tim FCM`, `Mở Chẩn đoán FCM`, `Tự khởi chạy`, `Pin GMS`, `Cập nhật ngay`, `Tải APK qua trình duyệt`) với hiệu ứng sáng viền + độ co nhẹ `0.97f` khi chạm, đồng thời giữ khoảng đệm cuộn đáy `112.dp` sạch sẽ.
+            - **Tiêu đề phụ tinh gọn:** Cập nhật thành **"Fix thông báo ROM China"** (`Fix China ROM Notifications` khi chuyển tiếng Anh) vừa vặn trên 1 dòng.
+            - **Bảo vệ VPN đang kết nối (VPN Coexistence Guard):**
+              1. Kiểm tra `ConnectivityManager.getNetworkCapabilities(activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN)` trước khi đánh thức FCM và **không bao giờ** tự gọi `VpnService.prepare()` hay chạy xung VPN lúc mở app hoặc trong dịch vụ nền.
+              2. Khi người dùng đang bật VPN ngoài (V2Ray, Xray, WARP, Tailscale...), app tự động bỏ qua xung TUN VPN, chỉ gửi Broadcast Wake + `GTALK_HEARTBEAT` + ping `mtalk.google.com:5228` an toàn mà không làm ngắt VPN.
+            - **Giữ nguyên lõi ổn định:** `targetSdk = 22`, trình cài đặt OTA không chặn, `ScreenReceiver` (`USER_PRESENT`, `BOOT_COMPLETED`), và `SetEditSettingsHelper` `5/5` GMS & Vị trí.
+          files: FCM-xTer-v1.2.20.apk

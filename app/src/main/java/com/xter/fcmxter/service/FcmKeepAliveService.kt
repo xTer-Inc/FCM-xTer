@@ -261,14 +261,15 @@ class FcmKeepAliveService : Service() {
         val now = SystemClock.elapsedRealtime()
         if (!result.mtalkReachable &&
             result.networkConnected &&
-            FcmNetworkPulseVpnService.isPrepared(applicationContext) &&
             (now - lastAutoVpnPulseMs) >= AUTO_VPN_RECOVERY_COOLDOWN_MS
         ) {
             lastAutoVpnPulseMs = now
+            // Never auto-start FcmNetworkPulseVpnService or call VpnService.prepare() in background
+            // service so active external VPNs (V2Ray, WARP, Tailscale, etc.) are never disconnected.
             SystemProtectionHelper.runAggressiveFcmReconnectPipeline(
                 context = applicationContext,
                 selectedPackages = prefs.selectedPackages,
-                allowVpnPulse = true
+                allowVpnPulse = false
             )
         } else if (SystemProtectionHelper.isShizukuGranted() && !result.mtalkReachable) {
             SystemProtectionHelper.wakeGmsViaShizuku()

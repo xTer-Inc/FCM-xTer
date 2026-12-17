@@ -123,6 +123,7 @@ data class FcmWakeResult(
     val latencyMs: Long,
     val errorMessage: String? = null,
     val vpnPulseExecuted: Boolean = false,
+    val externalVpnDetected: Boolean = false,
     val gmsServicesPoked: Int = 0,
     val shizukuExecuted: Boolean = false
 )
@@ -143,6 +144,7 @@ data class FcmReconnectLiveStatus(
     val completedTrail: String = "",
     val vpnPrepared: Boolean = false,
     val vpnPulseExecuted: Boolean = false,
+    val externalVpnActive: Boolean = false,
     val gmsServicesPoked: Int = 0,
     val shizukuRunning: Boolean = false,
     val shizukuGranted: Boolean = false,
@@ -699,7 +701,11 @@ object SystemProtectionHelper {
         }.getOrDefault(false)
     }
 
+    fun isExternalVpnActive(context: Context): Boolean =
+        FcmNetworkPulseVpnService.isExternalVpnActive(context)
+
     suspend fun wakeFcmAndProbeMtalk(context: Context): FcmWakeResult = withContext(Dispatchers.IO) {
+        val externalVpn = isExternalVpnActive(context)
         val broadcastsSent = wakeFcmNow(context)
         val (networkConnected, mtalkReachable, latencyMs, errorMessage) = checkNetworkAndProbeMtalk(context)
         FcmWakeResult(
@@ -707,7 +713,8 @@ object SystemProtectionHelper {
             networkConnected = networkConnected,
             mtalkReachable = mtalkReachable,
             latencyMs = latencyMs,
-            errorMessage = errorMessage
+            errorMessage = errorMessage,
+            externalVpnDetected = externalVpn
         )
     }
 
@@ -717,8 +724,9 @@ object SystemProtectionHelper {
         allowVpnPulse: Boolean,
         onStageUpdate: suspend (ReconnectPipelineStage) -> Unit = {}
     ): FcmWakeResult = withContext(Dispatchers.IO) {
+        val externalVpn = isExternalVpnActive(context)
         var vpnPulseExecuted = false
-        if (allowVpnPulse && FcmNetworkPulseVpnService.isPrepared(context)) {
+        if (allowVpnPulse && !externalVpn && FcmNetworkPulseVpnService.isPrepared(context)) {
             onStageUpdate(ReconnectPipelineStage.STAGE_1_VPN_PULSE)
             vpnPulseExecuted = FcmNetworkPulseVpnService.triggerPulse(context)
             delay(150L)
@@ -748,6 +756,7 @@ object SystemProtectionHelper {
             latencyMs = latencyMs,
             errorMessage = errorMessage,
             vpnPulseExecuted = vpnPulseExecuted,
+            externalVpnDetected = externalVpn,
             gmsServicesPoked = gmsPoked,
             shizukuExecuted = shizukuExecuted
         )

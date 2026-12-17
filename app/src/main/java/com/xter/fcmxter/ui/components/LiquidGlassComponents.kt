@@ -4,12 +4,14 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -65,7 +68,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -73,6 +78,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -87,6 +94,7 @@ import com.xter.fcmxter.R
 import com.xter.fcmxter.ui.AppStrings
 import com.xter.fcmxter.ui.MainTab
 import com.xter.fcmxter.ui.theme.LocalLiquidPalette
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
@@ -258,7 +266,8 @@ fun LiquidGlassTopBar(
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.subtleText,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    softWrap = false,
+                    overflow = TextOverflow.Clip
                 )
             }
         }
@@ -327,14 +336,23 @@ fun LiquidGlassBottomBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        palette.backgroundBottom.copy(alpha = if (palette.isDark) 0.72f else 0.80f),
+                        palette.backgroundBottom.copy(alpha = if (palette.isDark) 0.94f else 0.96f)
+                    )
+                )
+            )
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-            .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 10.dp),
+            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 10.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
             color = palette.pillBarFill,
             shape = RoundedCornerShape(32.dp),
-            tonalElevation = 10.dp,
+            tonalElevation = 12.dp,
             modifier = Modifier
                 .widthIn(max = 600.dp)
                 .fillMaxWidth()
@@ -356,35 +374,42 @@ fun LiquidGlassBottomBar(
                 val density = LocalDensity.current
                 val slotWidthPx = with(density) { slotWidth.toPx() }.coerceAtLeast(1f)
 
-                var isDragging by remember { mutableStateOf(false) }
+                var isPressingOrDragging by remember { mutableStateOf(false) }
                 var dragFraction by remember { mutableFloatStateOf(0f) }
-                var dragPointerX by remember { mutableFloatStateOf(0f) }
-                var lastHoveredIdx by remember { mutableIntStateOf(-1) }
+                var hoveredTabIndex by remember { mutableIntStateOf(-1) }
 
                 val selectedIndex = tabs.indexOf(currentTab).coerceAtLeast(0)
-                val targetFraction = if (isDragging) dragFraction else selectedIndex.toFloat()
+                val targetFraction = if (isPressingOrDragging) dragFraction else selectedIndex.toFloat()
 
                 val animatedFraction by animateFloatAsState(
                     targetValue = targetFraction,
-                    animationSpec = if (isDragging) {
-                        spring(stiffness = Spring.StiffnessHigh, dampingRatio = Spring.DampingRatioNoBouncy)
-                    } else {
-                        spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.82f)
-                    },
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioLowBouncy,
+                        stiffness = if (isPressingOrDragging) Spring.StiffnessMedium else Spring.StiffnessMediumLow
+                    ),
                     label = "liquid_glass_pill_offset"
                 )
 
                 val pillScale by animateFloatAsState(
-                    targetValue = if (isDragging) 1.05f else 1.0f,
-                    animationSpec = spring(stiffness = Spring.StiffnessMedium),
+                    targetValue = if (isPressingOrDragging) 1.06f else 1.0f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioLowBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    ),
                     label = "liquid_glass_pill_scale"
+                )
+
+                val lensGlowAlpha by animateFloatAsState(
+                    targetValue = if (isPressingOrDragging) 1.0f else 0.0f,
+                    animationSpec = spring(stiffness = Spring.StiffnessMedium),
+                    label = "liquid_glass_lens_glow"
                 )
 
                 val updatedTabs by rememberUpdatedState(tabs)
                 val updatedSlotWidthPx by rememberUpdatedState(slotWidthPx)
                 val updatedOnSelectTab by rememberUpdatedState(onSelectTab)
 
-                // Floating Apple-style Liquid Glass Sliding Indicator Pill
+                // Apple iOS 27 Liquid Glass Press-and-Drag Refraction Lens Pill
                 Box(
                     modifier = Modifier
                         .offset { IntOffset((animatedFraction * updatedSlotWidthPx).roundToInt(), 0) }
@@ -398,21 +423,43 @@ fun LiquidGlassBottomBar(
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
+                                    Color.White.copy(
+                                        alpha = (if (palette.isDark) 0.16f else 0.68f) + 0.14f * lensGlowAlpha
+                                    ),
                                     MaterialTheme.colorScheme.primary.copy(
-                                        alpha = if (palette.isDark) 0.28f else 0.19f
+                                        alpha = (if (palette.isDark) 0.24f else 0.16f) + 0.14f * lensGlowAlpha
                                     ),
                                     palette.accentCyan.copy(
-                                        alpha = if (palette.isDark) 0.16f else 0.10f
+                                        alpha = (if (palette.isDark) 0.18f else 0.12f) + 0.12f * lensGlowAlpha
                                     )
                                 )
                             )
                         )
+                        .drawWithCache {
+                            val center = Offset(size.width * 0.5f, size.height * 0.30f)
+                            val radius = size.width.coerceAtLeast(1f) * 0.75f
+                            val specular = Brush.radialGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = (0.28f + 0.26f * lensGlowAlpha)),
+                                    palette.accentCyan.copy(alpha = 0.10f * lensGlowAlpha),
+                                    Color.Transparent
+                                ),
+                                center = center,
+                                radius = radius
+                            )
+                            onDrawBehind {
+                                drawRect(brush = specular)
+                            }
+                        }
                         .border(
-                            width = 1.dp,
-                            brush = Brush.verticalGradient(
-                                listOf(
-                                    Color.White.copy(alpha = if (palette.isDark) 0.34f else 0.72f),
-                                    palette.accentCyan.copy(alpha = 0.35f)
+                            width = (1.0f + 0.5f * lensGlowAlpha).dp,
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    Color.White.copy(
+                                        alpha = (if (palette.isDark) 0.42f else 0.85f) + 0.15f * lensGlowAlpha
+                                    ),
+                                    palette.accentCyan.copy(alpha = 0.42f + 0.42f * lensGlowAlpha),
+                                    palette.accentMagenta.copy(alpha = 0.22f + 0.38f * lensGlowAlpha)
                                 )
                             ),
                             shape = RoundedCornerShape(24.dp)
@@ -422,59 +469,67 @@ fun LiquidGlassBottomBar(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .pointerInput(Unit) {
-                            detectTapGestures { offset ->
+                        .pointerInput(tabs) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
                                 val list = updatedTabs
                                 val slotPx = updatedSlotWidthPx
-                                val idx = (offset.x / slotPx).toInt().coerceIn(0, list.lastIndex)
+                                val startX = down.position.x
+                                var lastX = startX
+                                var lastIdx = (lastX / slotPx).toInt().coerceIn(0, list.lastIndex)
+
+                                isPressingOrDragging = true
+                                hoveredTabIndex = lastIdx
+                                dragFraction = ((lastX / slotPx) - 0.5f).coerceIn(0f, list.lastIndex.toFloat())
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                updatedOnSelectTab(list[idx])
-                            }
-                        }
-                        .pointerInput(Unit) {
-                            detectHorizontalDragGestures(
-                                onDragStart = { startOffset ->
-                                    isDragging = true
-                                    dragPointerX = startOffset.x
-                                    val list = updatedTabs
-                                    val slotPx = updatedSlotWidthPx
-                                    dragFraction = ((dragPointerX / slotPx) - 0.5f)
-                                        .coerceIn(0f, list.lastIndex.toFloat())
-                                    val idx = (dragPointerX / slotPx).toInt().coerceIn(0, list.lastIndex)
-                                    lastHoveredIdx = idx
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    updatedOnSelectTab(list[idx])
-                                },
-                                onDragEnd = {
-                                    isDragging = false
-                                    lastHoveredIdx = -1
-                                },
-                                onDragCancel = {
-                                    isDragging = false
-                                    lastHoveredIdx = -1
-                                },
-                                onHorizontalDrag = { change, _ ->
-                                    change.consume()
-                                    dragPointerX = change.position.x
-                                    val list = updatedTabs
-                                    val slotPx = updatedSlotWidthPx
-                                    dragFraction = ((dragPointerX / slotPx) - 0.5f)
-                                        .coerceIn(0f, list.lastIndex.toFloat())
-                                    val idx = (dragPointerX / slotPx).toInt().coerceIn(0, list.lastIndex)
-                                    if (idx != lastHoveredIdx) {
-                                        lastHoveredIdx = idx
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        updatedOnSelectTab(list[idx])
+
+                                try {
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val change = event.changes.firstOrNull { it.id == down.id }
+                                            ?: event.changes.firstOrNull()
+                                        if (change == null) {
+                                            break
+                                        }
+
+                                        lastX = change.position.x
+                                        val clampedIdx = (lastX / slotPx).toInt().coerceIn(0, list.lastIndex)
+                                        dragFraction = ((lastX / slotPx) - 0.5f)
+                                            .coerceIn(0f, list.lastIndex.toFloat())
+
+                                        if (clampedIdx != lastIdx) {
+                                            lastIdx = clampedIdx
+                                            hoveredTabIndex = clampedIdx
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
+
+                                        if (abs(lastX - startX) > viewConfiguration.touchSlop) {
+                                            change.consume()
+                                        }
+
+                                        if (change.changedToUpIgnoreConsumed() || !change.pressed) {
+                                            change.consume()
+                                            updatedOnSelectTab(list[clampedIdx])
+                                            break
+                                        }
                                     }
+                                } finally {
+                                    isPressingOrDragging = false
+                                    hoveredTabIndex = -1
                                 }
-                            )
+                            }
                         },
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    tabs.forEach { tab ->
+                    tabs.forEachIndexed { index, tab ->
                         val isSelected = tab == currentTab
-                        val contentColor = if (isSelected) {
+                        val isPreviewHighlighted = if (isPressingOrDragging && hoveredTabIndex >= 0) {
+                            index == hoveredTabIndex
+                        } else {
+                            isSelected
+                        }
+                        val contentColor = if (isPreviewHighlighted) {
                             MaterialTheme.colorScheme.primary
                         } else {
                             palette.subtleText
@@ -482,44 +537,40 @@ fun LiquidGlassBottomBar(
 
                         val (icon, label, tag) = when (tab) {
                             MainTab.Home -> Triple(
-                                if (isSelected) Icons.Filled.Home else Icons.Outlined.Home,
+                                if (isPreviewHighlighted) Icons.Filled.Home else Icons.Outlined.Home,
                                 strings.tabHome,
                                 "nav_tab_home"
                             )
                             MainTab.SetEdit -> Triple(
-                                if (isSelected) Icons.Filled.Tune else Icons.Outlined.Tune,
+                                if (isPreviewHighlighted) Icons.Filled.Tune else Icons.Outlined.Tune,
                                 strings.tabSetEdit,
                                 "nav_tab_setedit"
                             )
                             MainTab.Device -> Triple(
-                                if (isSelected) Icons.Filled.Security else Icons.Outlined.Security,
+                                if (isPreviewHighlighted) Icons.Filled.Security else Icons.Outlined.Security,
                                 strings.tabDevice,
                                 "nav_tab_device"
                             )
                             MainTab.Donate -> Triple(
-                                if (isSelected) Icons.Filled.VolunteerActivism else Icons.Outlined.VolunteerActivism,
+                                if (isPreviewHighlighted) Icons.Filled.VolunteerActivism else Icons.Outlined.VolunteerActivism,
                                 strings.tabDonate,
                                 "nav_tab_donate"
                             )
                         }
-
-                        val interactionSource = remember { MutableInteractionSource() }
 
                         Column(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(54.dp)
                                 .clip(RoundedCornerShape(24.dp))
-                                .semantics { selected = isSelected }
-                                .clickable(
-                                    interactionSource = interactionSource,
-                                    indication = null,
-                                    role = Role.Tab,
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                .semantics {
+                                    selected = isSelected
+                                    role = Role.Tab
+                                    onClick {
                                         onSelectTab(tab)
+                                        true
                                     }
-                                )
+                                }
                                 .padding(horizontal = 2.dp, vertical = 5.dp)
                                 .testTag(tag),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -536,7 +587,7 @@ fun LiquidGlassBottomBar(
                                 text = label,
                                 fontSize = 11.sp,
                                 lineHeight = 13.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                fontWeight = if (isPreviewHighlighted) FontWeight.Bold else FontWeight.Medium,
                                 color = contentColor,
                                 maxLines = 1,
                                 softWrap = false,
@@ -561,6 +612,18 @@ fun GlowingPillButton(
     fontSize: TextUnit = TextUnit.Unspecified
 ) {
     val palette = LocalLiquidPalette.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressProgress by animateFloatAsState(
+        targetValue = if (isPressed && enabled) 1f else 0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "glowing_pill_press"
+    )
+    val scale = 1f - 0.03f * pressProgress
+
     val gradient = accentBrush ?: Brush.horizontalGradient(
         colors = listOf(
             MaterialTheme.colorScheme.tertiary,
@@ -568,23 +631,54 @@ fun GlowingPillButton(
             palette.accentMagenta
         )
     )
+    val borderBrush = Brush.linearGradient(
+        colors = listOf(
+            Color.White.copy(alpha = if (enabled) 0.45f + 0.45f * pressProgress else 0.15f),
+            palette.accentCyan.copy(alpha = if (enabled) 0.55f + 0.40f * pressProgress else 0.12f),
+            Color.White.copy(alpha = if (enabled) 0.35f + 0.45f * pressProgress else 0.12f)
+        )
+    )
 
     Box(
         modifier = modifier
             .height(54.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(RoundedCornerShape(28.dp))
             .background(
                 if (enabled) gradient else Brush.horizontalGradient(
                     listOf(palette.glassFill, palette.glassFill)
                 )
             )
+            .drawWithCache {
+                val center = Offset(size.width * 0.5f, size.height * 0.20f)
+                val radius = size.width.coerceAtLeast(1f) * 0.85f
+                val specular = Brush.radialGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = if (enabled) 0.22f + 0.28f * pressProgress else 0f),
+                        Color.Transparent
+                    ),
+                    center = center,
+                    radius = radius
+                )
+                onDrawBehind {
+                    drawRect(brush = specular)
+                }
+            }
             .border(
-                width = 1.dp,
-                color = Color.White.copy(alpha = if (enabled) 0.45f else 0.15f),
+                width = (1.0f + 0.6f * pressProgress).dp,
+                brush = borderBrush,
                 shape = RoundedCornerShape(28.dp)
             )
             .minimumInteractiveComponentSize()
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                enabled = enabled,
+                onClick = onClick
+            )
             .padding(contentPadding),
         contentAlignment = Alignment.Center
     ) {
@@ -599,5 +693,117 @@ fun GlowingPillButton(
             softWrap = false,
             overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+@Composable
+fun LiquidGlassButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    leadingIcon: ImageVector? = null,
+    iconSize: Dp = 18.dp,
+    tintColor: Color = LocalLiquidPalette.current.accentCyan,
+    textColor: Color = tintColor,
+    borderColor: Color? = null,
+    cornerRadius: Dp = 18.dp,
+    minHeight: Dp = 48.dp,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+    fontSize: TextUnit = 13.sp,
+    maxLines: Int = 1
+) {
+    val palette = LocalLiquidPalette.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressProgress by animateFloatAsState(
+        targetValue = if (isPressed && enabled) 1f else 0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "liquid_glass_btn_press"
+    )
+    val scale = 1f - 0.03f * pressProgress
+    val shape = RoundedCornerShape(cornerRadius)
+    val baseBorder = borderColor ?: palette.accentCyan.copy(alpha = if (palette.isDark) 0.42f else 0.50f)
+
+    val fillBrush = Brush.verticalGradient(
+        colors = listOf(
+            Color.White.copy(alpha = (if (palette.isDark) 0.10f else 0.58f) + 0.12f * pressProgress),
+            tintColor.copy(alpha = (if (palette.isDark) 0.12f else 0.10f) + 0.14f * pressProgress)
+        )
+    )
+    val luminousBorder = Brush.linearGradient(
+        colors = listOf(
+            Color.White.copy(alpha = (if (palette.isDark) 0.35f else 0.85f) + 0.25f * pressProgress),
+            baseBorder.copy(alpha = (baseBorder.alpha + 0.35f * pressProgress).coerceAtMost(1f)),
+            palette.accentCyan.copy(alpha = 0.25f + 0.55f * pressProgress)
+        )
+    )
+
+    Box(
+        modifier = modifier
+            .defaultMinSize(minHeight = minHeight)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(shape)
+            .background(fillBrush)
+            .drawWithCache {
+                val center = Offset(size.width * 0.5f, size.height * 0.22f)
+                val radius = size.width.coerceAtLeast(1f) * 0.80f
+                val specular = Brush.radialGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = if (enabled) 0.14f + 0.28f * pressProgress else 0f),
+                        tintColor.copy(alpha = if (enabled) 0.16f * pressProgress else 0f),
+                        Color.Transparent
+                    ),
+                    center = center,
+                    radius = radius
+                )
+                onDrawBehind {
+                    drawRect(brush = specular)
+                }
+            }
+            .border(
+                width = (1.0f + 0.5f * pressProgress).dp,
+                brush = luminousBorder,
+                shape = shape
+            )
+            .minimumInteractiveComponentSize()
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                enabled = enabled,
+                onClick = onClick
+            )
+            .padding(contentPadding),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = if (enabled) tintColor else palette.subtleText,
+                    modifier = Modifier.size(iconSize)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = fontSize),
+                fontWeight = FontWeight.SemiBold,
+                color = if (enabled) textColor else palette.subtleText,
+                maxLines = maxLines,
+                softWrap = maxLines > 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }

@@ -79,6 +79,7 @@ import com.xter.fcmxter.system.ReconnectPipelineStage
 import com.xter.fcmxter.ui.AppStrings
 import com.xter.fcmxter.ui.HomeUiState
 import com.xter.fcmxter.ui.components.GlowingPillButton
+import com.xter.fcmxter.ui.components.LiquidGlassButton
 import com.xter.fcmxter.ui.components.LiquidGlassCard
 import com.xter.fcmxter.ui.components.MilletLivePreviewDialog
 import com.xter.fcmxter.ui.theme.LocalLiquidPalette
@@ -454,14 +455,20 @@ private fun FcmDiagnosticsCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                val vpnBadgeLabel = when {
+                    reconnectStatus.externalVpnActive -> strings.externalVpnActiveBadge
+                    reconnectStatus.vpnPrepared -> strings.reconnectVpnReadyBadge
+                    else -> strings.reconnectVpnGrantHintBadge
+                }
+                val vpnBadgeColor = when {
+                    reconnectStatus.externalVpnActive -> palette.statusGreen
+                    reconnectStatus.vpnPrepared -> palette.statusGreen
+                    else -> palette.statusAmber
+                }
                 StatusBadgePill(
                     icon = Icons.Filled.VpnKey,
-                    label = if (reconnectStatus.vpnPrepared) {
-                        strings.reconnectVpnReadyBadge
-                    } else {
-                        strings.reconnectVpnGrantHintBadge
-                    },
-                    color = if (reconnectStatus.vpnPrepared) palette.statusGreen else palette.statusAmber,
+                    label = vpnBadgeLabel,
+                    color = vpnBadgeColor,
                     modifier = Modifier.weight(1f)
                 )
                 StatusBadgePill(
@@ -578,27 +585,17 @@ private fun FcmDiagnosticsCard(
             Spacer(modifier = Modifier.height(8.dp))
 
             // Secondary Button: Launch Native GMS FCM Diagnostics Screen
-            OutlinedButton(
+            LiquidGlassButton(
+                text = strings.launchFcmDiagnosticsButton,
                 onClick = onLaunchFcmDiagnostics,
-                shape = RoundedCornerShape(16.dp),
+                leadingIcon = Icons.Filled.Bolt,
+                tintColor = palette.accentCyan,
+                cornerRadius = 18.dp,
+                fontSize = 13.sp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
                     .testTag("launch_fcm_diagnostics_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Bolt,
-                    contentDescription = null,
-                    tint = palette.accentCyan,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = strings.launchFcmDiagnosticsButton,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = palette.accentCyan
-                )
-            }
+            )
 
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -607,83 +604,49 @@ private fun FcmDiagnosticsCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedButton(
+                LiquidGlassButton(
+                    text = strings.openOemAutostartButton(romProfile.romType),
                     onClick = onOpenOemAutostart,
-                    shape = RoundedCornerShape(16.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                    leadingIcon = Icons.Filled.Shield,
+                    iconSize = 16.dp,
+                    tintColor = palette.accentCyan,
+                    cornerRadius = 18.dp,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                    fontSize = 12.sp,
                     modifier = Modifier
                         .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
                         .testTag("home_oem_autostart_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Shield,
-                        contentDescription = null,
-                        tint = palette.accentCyan,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = strings.openOemAutostartButton(romProfile.romType),
-                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
-                        color = palette.accentCyan,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                )
 
-                OutlinedButton(
+                LiquidGlassButton(
+                    text = strings.openOemBackgroundButton(romProfile.romType),
                     onClick = onOpenOemBackgroundPower,
-                    shape = RoundedCornerShape(16.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                    leadingIcon = Icons.Filled.BatteryChargingFull,
+                    iconSize = 16.dp,
+                    tintColor = palette.accentCyan,
+                    cornerRadius = 18.dp,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                    fontSize = 12.sp,
                     modifier = Modifier
                         .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
                         .testTag("home_oem_background_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.BatteryChargingFull,
-                        contentDescription = null,
-                        tint = palette.accentCyan,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = strings.openOemBackgroundButton(romProfile.romType),
-                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
-                        color = palette.accentCyan,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                )
             }
 
             Spacer(modifier = Modifier.height(8.dp))
 
             // Quaternary Button: Open GMS App Info for Battery "No restrictions" and Location "All the time"
-            OutlinedButton(
+            LiquidGlassButton(
+                text = strings.openGmsBatterySettingsButton,
                 onClick = onOpenGmsBatterySettings,
-                shape = RoundedCornerShape(16.dp),
+                leadingIcon = Icons.Filled.LocationOn,
+                tintColor = palette.accentCyan,
+                cornerRadius = 18.dp,
+                fontSize = 13.sp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
                     .testTag("open_gms_battery_settings_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.LocationOn,
-                    contentDescription = null,
-                    tint = palette.accentCyan,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = strings.openGmsBatterySettingsButton,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = palette.accentCyan
-                )
-            }
+            )
         }
     }
 }

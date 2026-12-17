@@ -1,17 +1,17 @@
 <div align="center">
   <img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" width="110" height="110" alt="FCM xTer Logo" />
-  <h1>FCM xTer v1.2.19</h1>
-  <p><b>Non-Blocking OTA Installer (Fixes <code>targetSdk = 22</code> Unknown Sources Loop on HyperOS/Android 14+) + Direct Browser Download Fallback, True Edge-to-Edge UI & 5/5 GMS Persistence</b><br/>
-  <i>One-time unknown sources prompt session tracking, non-blocking direct APK package installer invocation, secondary browser download option, full-bleed edge-to-edge rendering, <code>ScreenReceiver</code> auto-heal, and zero-ADB HyperOS keep-alive</i></p>
+  <h1>FCM xTer v1.2.20</h1>
+  <p><b>Fix thông báo ROM China • Fix China ROM Notifications</b><br/>
+  <i>iOS 27-Style Liquid Glass UI • 5/5 GMS &amp; Location Keep-Alive • VPN-Safe FCM Wake • Non-Blocking OTA Installer</i></p>
 
   <p>
-    <img src="https://img.shields.io/badge/Version-1.2.19-00C6FF?style=for-the-badge" />
+    <img src="https://img.shields.io/badge/Version-1.2.20-00C6FF?style=for-the-badge" />
     <img src="https://img.shields.io/badge/License-100%25%20Free-2EA043?style=for-the-badge" />
     <img src="https://img.shields.io/badge/Android-11%20~%2017-3DDC84?style=for-the-badge&logo=android&logoColor=white" />
     <img src="https://img.shields.io/badge/ROM-HyperOS%20%7C%20OriginOS%20%7C%20ColorOS-FF6900?style=for-the-badge&logo=android&logoColor=white" />
   </p>
 
-  <p><a href="#-tiếng-việt">🇻🇳 Tiếng Việt</a> • <a href="#-english">🇬🇧 English</a></p>
+  <p><a href="#-tiếng-việt">🇻🇳 Tiếng Việt</a> • <a href="#-english-us">🇺🇸 English (US)</a></p>
 </div>
 
 ---
@@ -19,42 +19,42 @@
 ## 🇻🇳 Tiếng Việt
 
 ### 💡 Giới thiệu
-**FCM xTer v1.2.19** khắc phục triệt để vòng lặp vô hạn `"Cài đặt ứng dụng không rõ nguồn gốc"` (`ACTION_MANAGE_UNKNOWN_APP_SOURCES`) do `targetSdk = 22` trên HyperOS / Android 14+, đồng thời bổ sung nút **"Tải APK qua trình duyệt"** và giữ nguyên mọi ưu điểm tràn viền, `ScreenReceiver` (`USER_PRESENT`, `BOOT_COMPLETED`), cùng động cơ `SetEditSettingsHelper` 5/5 GMS & Vị trí.
+**FCM xTer v1.2.20** là công cụ **Fix thông báo ROM China** chuyên sâu (Xiaomi/Redmi HyperOS, Vivo/iQOO OriginOS, OPPO/Realme ColorOS), giúp giữ nhịp kết nối `mtalk.google.com:5228` và khóa **5/5 gói GMS & Vị trí** mà **không cần Root, Shizuku hay ADB**.
 
-### ✨ Tính năng nổi bật (v1.2.19)
-* **Khắc phục triệt để vòng lặp OTA Unknown Sources:**
-  * Theo dõi phiên nhắc nhở qua `SharedPreferences` (`ota_unknown_source_prompted_v1219`). Sau lần hướng dẫn đầu tiên đến cài đặt nguồn không rõ, các lần bấm cài đặt tiếp theo sẽ **không bị chặn** mà chuyển thẳng đến trình cài đặt gói tin hệ thống (`ACTION_VIEW`).
-  * Bổ sung nút **"Tải APK qua trình duyệt"** ngay trong hộp thoại OTA để mở link tải GitHub Release trực tiếp qua trình duyệt/trình quản lý file.
-* **Giữ nguyên v1.2.18:** Giao diện tràn viền `edge-to-edge` (`shortEdges`, `max_aspect 3.5`), `targetSdk = 22`, `ScreenReceiver`, `SetEditSettingsHelper` 5/5, Động cơ đa ROM Trung Quốc, Đánh thức FCM 3 tầng và OTA Markdown.
+### ✨ Tính năng nổi bật (v1.2.20)
+* **Fix thông báo ROM China (`5/5` GMS & Location):** Tự động nạp và khóa 5 gói lõi Google GMS + Vị trí vào `MILLET_NO_RESTRICT_APP` qua cơ chế `SetEditSettingsHelper`, đi kèm `ScreenReceiver` tự động khôi phục khi mở khóa màn hình (`USER_PRESENT`) hoặc khởi động lại (`BOOT_COMPLETED`).
+* **Giao diện Liquid Glass phong cách iOS 27:** Thanh điều hướng đáy hỗ trợ **nhấn giữ & kéo trượt (press-and-drag)** theo thời gian thực và chỉ chuyển tab khi thả tay, cùng nút bấm phản hồi ánh sáng specular và độ co `0.97f`.
+* **Đánh thức FCM an toàn, không ngắt VPN:** Tự động phát hiện VPN ngoài đang chạy (V2Ray, Xray, Cloudflare WARP, Tailscale...) và bỏ qua xung TUN VPN để kết nối VPN của bạn luôn thông suốt.
+* **Trình cập nhật OTA không chặn:** Khắc phục triệt để vòng lặp "Nguồn không rõ" trên HyperOS/Android 14+ và bổ sung nút tải APK trực tiếp qua trình duyệt.
 
-### 🚀 Hướng dẫn cài đặt & Sử dụng
-1. **Tải & Cài đặt:** Tải `FCM-xTer-v1.2.19.apk` trong mục **Releases** (hoặc cập nhật OTA trực tiếp).
-2. **Cấp quyền 1 lần:** Trên Xiaomi/HyperOS, bật các quyền trên bảng gộp HyperOS tự hiện ra khi mở app lần đầu.
-3. **Kiểm tra & Đánh thức FCM:** Xác nhận **Đã bảo vệ • Đủ 5/5 gói GMS & Location** tại Trang chủ và nhấn **Gửi nhịp tim FCM (Wake)**.
+### 🚀 Hướng dẫn sử dụng
+1. **Cài đặt:** Tải `FCM-xTer-v1.2.20.apk` từ mục **Releases** (hoặc cập nhật OTA trong app).
+2. **Cấp quyền 1 lần:** Bật quyền trên bảng thiết lập HyperOS khi mở app lần đầu.
+3. **Kích hoạt & Kiểm tra:** Xác nhận trạng thái **Đã bảo vệ • 5/5** và nhấn **Gửi nhịp tim FCM (Wake)**.
 
 ---
 
-## 🇬🇧 English
+## 🇺🇸 English (US)
 
 ### 💡 Overview
-**FCM xTer v1.2.19** completely eliminates the infinite `"Install unknown apps"` OTA loop caused by `targetSdk = 22` on HyperOS / Android 14+, adds a secondary **"Download APK via Browser"** option in the OTA dialog, and preserves all true edge-to-edge UI, `ScreenReceiver` auto-heal, and 5/5 GMS persistence features.
+**FCM xTer v1.2.20** is a dedicated **Fix China ROM Notifications** suite for Xiaomi/Redmi HyperOS, Vivo/iQOO OriginOS, and OPPO/Realme ColorOS, keeping `mtalk.google.com:5228` push connections alive and locking **5/5 GMS & Location packages** with **zero Root, Shizuku, or ADB**.
 
-### ✨ Key Features (v1.2.19)
-* **Non-Blocking OTA Installer & Session Tracking:**
-  * Tracks unknown source prompts via `SharedPreferences` (`ota_unknown_source_prompted_v1219`). On retry, it bypasses stale `canRequestPackageInstalls()` checks and immediately launches the system package installer.
-  * Adds a clean **"Download APK via Browser"** button in the OTA Modal Dialog as an instant fallback.
-* **Preserved v1.2.18 Core:** Edge-to-edge layout (`shortEdges`, `max_aspect 3.5`), `targetSdk = 22`, `ScreenReceiver` (`USER_PRESENT`, `BOOT_COMPLETED`), `SetEditSettingsHelper` 5/5 GMS & Location, and Markdown OTA modal.
+### ✨ Key Features (v1.2.20)
+* **Fix China ROM Notifications (`5/5` GMS & Location):** Writes and locks core Google GMS & Location packages into `MILLET_NO_RESTRICT_APP` via `SetEditSettingsHelper`, paired with `ScreenReceiver` auto-heal on unlock (`USER_PRESENT`) and boot (`BOOT_COMPLETED`).
+* **iOS 27-Style Liquid Glass UI:** Interactive **press-and-drag** bottom navigation lens (`Spring.DampingRatioLowBouncy`, release-to-navigate) and press-glow specular buttons across Home, Device, and OTA modals.
+* **VPN-Safe FCM Wake:** Detects active external VPNs (V2Ray, Xray, Cloudflare WARP, Tailscale) via `ConnectivityManager` and skips the local TUN pulse so your active VPN connection is never disconnected.
+* **Non-Blocking OTA Installer:** Eliminates the `targetSdk = 22` unknown-sources loop on HyperOS/Android 14+ and provides a direct browser APK download fallback.
 
-### 🚀 How to Use
-1. **Install APK:** Download `FCM-xTer-v1.2.19.apk` from **Releases** (or update via OTA).
-2. **Grant Permissions Once:** Accept the automatic HyperOS unified permission sheet on first launch.
-3. **Verify & Wake FCM:** Confirm **Protected • 5/5 GMS & Location** on Home and tap **Send FCM Heartbeat (Wake)**.
+### 🚀 Quick Start
+1. **Install:** Download `FCM-xTer-v1.2.20.apk` from **Releases** (or update directly via in-app OTA).
+2. **Grant Permissions:** Enable the unified HyperOS permission prompt on first launch.
+3. **Verify & Wake:** Confirm **Protected • 5/5 GMS & Location** on Home and tap **Send FCM Heartbeat**.
 
 ---
 
 ### 🙏 Credits & License
-- **Core Concept & Architecture Inspiration:** Inspired by **FCM Guard** & **SetEdit**.
-* **UI Design & Development:** Created by **xTer**.
+* **Core Concept & Inspiration:** Inspired by **FCM Guard** & **SetEdit**.
+* **UI Design & Engineering:** Created by **xTer**.
 
 <div align="center">
   <br/>

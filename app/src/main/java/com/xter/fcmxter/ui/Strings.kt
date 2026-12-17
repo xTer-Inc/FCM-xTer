@@ -141,6 +141,8 @@ data class AppStrings(
     val reconnectTrailVpnReset: String,
     val reconnectVpnReadyBadge: String,
     val reconnectVpnGrantHintBadge: String,
+    val externalVpnActiveBadge: String,
+    val externalVpnSafeWakeStatus: String,
     val reconnectShizukuActiveBadge: String,
     val updateSectionTitle: String,
     val updateCurrentVersionLabel: (String) -> String,
@@ -191,7 +193,7 @@ fun resolveLanguage(languageCode: String?): AppLanguage {
 fun getAppStrings(language: AppLanguage): AppStrings = when (language) {
     AppLanguage.VI -> AppStrings(
         appTitle = "FCM xTer",
-        appSubtitle = "Bộ giữ nhịp FCM & Vị trí đa ROM Trung Quốc (HyperOS, OriginOS, ColorOS)",
+        appSubtitle = "Fix thông báo ROM China",
         tabHome = "Trang chủ",
         tabSetEdit = "SetEdit",
         tabDevice = "Thiết bị",
@@ -324,6 +326,8 @@ fun getAppStrings(language: AppLanguage): AppStrings = when (language) {
         reconnectTrailVpnReset = "Đang xung mạng đánh thức GMS -> Đã reset lịch kết nối",
         reconnectVpnReadyBadge = "Xung mạng VPN: Sẵn sàng",
         reconnectVpnGrantHintBadge = "Xung mạng VPN: Bấm Wake để cấp 1 lần",
+        externalVpnActiveBadge = "VPN ngoài: Đang bật (An toàn)",
+        externalVpnSafeWakeStatus = "Đang dùng VPN ngoài • Đã đánh thức FCM an toàn (không ngắt VPN)",
         reconnectShizukuActiveBadge = "Zero-ADB • WRITE_SETTINGS OK",
         updateSectionTitle = "Cập nhật ứng dụng (GitHub OTA)",
         updateCurrentVersionLabel = { ver -> "Phiên bản hiện tại: v$ver" },
@@ -351,7 +355,7 @@ fun getAppStrings(language: AppLanguage): AppStrings = when (language) {
 
     AppLanguage.EN -> AppStrings(
         appTitle = "FCM xTer",
-        appSubtitle = "Universal Chinese ROM FCM & Location Suite (HyperOS, OriginOS, ColorOS)",
+        appSubtitle = "Fix China ROM Notifications",
         tabHome = "Home",
         tabSetEdit = "SetEdit",
         tabDevice = "Device",
@@ -484,6 +488,10 @@ fun getAppStrings(language: AppLanguage): AppStrings = when (language) {
         reconnectTrailVpnReset = "VPN pulse sent -> Reconnect schedule reset",
         reconnectVpnReadyBadge = "VPN Pulse: Ready",
         reconnectVpnGrantHintBadge = "VPN Pulse: Tap Wake once to allow",
+        externalVpnActiveBadge = "External VPN: Active (Safe)",
+        externalVpnSafeWakeStatus = "Đang dùng VPN ngoài • Đã đánh thức FCM an toàn (không ngắt VPN)".let {
+            "External VPN Active • FCM Woken Safely (VPN Kept)"
+        },
         reconnectShizukuActiveBadge = "Zero-ADB • WRITE_SETTINGS OK",
         updateSectionTitle = "App Updates (GitHub OTA)",
         updateCurrentVersionLabel = { ver -> "Current version: v$ver" },

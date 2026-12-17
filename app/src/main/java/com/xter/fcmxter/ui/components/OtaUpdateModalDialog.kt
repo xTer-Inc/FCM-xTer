@@ -368,25 +368,20 @@ fun OtaUpdateModalDialog(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                OutlinedButton(
+                                LiquidGlassButton(
+                                    text = strings.updateCancelButton,
                                     onClick = onDismiss,
-                                    shape = RoundedCornerShape(24.dp),
-                                    border = BorderStroke(1.dp, palette.otaModalBorder),
+                                    tintColor = palette.otaBodyColor,
+                                    textColor = palette.otaBodyColor,
+                                    borderColor = palette.otaModalBorder,
+                                    cornerRadius = 24.dp,
+                                    minHeight = 52.dp,
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
+                                    fontSize = 14.sp,
                                     modifier = Modifier
                                         .weight(1f)
-                                        .defaultMinSize(minHeight = 52.dp)
                                         .testTag("ota_modal_cancel_button")
-                                ) {
-                                    Text(
-                                        text = strings.updateCancelButton,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = palette.otaBodyColor,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
+                                )
 
                                 GlowingPillButton(
                                     text = strings.updateDownloadButton,
@@ -452,51 +447,40 @@ fun OtaUpdateModalDialog(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                OutlinedButton(
+                                LiquidGlassButton(
+                                    text = strings.closeLabel,
                                     onClick = onDismiss,
-                                    shape = RoundedCornerShape(24.dp),
-                                    border = BorderStroke(1.dp, palette.otaModalBorder),
+                                    tintColor = palette.otaBodyColor,
+                                    textColor = palette.otaBodyColor,
+                                    borderColor = palette.otaModalBorder,
+                                    cornerRadius = 24.dp,
+                                    minHeight = 52.dp,
                                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
+                                    fontSize = 12.sp,
                                     modifier = Modifier
                                         .weight(1f)
-                                        .defaultMinSize(minHeight = 52.dp)
                                         .testTag("ota_modal_close_button")
-                                ) {
-                                    Text(
-                                        text = strings.closeLabel,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = palette.otaBodyColor,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
+                                )
 
-                                OutlinedButton(
+                                LiquidGlassButton(
+                                    text = strings.updateBrowserDownloadButton,
                                     onClick = {
                                         com.xter.fcmxter.update.GitHubUpdateManager.openBrowserDownload(
                                             context,
                                             otaUpdateState.release.apkDownloadUrl
                                         )
                                     },
-                                    shape = RoundedCornerShape(24.dp),
-                                    border = BorderStroke(1.dp, palette.accentCyan.copy(alpha = 0.5f)),
+                                    tintColor = palette.accentCyan,
+                                    textColor = palette.accentCyan,
+                                    borderColor = palette.accentCyan.copy(alpha = 0.55f),
+                                    cornerRadius = 24.dp,
+                                    minHeight = 52.dp,
                                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
+                                    fontSize = 12.sp,
                                     modifier = Modifier
                                         .weight(1.1f)
-                                        .defaultMinSize(minHeight = 52.dp)
                                         .testTag("ota_modal_browser_download_button")
-                                ) {
-                                    Text(
-                                        text = strings.updateBrowserDownloadButton,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = palette.accentCyan,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                                )
 
                                 GlowingPillButton(
                                     text = strings.updateInstallNowButton,
@@ -530,24 +514,18 @@ fun OtaUpdateModalDialog(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                OutlinedButton(
+                                LiquidGlassButton(
+                                    text = strings.closeLabel,
                                     onClick = onDismiss,
-                                    shape = RoundedCornerShape(24.dp),
-                                    border = BorderStroke(1.dp, palette.otaModalBorder),
+                                    tintColor = palette.otaBodyColor,
+                                    textColor = palette.otaBodyColor,
+                                    borderColor = palette.otaModalBorder,
+                                    cornerRadius = 24.dp,
+                                    minHeight = 52.dp,
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 52.dp)
-                                ) {
-                                    Text(
-                                        text = strings.closeLabel,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = palette.otaBodyColor,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
+                                    fontSize = 14.sp,
+                                    modifier = Modifier.weight(1f)
+                                )
                                 GlowingPillButton(
                                     text = strings.updateRetryButton,
                                     onClick = onRetryCheck,

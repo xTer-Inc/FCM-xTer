@@ -195,6 +195,8 @@ class ExampleUnitTest {
 
         val en = getAppStrings(AppLanguage.EN)
         val vi = getAppStrings(AppLanguage.VI)
+        assertEquals("Fix China ROM Notifications", en.appSubtitle)
+        assertEquals("Fix thông báo ROM China", vi.appSubtitle)
         assertEquals("SetEdit", en.tabSetEdit)
         assertEquals("SetEdit", vi.tabSetEdit)
         assertTrue(en.fcmDiagnosticsCardTitle.contains("FCM"))
@@ -216,6 +218,7 @@ class ExampleUnitTest {
 
     @Test
     fun `github ota semver comparator detects newer releases and ignores same build suffixes`() {
+        assertTrue(GitHubUpdateManager.isNewerVersion("v1.2.20.1", "1.2.19"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.2.19.1", "1.2.18"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.2.18.1", "1.2.17"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.2.17.1", "1.2.16"))
@@ -225,9 +228,9 @@ class ExampleUnitTest {
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.0.27", "1.0.26"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.0.3", "1.0.2"))
         assertTrue(GitHubUpdateManager.isNewerVersion("2.0.0", "1.0.2"))
-        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.19", "1.2.19"))
-        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.19.42", "1.2.19"))
-        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.18", "1.2.19"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.20", "1.2.20"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.20.42", "1.2.20"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.19", "1.2.20"))
         assertEquals(FontFamily.SansSerif, com.xter.fcmxter.ui.theme.AppTypography.bodyMedium.fontFamily)
         assertEquals(FontFamily.SansSerif, com.xter.fcmxter.ui.theme.AppTypography.titleLarge.fontFamily)
         assertEquals(6, SystemProtectionHelper.MANDATORY_CORE_MILLET_PACKAGES.size)

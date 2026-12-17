@@ -2,6 +2,8 @@ package com.xter.fcmxter.service
 
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -13,6 +15,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -31,14 +34,41 @@ class FcmNetworkPulseVpnService : VpnService() {
         private const val LOCAL_TUN_MTU = 1500
 
         private val pendingPulse = AtomicReference<CompletableDeferred<Boolean>?>(null)
+        private val pulseActive = AtomicBoolean(false)
+
+        val isPulseActive: Boolean
+            get() = pulseActive.get()
+
+        /**
+         * Returns true if another VPN (e.g. V2Ray, Xray, Cloudflare WARP, Tailscale) is currently
+         * active on the device, excluding this service's own 600ms loopback pulse.
+         */
+        fun isExternalVpnActive(context: Context): Boolean {
+            if (pulseActive.get()) return false
+            return runCatching {
+                val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                    ?: return@runCatching false
+                val activeCaps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+                if (activeCaps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) {
+                    return@runCatching true
+                }
+                @Suppress("DEPRECATION")
+                cm.allNetworks.any { net ->
+                    cm.getNetworkCapabilities(net)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+                }
+            }.getOrDefault(false)
+        }
 
         fun isPrepared(context: Context): Boolean =
             runCatching { prepare(context) == null }.getOrDefault(false)
 
-        fun prepareIntent(context: Context): Intent? =
-            runCatching { prepare(context) }.getOrNull()
+        fun prepareIntent(context: Context): Intent? {
+            if (isExternalVpnActive(context)) return null
+            return runCatching { prepare(context) }.getOrNull()
+        }
 
         suspend fun triggerPulse(context: Context, timeoutMs: Long = 2200L): Boolean {
+            if (isExternalVpnActive(context)) return false
             if (!isPrepared(context)) return false
 
             val deferred = CompletableDeferred<Boolean>()
@@ -68,7 +98,7 @@ class FcmNetworkPulseVpnService : VpnService() {
     private var tunInterface: ParcelFileDescriptor? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (!isPrepared(applicationContext)) {
+        if (isExternalVpnActive(applicationContext) || !isPrepared(applicationContext)) {
             completePending(false)
             stopSelf()
             return START_NOT_STICKY
@@ -78,6 +108,7 @@ class FcmNetworkPulseVpnService : VpnService() {
             var success = false
             try {
                 closeTunQuietly()
+                pulseActive.set(true)
                 val builder = Builder()
                     .setSession("FCM xTer Network Pulse")
                     .addAddress(LOCAL_TUN_IP, LOCAL_TUN_PREFIX)
@@ -97,6 +128,7 @@ class FcmNetworkPulseVpnService : VpnService() {
             } catch (_: Throwable) {
                 closeTunQuietly()
             } finally {
+                pulseActive.set(false)
                 completePending(success)
                 stopSelf()
             }
@@ -105,6 +137,7 @@ class FcmNetworkPulseVpnService : VpnService() {
     }
 
     override fun onRevoke() {
+        pulseActive.set(false)
         closeTunQuietly()
         completePending(false)
         stopSelf()
@@ -112,6 +145,7 @@ class FcmNetworkPulseVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        pulseActive.set(false)
         closeTunQuietly()
         completePending(false)
         serviceScope.cancel()

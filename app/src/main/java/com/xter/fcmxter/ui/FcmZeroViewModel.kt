@@ -123,7 +123,8 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
 
     private val _reconnectStatus = MutableStateFlow(
         FcmReconnectLiveStatus(
-            vpnPrepared = FcmNetworkPulseVpnService.isPrepared(application),
+            vpnPrepared = false,
+            externalVpnActive = SystemProtectionHelper.isExternalVpnActive(application),
             shizukuRunning = SystemProtectionHelper.isShizukuRunning(),
             shizukuGranted = SystemProtectionHelper.isShizukuGranted()
         )
@@ -166,13 +167,12 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     private fun probeMtalkQuietly() {
         viewModelScope.launch {
             val app = getApplication<Application>()
+            // Never auto-start FcmNetworkPulseVpnService or call VpnService.prepare() on launch;
+            // only send passive FCM heartbeat broadcasts and probe mtalk safely.
             val initial = SystemProtectionHelper.wakeFcmAndProbeMtalk(app)
             _mtalkWakeResult.value = initial
-            if (!initial.mtalkReachable &&
-                initial.networkConnected &&
-                FcmNetworkPulseVpnService.isPrepared(app)
-            ) {
-                wakeFcmAndProbe(withVpnPulse = true, emitToast = false)
+            _reconnectStatus.update {
+                it.copy(externalVpnActive = initial.externalVpnDetected)
             }
         }
     }
@@ -331,19 +331,27 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
 
         viewModelScope.launch {
             val str = currentStrings()
+            val externalVpn = SystemProtectionHelper.isExternalVpnActive(app)
+            val allowPulse = withVpnPulse && !externalVpn
+            val isPrepared = if (allowPulse) FcmNetworkPulseVpnService.isPrepared(app) else false
             val trailParts = mutableListOf<String>()
 
             _reconnectStatus.update {
                 it.copy(
                     isRunning = true,
-                    stage = ReconnectPipelineStage.STAGE_1_VPN_PULSE,
-                    currentStatusLine = if (withVpnPulse && FcmNetworkPulseVpnService.isPrepared(app)) {
+                    stage = if (allowPulse && isPrepared) {
+                        ReconnectPipelineStage.STAGE_1_VPN_PULSE
+                    } else {
+                        ReconnectPipelineStage.STAGE_2_GMS_WAKE
+                    },
+                    currentStatusLine = if (allowPulse && isPrepared) {
                         str.reconnectStage1VpnPulse
                     } else {
                         str.reconnectStage2GmsWake
                     },
-                    completedTrail = "",
-                    vpnPrepared = FcmNetworkPulseVpnService.isPrepared(app),
+                    completedTrail = if (externalVpn) str.externalVpnSafeWakeStatus else "",
+                    vpnPrepared = isPrepared,
+                    externalVpnActive = externalVpn,
                     shizukuRunning = SystemProtectionHelper.isShizukuRunning(),
                     shizukuGranted = SystemProtectionHelper.isShizukuGranted()
                 )
@@ -352,7 +360,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
             val result = SystemProtectionHelper.runAggressiveFcmReconnectPipeline(
                 context = app,
                 selectedPackages = preferences.value.selectedPackages,
-                allowVpnPulse = withVpnPulse
+                allowVpnPulse = allowPulse
             ) { stage ->
                 val curStr = currentStrings()
                 val stageText = when (stage) {
@@ -361,7 +369,11 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
                         curStr.reconnectStage1VpnPulse
                     }
                     ReconnectPipelineStage.STAGE_2_GMS_WAKE -> {
-                        trailParts.add(curStr.reconnectTrailReset)
+                        if (externalVpn) {
+                            trailParts.add(curStr.externalVpnSafeWakeStatus)
+                        } else {
+                            trailParts.add(curStr.reconnectTrailReset)
+                        }
                         curStr.reconnectStage2GmsWake
                     }
                     ReconnectPipelineStage.STAGE_3_SHIZUKU_WAKE -> {
@@ -390,16 +402,25 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
             } else {
                 finalStrings.mtalkUnreachableStatus
             }
-            val fullTrail = (trailParts + finalOutcome).joinToString(" -> ")
+            val fullTrail = if (externalVpn || result.externalVpnDetected) {
+                "${finalStrings.externalVpnSafeWakeStatus} -> $finalOutcome"
+            } else {
+                (trailParts + finalOutcome).joinToString(" -> ")
+            }
 
             _reconnectStatus.update {
                 it.copy(
                     isRunning = false,
                     stage = ReconnectPipelineStage.COMPLETED,
-                    currentStatusLine = finalOutcome,
+                    currentStatusLine = if (externalVpn || result.externalVpnDetected) {
+                        finalStrings.externalVpnSafeWakeStatus
+                    } else {
+                        finalOutcome
+                    },
                     completedTrail = fullTrail,
-                    vpnPrepared = FcmNetworkPulseVpnService.isPrepared(app),
+                    vpnPrepared = if (!externalVpn) FcmNetworkPulseVpnService.isPrepared(app) else false,
                     vpnPulseExecuted = result.vpnPulseExecuted,
+                    externalVpnActive = externalVpn || result.externalVpnDetected,
                     gmsServicesPoked = result.gmsServicesPoked,
                     shizukuRunning = SystemProtectionHelper.isShizukuRunning(),
                     shizukuGranted = SystemProtectionHelper.isShizukuGranted(),
@@ -409,10 +430,10 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
             refreshSnapshot()
 
             if (emitToast) {
-                val msg = if (result.mtalkReachable) {
-                    "${finalStrings.mtalkReachableStatus(result.latencyMs)} • ${finalStrings.fcmWakeSentToast}"
-                } else {
-                    finalStrings.fcmWakeSentToast
+                val msg = when {
+                    externalVpn || result.externalVpnDetected -> finalStrings.externalVpnSafeWakeStatus
+                    result.mtalkReachable -> "${finalStrings.mtalkReachableStatus(result.latencyMs)} • ${finalStrings.fcmWakeSentToast}"
+                    else -> finalStrings.fcmWakeSentToast
                 }
                 _events.emit(msg)
             }
@@ -532,7 +553,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         _homeState.update { it.copy(gmsStatus = gmsStatus) }
         _reconnectStatus.update {
             it.copy(
-                vpnPrepared = FcmNetworkPulseVpnService.isPrepared(app),
+                externalVpnActive = SystemProtectionHelper.isExternalVpnActive(app),
                 shizukuRunning = SystemProtectionHelper.isShizukuRunning(),
                 shizukuGranted = SystemProtectionHelper.isShizukuGranted()
             )

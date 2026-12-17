@@ -76,6 +76,7 @@ import com.xter.fcmxter.system.FcmWakeResult
 import com.xter.fcmxter.system.ReconnectPipelineStage
 import com.xter.fcmxter.ui.AppStrings
 import com.xter.fcmxter.ui.components.GlowingPillButton
+import com.xter.fcmxter.ui.components.LiquidGlassButton
 import com.xter.fcmxter.ui.components.LiquidGlassCard
 import com.xter.fcmxter.ui.components.MilletLivePreviewDialog
 import com.xter.fcmxter.ui.theme.LocalLiquidPalette
@@ -219,29 +220,17 @@ fun DeviceScreen(
 
                         Spacer(modifier = Modifier.height(10.dp))
 
-                        OutlinedButton(
+                        LiquidGlassButton(
+                            text = strings.grantFullPermissionsButton,
                             onClick = onOpenFullPermissions,
-                            shape = RoundedCornerShape(16.dp),
+                            leadingIcon = Icons.Filled.Shield,
+                            tintColor = palette.accentCyan,
+                            cornerRadius = 18.dp,
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
                                 .testTag("device_grant_full_permissions_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Shield,
-                                contentDescription = null,
-                                tint = palette.accentCyan,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = strings.grantFullPermissionsButton,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.accentCyan
-                            )
-                        }
+                        )
                     }
                 }
             }
@@ -481,91 +470,68 @@ fun DeviceScreen(
                             }
                         }
 
-                        OutlinedButton(
+                        LiquidGlassButton(
+                            text = strings.openFcmDiagnosticsButton,
                             onClick = onOpenFcmDiagnostics,
-                            shape = RoundedCornerShape(14.dp),
+                            leadingIcon = Icons.Filled.Bolt,
+                            tintColor = palette.accentCyan,
+                            cornerRadius = 16.dp,
+                            minHeight = 52.dp,
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 54.dp)
-                        ) {
-                            Icon(Icons.Filled.Bolt, contentDescription = null, tint = palette.accentCyan)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = strings.openFcmDiagnosticsButton,
-                                color = palette.accentCyan
-                            )
-                        }
+                            modifier = Modifier.fillMaxWidth()
+                        )
 
-                        OutlinedButton(
+                        LiquidGlassButton(
+                            text = strings.openOemAutostartButton(snapshot.romProfile.romType),
                             onClick = onOpenMiuiAutostart,
-                            shape = RoundedCornerShape(14.dp),
+                            leadingIcon = Icons.Filled.Shield,
+                            tintColor = palette.accentCyan,
+                            cornerRadius = 16.dp,
+                            minHeight = 52.dp,
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .defaultMinSize(minHeight = 52.dp)
                                 .testTag("device_oem_autostart_button")
-                        ) {
-                            Icon(Icons.Filled.Shield, contentDescription = null, tint = palette.accentCyan)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = strings.openOemAutostartButton(snapshot.romProfile.romType),
-                                color = palette.accentCyan
-                            )
-                        }
+                        )
 
-                        OutlinedButton(
+                        LiquidGlassButton(
+                            text = strings.openOemBackgroundButton(snapshot.romProfile.romType),
                             onClick = onOpenOemBackgroundPower,
-                            shape = RoundedCornerShape(14.dp),
+                            leadingIcon = Icons.Filled.BatteryChargingFull,
+                            tintColor = palette.accentCyan,
+                            cornerRadius = 16.dp,
+                            minHeight = 52.dp,
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .defaultMinSize(minHeight = 52.dp)
                                 .testTag("device_oem_background_button")
-                        ) {
-                            Icon(Icons.Filled.BatteryChargingFull, contentDescription = null, tint = palette.accentCyan)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = strings.openOemBackgroundButton(snapshot.romProfile.romType),
-                                color = palette.accentCyan
-                            )
-                        }
+                        )
 
-                        OutlinedButton(
+                        LiquidGlassButton(
+                            text = strings.openGmsBatterySettingsButton,
                             onClick = onOpenGmsBatterySettings,
-                            shape = RoundedCornerShape(14.dp),
+                            leadingIcon = Icons.Filled.LocationOn,
+                            tintColor = palette.accentCyan,
+                            cornerRadius = 16.dp,
+                            minHeight = 52.dp,
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .defaultMinSize(minHeight = 54.dp)
                                 .testTag("device_gms_battery_button")
-                        ) {
-                            Icon(Icons.Filled.LocationOn, contentDescription = null, tint = palette.accentCyan)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = strings.openGmsBatterySettingsButton,
-                                color = palette.accentCyan
-                            )
-                        }
+                        )
 
-                        Button(
-                            onClick = onWakeFcmNow,
+                        GlowingPillButton(
+                            text = if (reconnectStatus.isRunning) {
+                                reconnectStatus.currentStatusLine.ifBlank { strings.wakeFcmNowButton }
+                            } else {
+                                strings.wakeFcmNowButton
+                            },
                             enabled = !reconnectStatus.isRunning,
-                            shape = RoundedCornerShape(14.dp),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                            onClick = onWakeFcmNow,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .defaultMinSize(minHeight = 54.dp)
                                 .testTag("wake_fcm_now_button")
-                        ) {
-                            Text(
-                                text = if (reconnectStatus.isRunning) {
-                                    reconnectStatus.currentStatusLine.ifBlank { strings.wakeFcmNowButton }
-                                } else {
-                                    strings.wakeFcmNowButton
-                                }
-                            )
-                        }
+                        )
                     }
                 }
             }
@@ -857,28 +823,19 @@ private fun OtaUpdateCard(
             }
 
             if (otaUpdateState !is OtaUpdateState.Downloading) {
-                OutlinedButton(
+                LiquidGlassButton(
+                    text = strings.updateCheckButton,
                     onClick = onCheckForUpdates,
                     enabled = otaUpdateState !is OtaUpdateState.Checking,
-                    shape = RoundedCornerShape(14.dp),
+                    leadingIcon = Icons.Filled.Refresh,
+                    tintColor = palette.accentCyan,
+                    cornerRadius = 16.dp,
+                    minHeight = 50.dp,
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = 50.dp)
                         .testTag("check_updates_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Refresh,
-                        contentDescription = null,
-                        tint = palette.accentCyan,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = strings.updateCheckButton,
-                        color = palette.accentCyan
-                    )
-                }
+                )
             }
         }
     }

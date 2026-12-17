@@ -127,11 +127,15 @@ fun FcmZeroApp(
     }
 
     val triggerFcmReconnect: () -> Unit = {
-        val prepareIntent = FcmNetworkPulseVpnService.prepareIntent(context)
-        if (prepareIntent != null) {
-            vpnPermissionLauncher.launch(prepareIntent)
+        if (com.xter.fcmxter.system.SystemProtectionHelper.isExternalVpnActive(context)) {
+            viewModel.wakeFcmAndProbe(withVpnPulse = false)
         } else {
-            viewModel.wakeFcmAndProbe(withVpnPulse = true)
+            val prepareIntent = FcmNetworkPulseVpnService.prepareIntent(context)
+            if (prepareIntent != null) {
+                vpnPermissionLauncher.launch(prepareIntent)
+            } else {
+                viewModel.wakeFcmAndProbe(withVpnPulse = true)
+            }
         }
     }
 
