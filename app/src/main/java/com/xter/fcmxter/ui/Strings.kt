@@ -159,6 +159,7 @@ data class AppStrings(
     val updateLaterButton: String,
     val updateErrorPrefix: String,
     val updateOpenReleasePage: String,
+    val updateBrowserDownloadButton: String,
 
     // General & Localization
     val languagePickerTitle: String,
@@ -341,6 +342,7 @@ fun getAppStrings(language: AppLanguage): AppStrings = when (language) {
         updateLaterButton = "Để sau",
         updateErrorPrefix = "Không thể kiểm tra cập nhật: ",
         updateOpenReleasePage = "Xem trên GitHub",
+        updateBrowserDownloadButton = "Tải APK qua trình duyệt",
         languagePickerTitle = "Chọn ngôn ngữ",
         languagePickerSubtitle = "Hỗ trợ tự động theo ngôn ngữ hệ thống",
         copyrightFooter = "© 2026 xTer",
@@ -500,6 +502,7 @@ fun getAppStrings(language: AppLanguage): AppStrings = when (language) {
         updateLaterButton = "Later",
         updateErrorPrefix = "Update check failed: ",
         updateOpenReleasePage = "View on GitHub",
+        updateBrowserDownloadButton = "Download APK via Browser",
         languagePickerTitle = "Select Language",
         languagePickerSubtitle = "Automatically follows system locale",
         copyrightFooter = "© 2026 xTer",

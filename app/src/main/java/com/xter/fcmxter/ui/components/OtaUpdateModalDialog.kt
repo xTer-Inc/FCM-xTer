@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.ParagraphStyle
@@ -47,6 +48,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextIndent
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -266,6 +268,7 @@ fun OtaUpdateModalDialog(
     onDismiss: () -> Unit
 ) {
     val palette = LocalLiquidPalette.current
+    val context = LocalContext.current
     val isDownloading = otaUpdateState is OtaUpdateState.Downloading
 
     val modalBorderBrush = remember(palette.isDark, palette.otaModalBorder, palette.accentMagenta) {
@@ -446,14 +449,14 @@ fun OtaUpdateModalDialog(
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 OutlinedButton(
                                     onClick = onDismiss,
                                     shape = RoundedCornerShape(24.dp),
                                     border = BorderStroke(1.dp, palette.otaModalBorder),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
                                     modifier = Modifier
                                         .weight(1f)
                                         .defaultMinSize(minHeight = 52.dp)
@@ -461,7 +464,7 @@ fun OtaUpdateModalDialog(
                                 ) {
                                     Text(
                                         text = strings.closeLabel,
-                                        fontSize = 14.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = palette.otaBodyColor,
                                         maxLines = 1,
@@ -469,16 +472,42 @@ fun OtaUpdateModalDialog(
                                     )
                                 }
 
+                                OutlinedButton(
+                                    onClick = {
+                                        com.xter.fcmxter.update.GitHubUpdateManager.openBrowserDownload(
+                                            context,
+                                            otaUpdateState.release.apkDownloadUrl
+                                        )
+                                    },
+                                    shape = RoundedCornerShape(24.dp),
+                                    border = BorderStroke(1.dp, palette.accentCyan.copy(alpha = 0.5f)),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
+                                    modifier = Modifier
+                                        .weight(1.1f)
+                                        .defaultMinSize(minHeight = 52.dp)
+                                        .testTag("ota_modal_browser_download_button")
+                                ) {
+                                    Text(
+                                        text = strings.updateBrowserDownloadButton,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = palette.accentCyan,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
                                 GlowingPillButton(
                                     text = strings.updateInstallNowButton,
                                     onClick = onInstallNow,
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
-                                    fontSize = 14.sp,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
+                                    fontSize = 13.sp,
                                     accentBrush = Brush.horizontalGradient(
                                         listOf(palette.statusGreen, palette.accentCyan)
                                     ),
                                     modifier = Modifier
-                                        .weight(1f)
+                                        .weight(1.1f)
                                         .testTag("ota_modal_install_button")
                                 )
                             }

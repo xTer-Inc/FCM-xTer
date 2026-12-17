@@ -36,18 +36,17 @@ jobs:
         run: ./gradlew assembleDebug
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-xTer-v1.2.18.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-xTer-v1.2.19.apk
 
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.18.${{ github.run_number }}
-          name: FCM xTer v1.2.18 (Build ${{ github.run_number }})
+          tag_name: v1.2.19.${{ github.run_number }}
+          name: FCM xTer v1.2.19 (Build ${{ github.run_number }})
           body: |
-            ### Có gì mới trong FCM xTer v1.2.18:
-            - **Hiển thị tràn viền & Tương thích mọi tỷ lệ màn hình Android (16:9, 18:9, 19.5:9, 20:9, 21:9, nốt ruồi, tai thỏ, màn hình gập):**
-              1. Khai báo `android.max_aspect = 3.5`, `resizeableActivity = true`, `windowLayoutInDisplayCutoutMode = shortEdges`, thanh trạng thái/điều hướng trong suốt toàn phần và gọi `enableEdgeToEdge()` + `WindowCompat.setDecorFitsSystemWindows(window, false)`.
-              2. Áp dụng `WindowInsets.safeDrawing` & `imePadding()` + khoảng đệm đáy động (`112.dp`) cho thanh tiêu đề, thanh điều hướng nổi và mọi danh sách cuộn để không bao giờ che mất logo bởi nốt ruồi hay che ô tìm kiếm bởi bàn phím/thanh đáy.
-              3. Tinh chỉnh chip trạng thái ping **FCM 5228** hiển thị gọn 2 dòng (`11.5.sp`), nút **Tự khởi chạy** & **Pin GMS** song song không bị cắt chữ `...` trên màn hình hẹp 360dp, và ép kiểu chữ `FontFamily.SansSerif` đồng nhất trên mọi ROM.
-            - **Giữ nguyên toàn bộ động cơ `v1.2.17` (`targetSdk = 22`, `ScreenReceiver`, `SetEditSettingsHelper` 5/5 GMS & Vị trí, Động cơ đa ROM Trung Quốc, Động cơ đánh thức FCM 3 tầng & OTA Markdown).**
-          files: FCM-xTer-v1.2.18.apk
+            ### Có gì mới trong FCM xTer v1.2.19:
+            - **Khắc phục triệt để vòng lặp vô hạn "Cài đặt ứng dụng không rõ nguồn gốc" (OTA Unknown Source Loop do `targetSdk = 22` trên HyperOS / Android 14+):**
+              1. Tránh tình trạng `packageManager.canRequestPackageInstalls()` trả về giá trị cũ hoặc sai lệch trên HyperOS gây lặp vô tận trong màn hình cài đặt. Sau lần nhắc đầu tiên (`ota_unknown_source_prompted_v1219`), các lần bấm cài đặt tiếp theo sẽ **không bị chặn**, lập tức chuyển thẳng sang trình cài đặt gói tin hệ thống trực tiếp.
+              2. Bổ sung nút phụ **"Tải APK qua trình duyệt"** ngay trong Hộp thoại OTA (Modal Dialog) để người dùng có thể tải trực tiếp file APK từ GitHub nếu muốn.
+            - **Giữ nguyên v1.2.18:** Tràn viền `edge-to-edge` (`shortEdges`, `max_aspect 3.5`), `targetSdk = 22`, `ScreenReceiver` (`USER_PRESENT`, `BOOT_COMPLETED`), `SetEditSettingsHelper` 5/5 GMS & Vị trí, Động cơ đa ROM Trung Quốc và Cửa sổ OTA Markdown.
+          files: FCM-xTer-v1.2.19.apk

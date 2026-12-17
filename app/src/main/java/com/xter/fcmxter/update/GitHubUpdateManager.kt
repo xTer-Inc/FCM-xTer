@@ -46,6 +46,8 @@ object GitHubUpdateManager {
     const val LATEST_RELEASE_API = "https://api.github.com/repos/xTer-Inc/FCM-xTer/releases/latest"
     const val RELEASES_PAGE_URL = "https://github.com/xTer-Inc/FCM-xTer/releases"
     private const val UPDATES_DIR = "updates"
+    private const val PREFS_OTA_PROMPTED = "fcm_xter_ota_unknown_source_prefs"
+    private const val KEY_UNKNOWN_SOURCE_PROMPTED = "ota_unknown_source_prompted_v1219"
 
     fun normalizeVersion(rawVersion: String): String {
         return rawVersion.trim()
@@ -266,10 +268,15 @@ object GitHubUpdateManager {
 
     fun launchApkInstaller(context: Context, apkFile: File): Boolean {
         if (!apkFile.exists()) return false
-        if (!canRequestPackageInstalls(context)) {
+        val prefs = context.getSharedPreferences(PREFS_OTA_PROMPTED, Context.MODE_PRIVATE)
+        val alreadyPrompted = prefs.getBoolean(KEY_UNKNOWN_SOURCE_PROMPTED, false)
+
+        if (!canRequestPackageInstalls(context) && !alreadyPrompted) {
+            prefs.edit().putBoolean(KEY_UNKNOWN_SOURCE_PROMPTED, true).apply()
             openInstallUnknownAppsSettings(context)
             return false
         }
+
         return runCatching {
             val apkUri = FileProvider.getUriForFile(
                 context,
@@ -280,6 +287,17 @@ object GitHubUpdateManager {
                 setDataAndType(apkUri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
+    }
+
+    fun openBrowserDownload(context: Context, downloadUrl: String): Boolean {
+        val targetUrl = downloadUrl.ifBlank { RELEASES_PAGE_URL }
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return runCatching {
             context.startActivity(intent)
             true
         }.getOrDefault(false)
