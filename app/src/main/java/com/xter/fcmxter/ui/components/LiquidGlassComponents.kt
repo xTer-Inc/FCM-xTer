@@ -1,5 +1,8 @@
 package com.xter.fcmxter.ui.components
 
+import android.graphics.RenderEffect
+import android.graphics.RuntimeShader
+import android.os.Build
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -15,7 +18,6 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -26,7 +28,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -48,7 +49,6 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.VolunteerActivism
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -63,16 +63,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -85,7 +90,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -95,7 +99,7 @@ import com.xter.fcmxter.ui.AppStrings
 import com.xter.fcmxter.ui.MainTab
 import com.xter.fcmxter.ui.theme.LocalLiquidPalette
 import kotlin.math.abs
-import kotlin.math.roundToInt
+import kotlin.math.max
 
 @Composable
 fun LiquidMeshBackground(
@@ -314,6 +318,46 @@ fun LiquidGlassTopBar(
     }
 }
 
+private const val LIQUID_GLASS_LENS_AGSL = """
+uniform shader composable;
+uniform float2 resolution;
+uniform float2 lensCenter;
+uniform float2 lensHalfSize;
+uniform float active;
+
+half4 main(float2 fragCoord) {
+    if (active <= 0.01) {
+        return composable.eval(fragCoord);
+    }
+    float2 p = fragCoord - lensCenter;
+    float cornerR = max(lensHalfSize.y, 1.0);
+    float2 b = max(lensHalfSize - float2(cornerR), float2(0.0));
+    float2 d = abs(p) - b;
+    float sdf = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - cornerR;
+
+    if (sdf >= 0.0) {
+        return composable.eval(fragCoord);
+    }
+
+    // Keep center crystal clear; curve refraction along the outer convex rim
+    float rimWidth = max(cornerR * 0.60, 12.0);
+    float edge = clamp(1.0 - (-sdf / rimWidth), 0.0, 1.0);
+    float rimCurve = edge * edge;
+
+    float2 safeMax = max(resolution - float2(1.0), float2(1.0));
+    float2 dir = length(p) > 0.001 ? normalize(p) : float2(0.0);
+
+    float2 sampleCoord = fragCoord - dir * (rimCurve * cornerR * 0.16 * active);
+    float2 baseCoord = clamp(sampleCoord, float2(0.0), safeMax);
+
+    float chromaPx = rimCurve * 1.35 * active;
+    half4 r = composable.eval(clamp(baseCoord + dir * chromaPx, float2(0.0), safeMax));
+    half4 g = composable.eval(baseCoord);
+    half4 bCh = composable.eval(clamp(baseCoord - dir * chromaPx, float2(0.0), safeMax));
+    return half4(r.r, g.g, bCh.b, g.a);
+}
+"""
+
 @Composable
 fun LiquidGlassBottomBar(
     currentTab: MainTab,
@@ -324,12 +368,22 @@ fun LiquidGlassBottomBar(
 ) {
     val palette = LocalLiquidPalette.current
     val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val primaryColor = MaterialTheme.colorScheme.primary
     val tabs = remember(showDonateTab) {
         buildList {
             add(MainTab.Home)
             add(MainTab.SetEdit)
             add(MainTab.Device)
             if (showDonateTab) add(MainTab.Donate)
+        }
+    }
+
+    val agslShader = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching { RuntimeShader(LIQUID_GLASS_LENS_AGSL) }.getOrNull()
+        } else {
+            null
         }
     }
 
@@ -346,141 +400,201 @@ fun LiquidGlassBottomBar(
                 )
             )
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 10.dp),
+            .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
         contentAlignment = Alignment.Center
     ) {
-        Surface(
-            color = palette.pillBarFill,
-            shape = RoundedCornerShape(32.dp),
-            tonalElevation = 12.dp,
+        val dockShape = RoundedCornerShape(50)
+
+        Box(
             modifier = Modifier
                 .widthIn(max = 600.dp)
                 .fillMaxWidth()
-                .border(
-                    width = 1.dp,
-                    brush = Brush.linearGradient(
-                        listOf(palette.glassBorderStart, palette.glassBorderMid, palette.glassBorderEnd)
-                    ),
-                    shape = RoundedCornerShape(32.dp)
-                )
         ) {
-            BoxWithConstraints(
+            // 1. Floating Dock Backdrop (clipped to capsule so raised water-drop lens can swell above/beyond freely)
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .graphicsLayer {
+                        shadowElevation = with(density) { 10.dp.toPx() }
+                        shape = dockShape
+                        clip = true
+                    }
+                    .background(palette.pillBarFill)
+                    .border(
+                        width = 1.dp,
+                        brush = Brush.linearGradient(
+                            listOf(palette.glassBorderStart, palette.glassBorderMid, palette.glassBorderEnd)
+                        ),
+                        shape = dockShape
+                    )
+            )
+
+            // 2. Interactive Tab Row + Magnifying Water-Drop Lens
+            var containerWidthPx by remember { mutableFloatStateOf(0f) }
+            val tabCount = tabs.size.coerceAtLeast(1)
+            val slotWidthPx = (containerWidthPx / tabCount).coerceAtLeast(1f)
+            val slotWidthDp = with(density) { slotWidthPx.toDp() }
+
+            var isPressingOrDragging by remember { mutableStateOf(false) }
+            var dragCenterPx by remember { mutableFloatStateOf(0f) }
+            var hoveredTabIndex by remember { mutableIntStateOf(-1) }
+
+            val selectedIndex = tabs.indexOf(currentTab).coerceAtLeast(0)
+            val minCenterPx = slotWidthPx * 0.5f
+            val maxCenterPx = (containerWidthPx - slotWidthPx * 0.5f).coerceAtLeast(minCenterPx)
+            val restCenterPx = (selectedIndex + 0.5f) * slotWidthPx
+            val targetCenterPx = if (isPressingOrDragging && containerWidthPx > 0f) {
+                dragCenterPx.coerceIn(minCenterPx, maxCenterPx)
+            } else {
+                restCenterPx
+            }
+
+            // State objects read strictly inside GPU graphicsLayer/drawWithCache lambdas -> 0 recomposition on drag
+            val animatedCenterPxState = animateFloatAsState(
+                targetValue = targetCenterPx,
+                animationSpec = spring(
+                    dampingRatio = 0.78f,
+                    stiffness = Spring.StiffnessMediumLow
+                ),
+                label = "liquid_glass_lens_center"
+            )
+
+            val lensActivationState = animateFloatAsState(
+                targetValue = if (isPressingOrDragging) 1f else 0f,
+                animationSpec = spring(
+                    dampingRatio = 0.78f,
+                    stiffness = Spring.StiffnessMediumLow
+                ),
+                label = "liquid_glass_lens_activation"
+            )
+
+            val updatedTabs by rememberUpdatedState(tabs)
+            val updatedSlotWidthPx by rememberUpdatedState(slotWidthPx)
+            val updatedContainerWidthPx by rememberUpdatedState(containerWidthPx)
+            val updatedOnSelectTab by rememberUpdatedState(onSelectTab)
+            val slotWidthPxState = rememberUpdatedState(slotWidthPx)
+            val pillShape = RoundedCornerShape(50)
+
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 6.dp, vertical = 6.dp)
-            ) {
-                val tabCount = tabs.size.coerceAtLeast(1)
-                val slotWidth = maxWidth / tabCount
-                val density = LocalDensity.current
-                val slotWidthPx = with(density) { slotWidth.toPx() }.coerceAtLeast(1f)
-
-                var isPressingOrDragging by remember { mutableStateOf(false) }
-                var dragFraction by remember { mutableFloatStateOf(0f) }
-                var hoveredTabIndex by remember { mutableIntStateOf(-1) }
-
-                val selectedIndex = tabs.indexOf(currentTab).coerceAtLeast(0)
-                val targetFraction = if (isPressingOrDragging) dragFraction else selectedIndex.toFloat()
-
-                val animatedFraction by animateFloatAsState(
-                    targetValue = targetFraction,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioLowBouncy,
-                        stiffness = if (isPressingOrDragging) Spring.StiffnessMedium else Spring.StiffnessMediumLow
-                    ),
-                    label = "liquid_glass_pill_offset"
-                )
-
-                val pillScale by animateFloatAsState(
-                    targetValue = if (isPressingOrDragging) 1.06f else 1.0f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioLowBouncy,
-                        stiffness = Spring.StiffnessMedium
-                    ),
-                    label = "liquid_glass_pill_scale"
-                )
-
-                val lensGlowAlpha by animateFloatAsState(
-                    targetValue = if (isPressingOrDragging) 1.0f else 0.0f,
-                    animationSpec = spring(stiffness = Spring.StiffnessMedium),
-                    label = "liquid_glass_lens_glow"
-                )
-
-                val updatedTabs by rememberUpdatedState(tabs)
-                val updatedSlotWidthPx by rememberUpdatedState(slotWidthPx)
-                val updatedOnSelectTab by rememberUpdatedState(onSelectTab)
-
-                // Apple iOS 27 Liquid Glass Press-and-Drag Refraction Lens Pill
-                Box(
-                    modifier = Modifier
-                        .offset { IntOffset((animatedFraction * updatedSlotWidthPx).roundToInt(), 0) }
-                        .width(slotWidth)
-                        .height(54.dp)
-                        .graphicsLayer {
-                            scaleX = pillScale
-                            scaleY = pillScale
+                    .onSizeChanged { size ->
+                        val newWidth = size.width.toFloat()
+                        if (newWidth > 0f && abs(newWidth - containerWidthPx) > 0.5f) {
+                            containerWidthPx = newWidth
                         }
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White.copy(
-                                        alpha = (if (palette.isDark) 0.16f else 0.68f) + 0.14f * lensGlowAlpha
-                                    ),
-                                    MaterialTheme.colorScheme.primary.copy(
-                                        alpha = (if (palette.isDark) 0.24f else 0.16f) + 0.14f * lensGlowAlpha
-                                    ),
-                                    palette.accentCyan.copy(
-                                        alpha = (if (palette.isDark) 0.18f else 0.12f) + 0.12f * lensGlowAlpha
+                    }
+            ) {
+                // Layer A: Translucent Liquid Glass Backdrop under the icons (crystal-clear center while dragging)
+                if (containerWidthPx > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .width(slotWidthDp)
+                            .height(54.dp)
+                            .graphicsLayer {
+                                val act = lensActivationState.value
+                                val slotPx = slotWidthPxState.value.coerceAtLeast(1f)
+                                translationX = animatedCenterPxState.value - slotPx * 0.5f
+                                translationY = -2.5.dp.toPx() * act
+                                scaleX = 1f + 0.15f * act
+                                scaleY = 1f + 0.22f * act
+                                shadowElevation = (4.dp + 12.dp * act).toPx()
+                                shape = pillShape
+                                clip = true
+                                ambientShadowColor = palette.accentCyan.copy(alpha = 0.30f)
+                                spotShadowColor = primaryColor.copy(alpha = 0.35f)
+                            }
+                            .drawWithCache {
+                                val w = size.width.coerceAtLeast(1f)
+                                val h = size.height.coerceAtLeast(1f)
+                                val corner = CornerRadius(h * 0.5f, h * 0.5f)
+
+                                val restFillBrush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = if (palette.isDark) 0.18f else 0.78f),
+                                        primaryColor.copy(alpha = if (palette.isDark) 0.22f else 0.14f),
+                                        palette.accentCyan.copy(alpha = if (palette.isDark) 0.15f else 0.10f)
                                     )
                                 )
-                            )
-                        )
-                        .drawWithCache {
-                            val center = Offset(size.width * 0.5f, size.height * 0.30f)
-                            val radius = size.width.coerceAtLeast(1f) * 0.75f
-                            val specular = Brush.radialGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = (0.28f + 0.26f * lensGlowAlpha)),
-                                    palette.accentCyan.copy(alpha = 0.10f * lensGlowAlpha),
-                                    Color.Transparent
-                                ),
-                                center = center,
-                                radius = radius
-                            )
-                            onDrawBehind {
-                                drawRect(brush = specular)
-                            }
-                        }
-                        .border(
-                            width = (1.0f + 0.5f * lensGlowAlpha).dp,
-                            brush = Brush.linearGradient(
-                                colors = listOf(
-                                    Color.White.copy(
-                                        alpha = (if (palette.isDark) 0.42f else 0.85f) + 0.15f * lensGlowAlpha
+                                val activeClearLensBrush = Brush.radialGradient(
+                                    colorStops = arrayOf(
+                                        0.0f to Color.White.copy(alpha = if (palette.isDark) 0.03f else 0.08f),
+                                        0.62f to Color.White.copy(alpha = if (palette.isDark) 0.06f else 0.14f),
+                                        0.86f to palette.accentCyan.copy(alpha = if (palette.isDark) 0.16f else 0.16f),
+                                        1.0f to Color.White.copy(alpha = if (palette.isDark) 0.28f else 0.42f)
                                     ),
-                                    palette.accentCyan.copy(alpha = 0.42f + 0.42f * lensGlowAlpha),
-                                    palette.accentMagenta.copy(alpha = 0.22f + 0.38f * lensGlowAlpha)
+                                    center = Offset(w * 0.5f, h * 0.5f),
+                                    radius = max(w, h) * 0.56f
                                 )
-                            ),
-                            shape = RoundedCornerShape(24.dp)
-                        )
-                )
 
+                                onDrawBehind {
+                                    val act = lensActivationState.value
+                                    val restAlpha = (1f - act).coerceIn(0f, 1f)
+                                    if (restAlpha > 0.01f) {
+                                        drawRoundRect(
+                                            brush = restFillBrush,
+                                            cornerRadius = corner,
+                                            alpha = restAlpha
+                                        )
+                                    }
+                                    if (act > 0.01f) {
+                                        drawRoundRect(
+                                            brush = activeClearLensBrush,
+                                            cornerRadius = corner,
+                                            alpha = act
+                                        )
+                                    }
+                                }
+                            }
+                    )
+                }
+
+                // Layer B: Tab Items with GPU Dynamic Magnification + Optional API 33+ AGSL Convex Refraction
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .graphicsLayer {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && agslShader != null) {
+                                val act = lensActivationState.value
+                                if (act > 0.02f && size.width > 1f && size.height > 1f) {
+                                    renderEffect = runCatching {
+                                        val slotPx = slotWidthPxState.value.coerceAtLeast(1f)
+                                        val halfW = (slotPx * (1f + 0.15f * act)) * 0.5f
+                                        val halfH = (size.height * (1f + 0.22f * act)) * 0.5f
+                                        agslShader.setFloatUniform("resolution", size.width, size.height)
+                                        agslShader.setFloatUniform(
+                                            "lensCenter",
+                                            animatedCenterPxState.value,
+                                            size.height * 0.5f
+                                        )
+                                        agslShader.setFloatUniform("lensHalfSize", halfW, halfH)
+                                        agslShader.setFloatUniform("active", act)
+                                        RenderEffect
+                                            .createRuntimeShaderEffect(agslShader, "composable")
+                                            .asComposeRenderEffect()
+                                    }.getOrNull()
+                                } else {
+                                    renderEffect = null
+                                }
+                            }
+                        }
                         .pointerInput(tabs) {
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
                                 val list = updatedTabs
-                                val slotPx = updatedSlotWidthPx
+                                val widthPx = updatedContainerWidthPx.coerceAtLeast(1f)
+                                val slotPx = updatedSlotWidthPx.coerceAtLeast(1f)
+                                val minC = slotPx * 0.5f
+                                val maxC = (widthPx - slotPx * 0.5f).coerceAtLeast(minC)
                                 val startX = down.position.x
                                 var lastX = startX
                                 var lastIdx = (lastX / slotPx).toInt().coerceIn(0, list.lastIndex)
 
                                 isPressingOrDragging = true
                                 hoveredTabIndex = lastIdx
-                                dragFraction = ((lastX / slotPx) - 0.5f).coerceIn(0f, list.lastIndex.toFloat())
+                                dragCenterPx = lastX.coerceIn(minC, maxC)
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
 
                                 try {
@@ -494,8 +608,7 @@ fun LiquidGlassBottomBar(
 
                                         lastX = change.position.x
                                         val clampedIdx = (lastX / slotPx).toInt().coerceIn(0, list.lastIndex)
-                                        dragFraction = ((lastX / slotPx) - 0.5f)
-                                            .coerceIn(0f, list.lastIndex.toFloat())
+                                        dragCenterPx = lastX.coerceIn(minC, maxC)
 
                                         if (clampedIdx != lastIdx) {
                                             lastIdx = clampedIdx
@@ -530,7 +643,7 @@ fun LiquidGlassBottomBar(
                             isSelected
                         }
                         val contentColor = if (isPreviewHighlighted) {
-                            MaterialTheme.colorScheme.primary
+                            primaryColor
                         } else {
                             palette.subtleText
                         }
@@ -562,7 +675,18 @@ fun LiquidGlassBottomBar(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(54.dp)
-                                .clip(RoundedCornerShape(24.dp))
+                                .graphicsLayer {
+                                    val act = lensActivationState.value
+                                    val slotPx = slotWidthPxState.value.coerceAtLeast(1f)
+                                    val tabCenterPx = (index + 0.5f) * slotPx
+                                    val distNorm = abs(tabCenterPx - animatedCenterPxState.value) / slotPx
+                                    val rawProx = (1f - (distNorm / 0.88f)).coerceIn(0f, 1f)
+                                    val proximity = rawProx * rawProx * (3f - 2f * rawProx)
+                                    val magnify = 1f + 0.15f * proximity * act
+                                    scaleX = magnify
+                                    scaleY = magnify
+                                    translationY = -2.5.dp.toPx() * proximity * act
+                                }
                                 .semantics {
                                     selected = isSelected
                                     role = Role.Tab
@@ -595,6 +719,132 @@ fun LiquidGlassBottomBar(
                             )
                         }
                     }
+                }
+
+                // Layer C: Refracted Convex EdgeLight + Concave Inner Depth Rim Overlay (crystal-clear center)
+                if (containerWidthPx > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .width(slotWidthDp)
+                            .height(54.dp)
+                            .graphicsLayer {
+                                val act = lensActivationState.value
+                                val slotPx = slotWidthPxState.value.coerceAtLeast(1f)
+                                translationX = animatedCenterPxState.value - slotPx * 0.5f
+                                translationY = -2.5.dp.toPx() * act
+                                scaleX = 1f + 0.15f * act
+                                scaleY = 1f + 0.22f * act
+                            }
+                            .drawWithCache {
+                                val w = size.width.coerceAtLeast(1f)
+                                val h = size.height.coerceAtLeast(1f)
+                                val corner = CornerRadius(h * 0.5f, h * 0.5f)
+                                val innerInset = 1.6.dp.toPx()
+                                val innerCorner = CornerRadius(
+                                    (h * 0.5f - innerInset).coerceAtLeast(1f),
+                                    (h * 0.5f - innerInset).coerceAtLeast(1f)
+                                )
+
+                                val concaveShadowColor = Color.Black.copy(
+                                    alpha = if (palette.isDark) 0.34f else 0.11f
+                                )
+                                val chromaticRimBrush = Brush.linearGradient(
+                                    colors = listOf(
+                                        Color(0xFF00E5FF).copy(alpha = 0.55f),
+                                        palette.accentMagenta.copy(alpha = 0.38f),
+                                        Color(0xFF70F3FF).copy(alpha = 0.52f)
+                                    ),
+                                    start = Offset.Zero,
+                                    end = Offset(w, h)
+                                )
+                                val edgeLightRestBrush = Brush.linearGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = if (palette.isDark) 0.44f else 0.88f),
+                                        palette.accentCyan.copy(alpha = 0.40f),
+                                        Color.White.copy(alpha = if (palette.isDark) 0.22f else 0.60f)
+                                    ),
+                                    start = Offset.Zero,
+                                    end = Offset(w, h)
+                                )
+                                val edgeLightActiveBrush = Brush.linearGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = 0.96f),
+                                        Color(0xFF80F4FF).copy(alpha = 0.78f),
+                                        palette.accentMagenta.copy(alpha = 0.52f),
+                                        Color.White.copy(alpha = 0.82f)
+                                    ),
+                                    start = Offset(w * 0.1f, 0f),
+                                    end = Offset(w * 0.9f, h)
+                                )
+                                val topGlintBrush = Brush.horizontalGradient(
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        Color.White.copy(alpha = if (palette.isDark) 0.45f else 0.75f),
+                                        Color.Transparent
+                                    )
+                                )
+
+                                val restStroke = Stroke(width = 1.05.dp.toPx())
+                                val activeStroke = Stroke(width = 1.65.dp.toPx())
+                                val chromaStroke = Stroke(width = 2.6.dp.toPx())
+                                val concaveStroke = Stroke(width = 2.2.dp.toPx())
+
+                                onDrawBehind {
+                                    val act = lensActivationState.value
+
+                                    // 1. Subtle inner concave shadow for 3D glass rim thickness
+                                    if (act > 0.02f) {
+                                        drawRoundRect(
+                                            color = concaveShadowColor,
+                                            topLeft = Offset(innerInset, innerInset),
+                                            size = Size(
+                                                (w - innerInset * 2f).coerceAtLeast(1f),
+                                                (h - innerInset * 2f).coerceAtLeast(1f)
+                                            ),
+                                            cornerRadius = innerCorner,
+                                            style = concaveStroke,
+                                            alpha = act
+                                        )
+                                        // 2. Chromatic/ice-blue outer rim refraction dispersion
+                                        drawRoundRect(
+                                            brush = chromaticRimBrush,
+                                            cornerRadius = corner,
+                                            style = chromaStroke,
+                                            alpha = 0.65f * act
+                                        )
+                                    }
+
+                                    // 3. Thin specular EdgeLight capsule border
+                                    val restAlpha = (1f - act).coerceIn(0f, 1f)
+                                    if (restAlpha > 0.01f) {
+                                        drawRoundRect(
+                                            brush = edgeLightRestBrush,
+                                            cornerRadius = corner,
+                                            style = restStroke,
+                                            alpha = restAlpha
+                                        )
+                                    }
+                                    if (act > 0.01f) {
+                                        drawRoundRect(
+                                            brush = edgeLightActiveBrush,
+                                            cornerRadius = corner,
+                                            style = activeStroke,
+                                            alpha = act
+                                        )
+                                    }
+
+                                    // 4. Delicate top-edge specular water-drop glint (leaves center untouched)
+                                    drawRoundRect(
+                                        brush = topGlintBrush,
+                                        topLeft = Offset(w * 0.16f, 2.dp.toPx()),
+                                        size = Size(w * 0.68f, 2.2.dp.toPx()),
+                                        cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx()),
+                                        alpha = 0.28f + 0.52f * act
+                                    )
+                                }
+                            }
+                    )
                 }
             }
         }

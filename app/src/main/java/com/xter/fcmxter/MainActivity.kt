@@ -28,9 +28,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -200,13 +202,16 @@ fun FcmZeroApp(
                             onToggleTheme = viewModel::toggleTheme
                         )
 
+                        val saveableStateHolder = rememberSaveableStateHolder()
                         Crossfade(
                             targetState = currentTab,
                             modifier = Modifier.weight(1f),
                             label = "main_tab_crossfade"
                         ) { tab ->
-                            when (tab) {
-                                MainTab.Home -> HomeScreen(
+                            key(tab) {
+                                saveableStateHolder.SaveableStateProvider(tab.name) {
+                                    when (tab) {
+                                        MainTab.Home -> HomeScreen(
                                     strings = strings,
                                     homeState = homeState,
                                     snapshot = snapshot,
@@ -265,15 +270,17 @@ fun FcmZeroApp(
                                         }
                                     }
                                 )
-                                MainTab.Donate -> DonateScreen(
-                                    strings = strings,
-                                    onSaveQrToGallery = viewModel::saveDonateQrToGallery,
-                                    onShowMessage = { msg ->
-                                        coroutineScope.launch {
-                                            snackbarHostState.showSnackbar(msg)
-                                        }
+                                        MainTab.Donate -> DonateScreen(
+                                            strings = strings,
+                                            onSaveQrToGallery = viewModel::saveDonateQrToGallery,
+                                            onShowMessage = { msg ->
+                                                coroutineScope.launch {
+                                                    snackbarHostState.showSnackbar(msg)
+                                                }
+                                            }
+                                        )
                                     }
-                                )
+                                }
                             }
                         }
                     }

@@ -258,7 +258,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
 
     fun selectTab(tab: MainTab) {
         _currentTab.value = tab
-        if (tab == MainTab.SetEdit) {
+        if (tab == MainTab.SetEdit && _setEditState.value.settingsList.isEmpty()) {
             loadSettingsForCurrentTable()
         }
     }
@@ -274,8 +274,11 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     private fun loadInstalledApps() {
         viewModelScope.launch {
             _homeState.update { it.copy(isLoadingApps = true) }
-            val apps = SystemProtectionHelper.getInstalledLaunchableApps(getApplication())
-            val gmsStatus = SystemProtectionHelper.checkGmsAndLocationStatus(getApplication())
+            val app = getApplication<Application>()
+            val (apps, gmsStatus) = withContext(Dispatchers.IO) {
+                SystemProtectionHelper.getInstalledLaunchableApps(app) to
+                    SystemProtectionHelper.checkGmsAndLocationStatus(app)
+            }
             _homeState.update {
                 it.copy(
                     apps = apps,
@@ -543,22 +546,39 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         val app = getApplication<Application>()
         val keepAlivePersisted = PreferencesRepository.isKeepAliveEnabledSync(app) ||
             preferences.value.persistentNotificationEnabled
-        val snapshot = SystemProtectionHelper.getProtectionSnapshot(
-            context = app,
-            autoProtectionEnabled = preferences.value.autoProtectionEnabled,
-            persistentNotificationActive = keepAlivePersisted || FcmKeepAliveService.isRunning
-        )
-        _protectionSnapshot.value = snapshot
-        val gmsStatus = SystemProtectionHelper.checkGmsAndLocationStatus(app)
-        _homeState.update { it.copy(gmsStatus = gmsStatus) }
-        _reconnectStatus.update {
-            it.copy(
-                externalVpnActive = SystemProtectionHelper.isExternalVpnActive(app),
-                shizukuRunning = SystemProtectionHelper.isShizukuRunning(),
-                shizukuGranted = SystemProtectionHelper.isShizukuGranted()
-            )
+        val autoProtectionEnabled = preferences.value.autoProtectionEnabled
+        viewModelScope.launch {
+            val bundle = withContext(Dispatchers.IO) {
+                val snap = SystemProtectionHelper.getProtectionSnapshot(
+                    context = app,
+                    autoProtectionEnabled = autoProtectionEnabled,
+                    persistentNotificationActive = keepAlivePersisted || FcmKeepAliveService.isRunning
+                )
+                val gms = SystemProtectionHelper.checkGmsAndLocationStatus(app)
+                val vpn = SystemProtectionHelper.isExternalVpnActive(app)
+                val shizRunning = SystemProtectionHelper.isShizukuRunning()
+                val shizGranted = SystemProtectionHelper.isShizukuGranted()
+                SnapshotBundle(snap, gms, vpn, shizRunning, shizGranted)
+            }
+            _protectionSnapshot.value = bundle.snapshot
+            _homeState.update { it.copy(gmsStatus = bundle.gmsStatus) }
+            _reconnectStatus.update {
+                it.copy(
+                    externalVpnActive = bundle.vpnActive,
+                    shizukuRunning = bundle.shizukuRunning,
+                    shizukuGranted = bundle.shizukuGranted
+                )
+            }
         }
     }
+
+    private data class SnapshotBundle(
+        val snapshot: DeviceProtectionSnapshot,
+        val gmsStatus: GmsDiagnosticStatus,
+        val vpnActive: Boolean,
+        val shizukuRunning: Boolean,
+        val shizukuGranted: Boolean
+    )
 
     fun toggleAutoProtection(enabled: Boolean) {
         viewModelScope.launch {
