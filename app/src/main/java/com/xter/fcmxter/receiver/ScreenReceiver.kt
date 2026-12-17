@@ -29,12 +29,14 @@ class ScreenReceiver : BroadcastReceiver() {
                 }.getOrNull()
                 val selected = prefs?.selectedPackages ?: emptySet()
 
-                try {
-                    SetEditSettingsHelper.writeMilletWhitelist(
-                        context = appCtx,
-                        userSelectedPackages = selected
-                    )
-                } catch (_: Throwable) {
+                if (com.xter.fcmxter.system.ChineseRomEngine.detectRomProfile().usesMilletTable) {
+                    try {
+                        SetEditSettingsHelper.writeMilletWhitelist(
+                            context = appCtx,
+                            userSelectedPackages = selected
+                        )
+                    } catch (_: Throwable) {
+                    }
                 }
 
                 if (action == Intent.ACTION_BOOT_COMPLETED) {

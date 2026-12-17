@@ -154,6 +154,7 @@ fun FcmZeroApp(
     }
 
     LaunchedEffect(Unit) {
+        viewModel.maybeTriggerFirstLaunchNonXiaomiWriteSettings()
         viewModel.events.collect { message ->
             snackbarHostState.showSnackbar(message)
         }

@@ -243,9 +243,25 @@ fun DeviceScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         StatusGridTile(
-                            title = strings.gridWhitelist,
-                            value = if (snapshot.milletContainsApp) strings.yesLabel else strings.noLabel,
-                            isPositive = snapshot.milletContainsApp,
+                            title = if (snapshot.romProfile.usesMilletTable) {
+                                strings.gridWhitelist
+                            } else {
+                                snapshot.romProfile.oemDisplayName
+                            },
+                            value = if (snapshot.romProfile.usesMilletTable) {
+                                if (snapshot.milletContainsApp) strings.yesLabel else strings.noLabel
+                            } else {
+                                when (snapshot.romProfile.romType) {
+                                    com.xter.fcmxter.system.ChineseRomType.ORIGINOS_FUNTOUCH -> "PEM/Keep-Alive"
+                                    com.xter.fcmxter.system.ChineseRomType.COLOROS_REALME -> "Athena/Keep-Alive"
+                                    else -> "Keep-Alive"
+                                }
+                            },
+                            isPositive = if (snapshot.romProfile.usesMilletTable) {
+                                snapshot.milletContainsApp
+                            } else {
+                                snapshot.isBackgroundReady || snapshot.persistentNotificationActive
+                            },
                             modifier = Modifier.weight(1f)
                         )
                         StatusGridTile(
@@ -293,13 +309,25 @@ fun DeviceScreen(
                     ) {
                         StatusGridTile(
                             title = strings.gridGmsItems,
-                            value = if (snapshot.requiredGmsItemsReady) {
+                            value = if (!snapshot.romProfile.usesMilletTable) {
+                                when (snapshot.romProfile.romType) {
+                                    com.xter.fcmxter.system.ChineseRomType.ORIGINOS_FUNTOUCH -> "OriginOS • PEM/Keep-Alive"
+                                    com.xter.fcmxter.system.ChineseRomType.COLOROS_REALME -> "ColorOS • Athena/Keep-Alive"
+                                    else -> "${snapshot.romProfile.oemDisplayName} • Keep-Alive"
+                                }
+                            } else if (snapshot.requiredGmsItemsReady) {
                                 strings.gmsLocationProtectedStatus
                             } else {
                                 "${snapshot.coreGmsMatchedCount}/${snapshot.coreGmsTotalCount}"
                             },
                             isPositive = snapshot.requiredGmsItemsReady,
-                            onClick = { showMilletPreview = true },
+                            onClick = {
+                                if (snapshot.romProfile.usesMilletTable) {
+                                    showMilletPreview = true
+                                } else {
+                                    onOpenOemBackgroundPower()
+                                }
+                            },
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("device_gms_location_tile")

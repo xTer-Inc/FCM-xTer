@@ -181,6 +181,12 @@ object ChineseRomEngine {
             ChineseRomType.ORIGINOS_FUNTOUCH -> listOf(
                 Intent().apply {
                     component = ComponentName(
+                        "com.vivo.permissionmanager",
+                        "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"
+                    )
+                },
+                Intent().apply {
+                    component = ComponentName(
                         "com.vivo.abe",
                         "com.vivo.abe.third.ThirdAppBgPowerActivity"
                     )
@@ -197,8 +203,15 @@ object ChineseRomEngine {
                         "com.vivo.applicationbehaviorengine.ui.ExcessivePowerManagerActivity"
                     )
                 },
+                Intent().apply {
+                    component = ComponentName(
+                        "com.iqoo.secure",
+                        "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity"
+                    )
+                },
                 context.packageManager.getLaunchIntentForPackage("com.vivo.abe"),
                 context.packageManager.getLaunchIntentForPackage("com.iqoo.powersaving"),
+                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                     data = Uri.parse("package:${SystemProtectionHelper.GMS_PACKAGE}")
                 }
@@ -218,12 +231,14 @@ object ChineseRomEngine {
                     )
                 },
                 context.packageManager.getLaunchIntentForPackage("com.oplus.battery"),
+                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                     data = Uri.parse("package:${SystemProtectionHelper.GMS_PACKAGE}")
                 }
             ).filterNotNull()
 
             ChineseRomType.GENERIC_ANDROID -> listOf(
+                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                     data = Uri.parse("package:${SystemProtectionHelper.GMS_PACKAGE}")
                 }
@@ -269,17 +284,25 @@ object ChineseRomEngine {
                         "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager"
                     )
                 },
+                Intent().apply {
+                    component = ComponentName(
+                        "com.iqoo.secure",
+                        "com.iqoo.secure.ui.phoneoptimize.BgStartUpManagerActivity"
+                    )
+                },
                 context.packageManager.getLaunchIntentForPackage("com.vivo.permissionmanager"),
+                context.packageManager.getLaunchIntentForPackage("com.iqoo.secure"),
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                     data = Uri.parse("package:${context.packageName}")
-                }
+                },
+                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
             ).filterNotNull()
 
             ChineseRomType.COLOROS_REALME -> listOf(
                 Intent().apply {
                     component = ComponentName(
-                        "com.oplus.battery",
-                        "com.oplus.powermanager.fuelgaue.PowerControlActivity"
+                        "com.coloros.safecenter",
+                        "com.coloros.safecenter.permission.startup.StartupAppListActivity"
                     )
                 },
                 Intent().apply {
@@ -290,8 +313,8 @@ object ChineseRomEngine {
                 },
                 Intent().apply {
                     component = ComponentName(
-                        "com.coloros.safecenter",
-                        "com.coloros.safecenter.permission.startup.StartupAppListActivity"
+                        "com.oplus.safecenter",
+                        "com.oplus.safecenter.permission.startup.StartupAppListActivity"
                     )
                 },
                 Intent().apply {
@@ -300,16 +323,25 @@ object ChineseRomEngine {
                         "com.oppo.safe.permission.startup.StartupAppListActivity"
                     )
                 },
+                Intent().apply {
+                    component = ComponentName(
+                        "com.oplus.battery",
+                        "com.oplus.powermanager.fuelgaue.PowerControlActivity"
+                    )
+                },
                 context.packageManager.getLaunchIntentForPackage("com.coloros.safecenter"),
+                context.packageManager.getLaunchIntentForPackage("com.oplus.battery"),
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                     data = Uri.parse("package:${context.packageName}")
-                }
+                },
+                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
             ).filterNotNull()
 
             ChineseRomType.GENERIC_ANDROID -> listOf(
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                     data = Uri.parse("package:${context.packageName}")
-                }
+                },
+                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
             )
         }
 

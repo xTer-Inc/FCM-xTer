@@ -17,8 +17,8 @@ android {
     minSdk = 24
     //noinspection ExpiredTargetSdkVersion
     targetSdk = 22
-    versionCode = 1221
-    versionName = "1.2.21"
+    versionCode = 1222
+    versionName = "1.2.22"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

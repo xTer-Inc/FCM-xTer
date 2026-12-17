@@ -46,10 +46,12 @@ class ProtectionSyncWorker(
         val canAutoMaintain = SystemProtectionHelper.isBatteryOptimizationIgnored(applicationContext) &&
             SystemProtectionHelper.hasWriteSettings(applicationContext)
         if (prefs.autoProtectionEnabled || canAutoMaintain) {
-            SystemProtectionHelper.writeMilletWhitelist(
-                applicationContext,
-                prefs.selectedPackages
-            )
+            if (com.xter.fcmxter.system.ChineseRomEngine.detectRomProfile().usesMilletTable) {
+                SystemProtectionHelper.writeMilletWhitelist(
+                    applicationContext,
+                    prefs.selectedPackages
+                )
+            }
             SystemProtectionHelper.wakeFcmAndProbeMtalk(applicationContext)
         }
         val keepAliveEnabled = PreferencesRepository.isKeepAliveEnabledSync(applicationContext) ||

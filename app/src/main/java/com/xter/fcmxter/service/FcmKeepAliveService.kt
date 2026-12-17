@@ -217,6 +217,7 @@ class FcmKeepAliveService : Service() {
     }
 
     private fun registerMilletObserver() {
+        if (!com.xter.fcmxter.system.ChineseRomEngine.detectRomProfile().usesMilletTable) return
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean, uri: Uri?) {
                 super.onChange(selfChange, uri)
@@ -253,10 +254,12 @@ class FcmKeepAliveService : Service() {
 
     private suspend fun enforceProtectionAndWake() {
         val prefs = preferencesRepository.preferencesFlow.first()
-        SystemProtectionHelper.writeMilletWhitelist(
-            applicationContext,
-            prefs.selectedPackages
-        )
+        if (com.xter.fcmxter.system.ChineseRomEngine.detectRomProfile().usesMilletTable) {
+            SystemProtectionHelper.writeMilletWhitelist(
+                applicationContext,
+                prefs.selectedPackages
+            )
+        }
         val result = SystemProtectionHelper.wakeFcmAndProbeMtalk(applicationContext)
         val now = SystemClock.elapsedRealtime()
         if (!result.mtalkReachable &&

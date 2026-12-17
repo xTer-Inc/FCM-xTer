@@ -20,6 +20,7 @@ import com.xter.fcmxter.setedit.SetEditSettingsHelper
 import com.xter.fcmxter.setedit.SettingItem
 import com.xter.fcmxter.setedit.SettingTable
 import kotlinx.coroutines.delay
+import com.xter.fcmxter.system.ChineseRomEngine
 import com.xter.fcmxter.system.DeviceProtectionSnapshot
 import com.xter.fcmxter.system.FcmReconnectLiveStatus
 import com.xter.fcmxter.system.FcmWakeResult
@@ -189,6 +190,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
 
     private fun registerMilletContentObserver() {
         val app = getApplication<Application>()
+        if (!ChineseRomEngine.detectRomProfile().usesMilletTable) return
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean, uri: Uri?) {
                 super.onChange(selfChange, uri)
@@ -225,6 +227,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun autoMergeMilletIfPermitted() {
+        if (!ChineseRomEngine.detectRomProfile().usesMilletTable) return
         viewModelScope.launch {
             val app = getApplication<Application>()
             val result = withContext(Dispatchers.IO) {
@@ -243,6 +246,15 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
                 refreshSnapshot()
             }
         }
+    }
+
+    fun maybeTriggerFirstLaunchNonXiaomiWriteSettings() {
+        val app = getApplication<Application>()
+        if (SystemProtectionHelper.isXiaomiDevice()) return
+        if (SystemProtectionHelper.hasWriteSettings(app)) return
+        if (PreferencesRepository.hasShownNonXiaomiWritePromptSync(app)) return
+        PreferencesRepository.setShownNonXiaomiWritePromptSync(app, true)
+        SystemProtectionHelper.openManageWriteSettings(app)
     }
 
     fun onAppResumed() {
@@ -585,10 +597,14 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
             prefsRepo.setAutoProtectionEnabled(enabled)
             val app = getApplication<Application>()
             if (enabled) {
-                SystemProtectionHelper.writeMilletWhitelist(
-                    app,
-                    preferences.value.selectedPackages
-                )
+                if (ChineseRomEngine.detectRomProfile().usesMilletTable) {
+                    withContext(Dispatchers.IO) {
+                        SystemProtectionHelper.writeMilletWhitelist(
+                            app,
+                            preferences.value.selectedPackages
+                        )
+                    }
+                }
                 ProtectionSyncWorker.schedule(app)
             } else {
                 ProtectionSyncWorker.cancel(app)
@@ -691,6 +707,28 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     fun enforceProtectionNow() {
         viewModelScope.launch {
             val app = getApplication<Application>()
+            val romProfile = ChineseRomEngine.detectRomProfile()
+            val str = currentStrings()
+
+            if (!romProfile.usesMilletTable) {
+                val canWrite = SystemProtectionHelper.hasWriteSettings(app)
+                if (!canWrite) {
+                    openManageWriteSettings()
+                    _events.emit(str.heroNeedsAttentionDesc)
+                    return@launch
+                }
+                val wakeResult = SystemProtectionHelper.wakeFcmAndProbeMtalk(app)
+                _mtalkWakeResult.value = wakeResult
+                refreshSnapshot()
+                val msg = if (wakeResult.mtalkReachable) {
+                    "${romProfile.oemDisplayName} • ${str.mtalkReachableStatus(wakeResult.latencyMs)}"
+                } else {
+                    "${romProfile.oemDisplayName} • Keep-Alive OK"
+                }
+                _events.emit(msg)
+                return@launch
+            }
+
             val canWrite = SystemProtectionHelper.canSelfMaintainWhitelist(app)
 
             withContext(Dispatchers.IO) {
@@ -716,7 +754,6 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
             _mtalkWakeResult.value = wakeResult
             refreshSnapshot()
 
-            val str = currentStrings()
             if (verifiedAfterDelay.allCoreVerified) {
                 val msg = if (wakeResult.mtalkReachable) {
                     "${str.protectNowSuccessToast} • ${str.mtalkReachableStatus(wakeResult.latencyMs)}"

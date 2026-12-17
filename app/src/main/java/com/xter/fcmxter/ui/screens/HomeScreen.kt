@@ -344,7 +344,11 @@ private fun FcmDiagnosticsCard(
     val romProfile = snapshot.romProfile
     val coreMatched = gmsStatus.coreGmsMatchedCount
     val coreTotal = gmsStatus.coreGmsTotalCount.coerceAtLeast(5)
-    val locationGreen = gmsStatus.gmsWhitelistedInMillet && coreMatched == coreTotal
+    val locationGreen = if (romProfile.usesMilletTable) {
+        gmsStatus.gmsWhitelistedInMillet && coreMatched == coreTotal
+    } else {
+        gmsStatus.gmsInstalled && (snapshot.isBackgroundReady || snapshot.persistentNotificationActive)
+    }
 
     LiquidGlassCard(
         elevated = true,
@@ -436,13 +440,21 @@ private fun FcmDiagnosticsCard(
                 )
                 StatusBadgePill(
                     icon = if (locationGreen) Icons.Filled.CheckCircle else Icons.Filled.MyLocation,
-                    label = if (locationGreen) {
+                    label = if (!romProfile.usesMilletTable) {
+                        when (romProfile.romType) {
+                            ChineseRomType.ORIGINOS_FUNTOUCH -> "OriginOS • PEM/Keep-Alive"
+                            ChineseRomType.COLOROS_REALME -> "ColorOS • Athena/Keep-Alive"
+                            else -> "${romProfile.oemDisplayName} • Keep-Alive"
+                        }
+                    } else if (locationGreen) {
                         strings.gmsLocationProtectedBadge
                     } else {
                         strings.gmsLocationMissingBadge(coreMatched, coreTotal)
                     },
                     color = if (locationGreen) palette.statusGreen else palette.statusAmber,
-                    onClick = onInspectMillet,
+                    onClick = {
+                        if (romProfile.usesMilletTable) onInspectMillet() else onOpenOemBackgroundPower()
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .testTag("home_gms_location_badge")
@@ -475,6 +487,8 @@ private fun FcmDiagnosticsCard(
                     icon = if (snapshot.writeSettingsGranted) Icons.Filled.Shield else Icons.Filled.Tune,
                     label = if (snapshot.writeSettingsGranted) {
                         strings.reconnectShizukuActiveBadge
+                    } else if (!romProfile.usesMilletTable) {
+                        strings.setupWriteSettingsButton
                     } else {
                         strings.gmsWhitelistedLabel(gmsStatus.totalWhitelistedCount)
                     },

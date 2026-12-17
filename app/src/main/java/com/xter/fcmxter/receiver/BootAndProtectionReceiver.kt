@@ -24,12 +24,14 @@ class BootAndProtectionReceiver : BroadcastReceiver() {
                 try {
                     val appCtx = context.applicationContext
                     val prefs = PreferencesRepository(appCtx).preferencesFlow.first()
-                    try {
-                        com.xter.fcmxter.setedit.SetEditSettingsHelper.writeMilletWhitelist(
-                            appCtx,
-                            prefs.selectedPackages
-                        )
-                    } catch (_: Throwable) {
+                    if (com.xter.fcmxter.system.ChineseRomEngine.detectRomProfile().usesMilletTable) {
+                        try {
+                            com.xter.fcmxter.setedit.SetEditSettingsHelper.writeMilletWhitelist(
+                                appCtx,
+                                prefs.selectedPackages
+                            )
+                        } catch (_: Throwable) {
+                        }
                     }
                     val readyForAutoMaintain = SystemProtectionHelper.isBatteryOptimizationIgnored(appCtx) &&
                         SystemProtectionHelper.canSelfMaintainWhitelist(appCtx)

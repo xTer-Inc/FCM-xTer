@@ -98,7 +98,11 @@ data class DeviceProtectionSnapshot(
     )
 ) {
     val isBackgroundReady: Boolean
-        get() = batteryOptimizationIgnored || (fcmZeroAutostartGranted && milletContainsApp)
+        get() = batteryOptimizationIgnored || if (romProfile.usesMilletTable) {
+            fcmZeroAutostartGranted && milletContainsApp
+        } else {
+            persistentNotificationActive
+        }
 
     val isOverallProtected: Boolean
         get() = if (romProfile.usesMilletTable) {
@@ -512,15 +516,28 @@ object SystemProtectionHelper {
         persistentNotificationActive: Boolean
     ): DeviceProtectionSnapshot {
         val romProfile = ChineseRomEngine.detectRomProfile()
-        val rawMillet = readMilletNoRestrict(context)
-        val entries = parseMilletPackages(rawMillet).toSet()
+        val usesMillet = romProfile.usesMilletTable
+        val rawMillet = if (usesMillet) readMilletNoRestrict(context) else ""
+        val entries = if (usesMillet) parseMilletPackages(rawMillet).toSet() else emptySet()
         val batteryIgnored = isBatteryOptimizationIgnored(context)
-        val milletContainsApp = entries.contains(APP_PACKAGE)
-        val fcmZeroWhitelisted = milletContainsApp || batteryIgnored
-        val (autostartSupported, autostartGranted) = checkMiuiAutostart(context)
+        val milletContainsApp = usesMillet && entries.contains(APP_PACKAGE)
+        val fcmZeroWhitelisted = if (usesMillet) {
+            milletContainsApp || batteryIgnored
+        } else {
+            batteryIgnored || persistentNotificationActive
+        }
+        val (autostartSupported, autostartGranted) = if (usesMillet) {
+            checkMiuiAutostart(context)
+        } else {
+            false to false
+        }
         val gmsStatus = checkGmsAndLocationStatus(context, romProfile, entries, rawMillet)
-        val writeSettings = hasWriteSettings(context) ||
-            (isLegacyWriteSettingsTarget(context) && gmsStatus.gmsWhitelistedInMillet)
+        val writeSettings = if (usesMillet) {
+            hasWriteSettings(context) ||
+                (isLegacyWriteSettingsTarget(context) && gmsStatus.gmsWhitelistedInMillet)
+        } else {
+            hasWriteSettings(context)
+        }
         val selfMaint = writeSettings || hasWriteSecureSettings(context)
 
         return DeviceProtectionSnapshot(
@@ -854,22 +871,37 @@ object SystemProtectionHelper {
         val findMyDeviceReady = runCatching { pm.getPackageInfo(ADM_PACKAGE, 0) != null }.getOrDefault(false)
         val systemLocationEnabled = isSystemLocationEnabled(context)
 
-        val liveRaw = rawMilletOverride ?: readMilletNoRestrict(context)
-        val packages = parsedEntries?.toList() ?: parseMilletPackages(liveRaw)
+        val usesMillet = romProfile.usesMilletTable
+        val liveRaw = if (usesMillet) (rawMilletOverride ?: readMilletNoRestrict(context)) else ""
+        val packages = if (usesMillet) {
+            parsedEntries?.toList() ?: parseMilletPackages(liveRaw)
+        } else {
+            emptyList()
+        }
         val packageSet = packages.toSet()
-        val hasGmsPersistent = packageSet.contains(GMS_PERSISTENT_PACKAGE)
-        val hasLocationFused = packageSet.contains(FUSED_LOCATION_PACKAGE) &&
+        val hasGmsPersistent = usesMillet && packageSet.contains(GMS_PERSISTENT_PACKAGE)
+        val hasLocationFused = usesMillet &&
+            packageSet.contains(FUSED_LOCATION_PACKAGE) &&
             packageSet.contains(LOCATION_PACKAGE)
-        val coreGmsMatchedCount = CORE_GMS_LOCATION_PACKAGES.count { packageSet.contains(it) }
-        val appPackageWhitelisted = packageSet.contains(APP_PACKAGE)
-        val allFiveCorePresent = coreGmsMatchedCount == CORE_GMS_LOCATION_PACKAGES.size
+        val coreGmsMatchedCount = if (usesMillet) {
+            CORE_GMS_LOCATION_PACKAGES.count { packageSet.contains(it) }
+        } else {
+            0
+        }
+        val appPackageWhitelisted = usesMillet && packageSet.contains(APP_PACKAGE)
+        val allFiveCorePresent = usesMillet && coreGmsMatchedCount == CORE_GMS_LOCATION_PACKAGES.size
+        val gmsReadyForRom = if (usesMillet) {
+            allFiveCorePresent
+        } else {
+            gmsInstalled && locationProviderReady
+        }
 
         return GmsDiagnosticStatus(
             gmsInstalled = gmsInstalled,
             gsfInstalled = gsfInstalled,
             locationProviderReady = locationProviderReady,
             findMyDeviceReady = findMyDeviceReady,
-            gmsWhitelistedInMillet = allFiveCorePresent,
+            gmsWhitelistedInMillet = gmsReadyForRom,
             totalWhitelistedCount = packages.size,
             gmsPersistentWhitelisted = hasGmsPersistent,
             locationFusedWhitelisted = hasLocationFused,

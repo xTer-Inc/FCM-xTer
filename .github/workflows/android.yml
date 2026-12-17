@@ -36,19 +36,19 @@ jobs:
         run: ./gradlew assembleDebug
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-xTer-v1.2.21.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-xTer-v1.2.22.apk
 
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.21.${{ github.run_number }}
-          name: FCM xTer v1.2.21 (Build ${{ github.run_number }})
+          tag_name: v1.2.22.${{ github.run_number }}
+          name: FCM xTer v1.2.22 (Build ${{ github.run_number }})
           body: |
-            ### Có gì mới trong FCM xTer v1.2.21:
-            - **Thấu kính Giọt nước Liquid Glass thực thụ (lấy cảm hứng từ `SilentEaves/LiquidGlass-Cpp`):**
-              1. **Hình dáng Capsule & 2 trạng thái quang học:** Khi nghỉ là viên kính mờ gọn gàng; khi nhấn giữ và trượt ngang sẽ nở thành thấu kính giọt nước nổi (`scaleX ≈ 1.15f`, `scaleY ≈ 1.22f`) bám theo ngón tay mượt mà với vật lý lò xo (`dampingRatio = 0.78f`).
-              2. **Tâm trong suốt & Khúc xạ viền cong:** Giữ vùng tâm trong vắt để icon/chữ sắc nét, tạo viền `EdgeLight` ánh sáng phản chiếu, tán sắc xanh băng/tím nhẹ ở mép ngoài và bóng lõm 3D bên trong, đồng thời **phóng đại động icon dưới tâm thấu kính (`~1.15x`)** và hỗ trợ **shader khúc xạ AGSL** trên Android 13+ (tự động tắt khi nghỉ).
-              3. **Thả tay mới chuyển tab:** Xem trước và phóng đại tab đang trỏ khi kéo trượt, chỉ chuyển màn hình khi nhấc ngón tay.
-            - **Mượt mà không giật lag trên mọi màn hình (60Hz–144Hz):** Cập nhật hoàn toàn trong pha vẽ GPU (`graphicsLayer` & `drawWithCache`) với **0 recomposition**, lưu cache trạng thái từng tab và chạy toàn bộ truy vấn `PackageManager` / `Settings.System` trên `Dispatchers.IO`.
-            - **Giữ nguyên lõi ổn định v1.2.20:** Bảo vệ VPN ngoài đang chạy (`isExternalVpnActive`), `targetSdk = 22`, trình cài đặt OTA không chặn, `ScreenReceiver` (`USER_PRESENT`, `BOOT_COMPLETED`), và `SetEditSettingsHelper` `5/5` GMS & Vị trí.
-          files: FCM-xTer-v1.2.21.apk
+            ### Có gì mới trong FCM xTer v1.2.22:
+            - **Nhận diện đa ROM chuẩn xác (chỉ dùng `MILLET_NO_RESTRICT_APP` trên Xiaomi):**
+              1. **Xiaomi / Redmi / POCO (HyperOS / MIUI):** Giữ nguyên cơ chế ghi & tự phục hồi `MILLET_NO_RESTRICT_APP` (`5/5` GMS & Vị trí) qua `ScreenReceiver` như cũ.
+              2. **Vivo / iQOO (OriginOS) & OPPO / OnePlus / Realme (ColorOS / Realme UI):** Không ép đọc/ghi hay báo lỗi `MILLET_NO_RESTRICT_APP`, hiển thị đúng trạng thái theo ROM (`OriginOS • PEM/Keep-Alive`, `ColorOS • Athena/Keep-Alive`).
+            - **Khắc phục xin quyền lần đầu trên Vivo/iQOO OriginOS:** Tự động mở `ACTION_MANAGE_WRITE_SETTINGS` một lần duy nhất (không lặp vô hạn) khi chưa cấp quyền sửa hệ thống, có fallback an toàn sang Chi tiết ứng dụng.
+            - **Lối tắt Tự khởi chạy & Pin nền theo từng ROM:** Cập nhật danh sách Intent ưu tiên cho OriginOS (`BgStartUpManagerActivity`, `AddWhiteListActivity`) và ColorOS (`StartupAppListActivity`, `com.oplus.battery`) kèm fallback an toàn.
+            - **Giữ nguyên 100% giao diện Liquid Glass v1.2.21:** Thanh điều hướng thấu kính giọt nước mượt mà `60Hz–144Hz`, bảo vệ VPN ngoài đang kết nối, `targetSdk = 22` và trình cài đặt OTA không chặn.
+          files: FCM-xTer-v1.2.22.apk

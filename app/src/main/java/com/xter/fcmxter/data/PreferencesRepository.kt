@@ -98,6 +98,7 @@ class PreferencesRepository(private val context: Context) {
     companion object {
         private const val KEEPALIVE_PREFS_NAME = "fcm_xter_keepalive_prefs"
         const val KEY_KEEP_ALIVE_ENABLED = "keep_alive_enabled"
+        private const val KEY_NON_XIAOMI_WRITE_PROMPT_SHOWN = "non_xiaomi_write_prompt_shown"
 
         fun isKeepAliveEnabledSync(context: Context): Boolean {
             return context.applicationContext
@@ -110,6 +111,20 @@ class PreferencesRepository(private val context: Context) {
                 .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putBoolean(KEY_KEEP_ALIVE_ENABLED, enabled)
+                .commit()
+        }
+
+        fun hasShownNonXiaomiWritePromptSync(context: Context): Boolean {
+            return context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_NON_XIAOMI_WRITE_PROMPT_SHOWN, false)
+        }
+
+        fun setShownNonXiaomiWritePromptSync(context: Context, shown: Boolean) {
+            context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_NON_XIAOMI_WRITE_PROMPT_SHOWN, shown)
                 .commit()
         }
     }

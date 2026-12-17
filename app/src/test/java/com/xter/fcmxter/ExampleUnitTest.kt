@@ -218,6 +218,7 @@ class ExampleUnitTest {
 
     @Test
     fun `github ota semver comparator detects newer releases and ignores same build suffixes`() {
+        assertTrue(GitHubUpdateManager.isNewerVersion("v1.2.22.1", "1.2.21"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.2.21.1", "1.2.20"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.2.20.1", "1.2.19"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.2.19.1", "1.2.18"))
@@ -229,9 +230,9 @@ class ExampleUnitTest {
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.0.27", "1.0.26"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.0.3", "1.0.2"))
         assertTrue(GitHubUpdateManager.isNewerVersion("2.0.0", "1.0.2"))
-        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.21", "1.2.21"))
-        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.21.42", "1.2.21"))
-        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.20", "1.2.21"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.22", "1.2.22"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.22.42", "1.2.22"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.21", "1.2.22"))
         assertEquals(FontFamily.SansSerif, com.xter.fcmxter.ui.theme.AppTypography.bodyMedium.fontFamily)
         assertEquals(FontFamily.SansSerif, com.xter.fcmxter.ui.theme.AppTypography.titleLarge.fontFamily)
         assertEquals(6, SystemProtectionHelper.MANDATORY_CORE_MILLET_PACKAGES.size)
@@ -321,5 +322,27 @@ class ExampleUnitTest {
         val missingBatteryAndAutostart = protected.copy(batteryOptimizationIgnored = false)
         assertFalse(missingBatteryAndAutostart.isBackgroundReady)
         assertFalse(missingBatteryAndAutostart.isOverallProtected)
+
+        val originOsProfile = ChineseRomEngine.classifyRom(
+            manufacturer = "vivo",
+            brand = "iQOO",
+            vivoProp = "OriginOS 5"
+        )
+        val originOsProtected = DeviceProtectionSnapshot(
+            fcmZeroWhitelisted = true,
+            milletContainsApp = false,
+            fcmZeroAutostartGranted = false,
+            autostartCheckSupported = false,
+            selfMaintenanceGranted = true,
+            writeSettingsGranted = true,
+            batteryOptimizationIgnored = false,
+            automaticProtectionEnabled = true,
+            requiredGmsItemsReady = true,
+            persistentNotificationActive = true,
+            rawMilletNoRestrict = "",
+            romProfile = originOsProfile
+        )
+        assertTrue(originOsProtected.isBackgroundReady)
+        assertTrue(originOsProtected.isOverallProtected)
     }
 }
