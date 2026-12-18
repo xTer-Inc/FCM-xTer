@@ -1,11 +1,16 @@
 package com.xter.fcmxter.cloud
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.hardware.display.DisplayManager
+import android.location.Geocoder
+import android.location.Location
+import android.location.LocationManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Environment
@@ -16,6 +21,8 @@ import android.view.Display
 import android.view.WindowManager
 import androidx.annotation.Keep
 import androidx.compose.runtime.Immutable
+import androidx.core.content.ContextCompat
+import com.xter.fcmxter.system.ChineseRomEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -32,6 +39,9 @@ data class DeviceHardwareSpecs(
     val brand: String = Build.BRAND.orEmpty(),
     val model: String = Build.MODEL.orEmpty(),
     val deviceCodeName: String = Build.DEVICE.orEmpty(),
+    val deviceDisplayName: String = "",
+    val deviceRegionModel: String = "",
+    val romFullVersion: String = "",
     val androidVersion: String = Build.VERSION.RELEASE.orEmpty(),
     val sdkInt: Int = Build.VERSION.SDK_INT,
     val securityPatch: String = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -56,7 +66,12 @@ data class DeviceHardwareSpecs(
     val batteryCharging: Boolean = false,
     val batteryTempC: Double = 0.0,
     val batteryVoltageMv: Int = 0,
-    val batteryTech: String = ""
+    val batteryTech: String = "",
+    val locationLat: Double? = null,
+    val locationLng: Double? = null,
+    val locationAddress: String = "",
+    val locationUpdatedAtMs: Long = 0L,
+    val locationText: String = ""
 )
 
 object DeviceSpecsCollector {
@@ -96,6 +111,9 @@ object DeviceSpecsCollector {
         val storage = collectStorage()
         val display = collectDisplay(appContext)
         val battery = collectBattery(appContext)
+        val romProfile = ChineseRomEngine.detectRomProfile()
+        val (displayName, regionModel) = ChineseRomEngine.resolveDeviceDisplayAndRegion(appContext)
+        val location = collectLocationSnapshot(appContext)
 
         DeviceHardwareSpecs(
             deviceId = deviceId,
@@ -103,6 +121,9 @@ object DeviceSpecsCollector {
             brand = Build.BRAND.orEmpty().trim(),
             model = Build.MODEL.orEmpty().trim(),
             deviceCodeName = Build.DEVICE.orEmpty().trim(),
+            deviceDisplayName = displayName,
+            deviceRegionModel = regionModel,
+            romFullVersion = romProfile.romVersionLabel,
             androidVersion = Build.VERSION.RELEASE.orEmpty().trim(),
             sdkInt = Build.VERSION.SDK_INT,
             securityPatch = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -127,7 +148,12 @@ object DeviceSpecsCollector {
             batteryCharging = battery.isCharging,
             batteryTempC = battery.tempC,
             batteryVoltageMv = battery.voltageMv,
-            batteryTech = battery.tech
+            batteryTech = battery.tech,
+            locationLat = location.lat,
+            locationLng = location.lng,
+            locationAddress = location.address,
+            locationUpdatedAtMs = location.updatedAtMs,
+            locationText = location.displayText
         )
     }
 
@@ -261,21 +287,84 @@ object DeviceSpecsCollector {
         }
     }
 
+    private val SOC_MARKETING_MAP: Map<String, String> = mapOf(
+        "SM8750" to "Snapdragon 8 Elite",
+        "SUN" to "Snapdragon 8 Elite",
+        "SM8650" to "Snapdragon 8 Gen 3",
+        "PINEAPPLE" to "Snapdragon 8 Gen 3",
+        "SM8635" to "Snapdragon 8s Gen 3",
+        "CLIFFS" to "Snapdragon 8s Gen 3",
+        "SM8550" to "Snapdragon 8 Gen 2",
+        "KALAMA" to "Snapdragon 8 Gen 2",
+        "SM8475" to "Snapdragon 8+ Gen 1",
+        "CAPE" to "Snapdragon 8+ Gen 1",
+        "SM8450" to "Snapdragon 8 Gen 1",
+        "TARO" to "Snapdragon 8 Gen 1",
+        "SM7675" to "Snapdragon 7+ Gen 3",
+        "SM7550" to "Snapdragon 7 Gen 3",
+        "CROW" to "Snapdragon 7 Gen 3",
+        "SM7475" to "Snapdragon 7+ Gen 2",
+        "SM7435" to "Snapdragon 7s Gen 2",
+        "PARROT" to "Snapdragon 6 Gen 1 / 7s Gen 2",
+        "SM8350" to "Snapdragon 888",
+        "SM8250" to "Snapdragon 865 / 870",
+        "MT6991" to "Dimensity 9400",
+        "MT6989" to "Dimensity 9300",
+        "MT6985" to "Dimensity 9200",
+        "MT6983" to "Dimensity 9000",
+        "MT6897" to "Dimensity 8300",
+        "MT6896" to "Dimensity 8200",
+        "MT6895" to "Dimensity 8100",
+        "MT6878" to "Dimensity 7300"
+    )
+
+    fun formatSocName(
+        socVendor: String,
+        socModel: String,
+        boardProp: String,
+        cpuInfoHw: String,
+        hardwareFallback: String
+    ): String {
+        val rawCombined = listOf(socVendor.trim(), socModel.trim())
+            .filter { it.isNotBlank() && !it.equals("unknown", ignoreCase = true) }
+            .joinToString(" ")
+            .ifBlank { boardProp.trim() }
+            .ifBlank { cpuInfoHw.trim() }
+            .ifBlank { hardwareFallback.trim() }
+
+        val searchPool = listOf(socModel, boardProp, cpuInfoHw, rawCombined)
+        for (candidate in searchPool) {
+            val upper = candidate.trim().uppercase(Locale.ROOT)
+            if (upper.isBlank()) continue
+            val matchedEntry = SOC_MARKETING_MAP.entries.firstOrNull { (code, _) ->
+                upper == code || upper.contains(code)
+            }
+            if (matchedEntry != null) {
+                val rawTag = rawCombined.ifBlank { matchedEntry.key }
+                return if (rawTag.contains(matchedEntry.value, ignoreCase = true)) {
+                    rawTag
+                } else {
+                    "${matchedEntry.value} ($rawTag)"
+                }
+            }
+        }
+        return rawCombined
+    }
+
     private fun collectSocName(): String {
-        val socVendorAndModel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            listOf(Build.SOC_MANUFACTURER.orEmpty().trim(), Build.SOC_MODEL.orEmpty().trim())
-                .filter { it.isNotBlank() && !it.equals("unknown", ignoreCase = true) }
-                .joinToString(" ")
+        val socVendor = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Build.SOC_MANUFACTURER.orEmpty().trim()
         } else {
             ""
         }
-        if (socVendorAndModel.isNotBlank()) return socVendorAndModel
-
+        val socModel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Build.SOC_MODEL.orEmpty().trim()
+        } else {
+            ""
+        }
         val boardProp = getSystemPropertySafe("ro.board.platform")
             .ifBlank { getSystemPropertySafe("ro.hardware.chipname") }
             .ifBlank { getSystemPropertySafe("ro.mediatek.platform") }
-        if (boardProp.isNotBlank()) return boardProp
-
         val cpuInfoHw = runCatching {
             File("/proc/cpuinfo").takeIf { it.canRead() }?.useLines { lines ->
                 lines.firstOrNull { it.startsWith("Hardware", ignoreCase = true) }
@@ -283,10 +372,86 @@ object DeviceSpecsCollector {
                     ?.trim()
             }
         }.getOrNull().orEmpty()
-        if (cpuInfoHw.isNotBlank()) return cpuInfoHw
-
-        return Build.HARDWARE.orEmpty().ifBlank { Build.BOARD.orEmpty() }
+        val fallback = Build.HARDWARE.orEmpty().ifBlank { Build.BOARD.orEmpty() }
             .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() }
+
+        return formatSocName(
+            socVendor = socVendor,
+            socModel = socModel,
+            boardProp = boardProp,
+            cpuInfoHw = cpuInfoHw,
+            hardwareFallback = fallback
+        )
+    }
+
+    fun hasLocationPermission(context: Context): Boolean {
+        val fine = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val coarse = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        return fine || coarse
+    }
+
+    private data class LocationSnapshot(
+        val lat: Double? = null,
+        val lng: Double? = null,
+        val address: String = "",
+        val updatedAtMs: Long = 0L,
+        val displayText: String = ""
+    )
+
+    @SuppressLint("MissingPermission")
+    @Suppress("DEPRECATION")
+    private fun collectLocationSnapshot(context: Context): LocationSnapshot {
+        if (!hasLocationPermission(context)) {
+            return LocationSnapshot()
+        }
+        return runCatching {
+            val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+                ?: return@runCatching LocationSnapshot()
+
+            val providers = listOfNotNull(
+                LocationManager.GPS_PROVIDER,
+                LocationManager.NETWORK_PROVIDER,
+                LocationManager.PASSIVE_PROVIDER
+            )
+            var bestLocation: Location? = null
+            for (provider in providers) {
+                val candidate = runCatching { lm.getLastKnownLocation(provider) }.getOrNull() ?: continue
+                if (bestLocation == null || candidate.time > bestLocation.time) {
+                    bestLocation = candidate
+                }
+            }
+            val loc = bestLocation ?: return@runCatching LocationSnapshot()
+
+            val addressLine = runCatching {
+                if (!Geocoder.isPresent()) return@runCatching ""
+                val geocoder = Geocoder(context, Locale.getDefault())
+                val results = geocoder.getFromLocation(loc.latitude, loc.longitude, 1)
+                val addr = results?.firstOrNull() ?: return@runCatching ""
+                listOfNotNull(
+                    addr.subAdminArea?.takeIf { it.isNotBlank() },
+                    addr.adminArea?.takeIf { it.isNotBlank() },
+                    addr.countryName?.takeIf { it.isNotBlank() }
+                ).distinct().joinToString(", ").ifBlank {
+                    addr.getAddressLine(0).orEmpty()
+                }
+            }.getOrDefault("")
+
+            val coords = String.format(Locale.US, "%.4f, %.4f", loc.latitude, loc.longitude)
+            val display = if (addressLine.isNotBlank()) "$addressLine ($coords)" else coords
+            LocationSnapshot(
+                lat = loc.latitude,
+                lng = loc.longitude,
+                address = addressLine.ifBlank { coords },
+                updatedAtMs = if (loc.time > 0L) loc.time else System.currentTimeMillis(),
+                displayText = display
+            )
+        }.getOrDefault(LocationSnapshot())
     }
 
     private fun getSystemPropertySafe(key: String): String {

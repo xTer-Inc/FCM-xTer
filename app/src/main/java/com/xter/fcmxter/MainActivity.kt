@@ -1,5 +1,6 @@
 package com.xter.fcmxter
 
+import android.Manifest
 import android.app.Activity
 import android.os.Build
 import android.os.Bundle
@@ -30,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -52,6 +54,7 @@ import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.CommonStatusCodes
 import com.xter.fcmxter.cloud.AccessGateStatus
 import com.xter.fcmxter.cloud.CloudConfigParser
+import com.xter.fcmxter.cloud.DeviceSpecsCollector
 import com.xter.fcmxter.cloud.FirebaseCloudRepository
 import com.xter.fcmxter.service.FcmNetworkPulseVpnService
 import com.xter.fcmxter.ui.FcmZeroViewModel
@@ -62,6 +65,7 @@ import com.xter.fcmxter.ui.components.LiquidGlassBottomBar
 import com.xter.fcmxter.ui.components.LiquidGlassTopBar
 import com.xter.fcmxter.ui.components.LiquidMeshBackground
 import com.xter.fcmxter.ui.components.MilletDiagnosticBottomSheet
+import com.xter.fcmxter.ui.components.NotificationCenterSheet
 import com.xter.fcmxter.ui.components.OtaUpdateModalDialog
 import com.xter.fcmxter.ui.getAppStrings
 import com.xter.fcmxter.ui.resolveLanguage
@@ -135,6 +139,15 @@ fun FcmZeroApp(
     val lifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
     var showLanguagePicker by remember { mutableStateOf(false) }
+    var showNotificationsSheet by remember { mutableStateOf(false) }
+    var notificationsInitialTab by remember { mutableIntStateOf(0) }
+    var locationRequestedThisSession by remember { mutableStateOf(false) }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        viewModel.refreshLocationAndHardwareSpecs()
+    }
 
     @Suppress("DEPRECATION")
     val legacySignInLauncher = rememberLauncherForActivityResult(
@@ -305,7 +318,23 @@ fun FcmZeroApp(
     val isMainAppUnlocked = cloudGate.isSignedIn &&
         cloudGate.accessResult.gateStatus == AccessGateStatus.APPROVED
 
-    BackHandler(enabled = isMainAppUnlocked && currentTab != MainTab.Home) {
+    LaunchedEffect(isMainAppUnlocked, locationRequestedThisSession) {
+        if (isMainAppUnlocked && !locationRequestedThisSession) {
+            locationRequestedThisSession = true
+            if (!DeviceSpecsCollector.hasLocationPermission(context)) {
+                locationPermissionLauncher.launch(
+                    arrayOf(
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION
+                    )
+                )
+            } else {
+                viewModel.refreshLocationAndHardwareSpecs()
+            }
+        }
+    }
+
+    BackHandler(enabled = isMainAppUnlocked && currentTab != MainTab.Home && !showNotificationsSheet) {
         viewModel.selectTab(MainTab.Home)
     }
 
@@ -343,8 +372,12 @@ fun FcmZeroApp(
                         strings = strings,
                         accessResult = cloudGate.accessResult,
                         deviceId = hardwareSpecs.deviceId,
+                        deviceRegionModel = hardwareSpecs.deviceRegionModel,
                         userEmail = cloudGate.userProfile?.email.orEmpty(),
                         isChecking = cloudGate.isCheckingAccess,
+                        deviceMessages = cloudGate.deviceMessages,
+                        isSendingMessage = cloudGate.isSendingInboxMessage,
+                        onSendMessage = viewModel::sendDeviceMessage,
                         onRecheckStatus = viewModel::refreshCloudGateAndSync,
                         onSignOut = { viewModel.signOutCloud(context) }
                     )
@@ -373,7 +406,12 @@ fun FcmZeroApp(
                                     appLanguage = currentLang,
                                     isDarkTheme = prefs.isDarkTheme,
                                     onToggleLanguage = { showLanguagePicker = true },
-                                    onToggleTheme = viewModel::toggleTheme
+                                    onToggleTheme = viewModel::toggleTheme,
+                                    unreadNotificationsCount = cloudGate.totalUnreadCount,
+                                    onOpenNotifications = {
+                                        notificationsInitialTab = 0
+                                        showNotificationsSheet = true
+                                    }
                                 )
 
                                 val saveableStateHolder = rememberSaveableStateHolder()
@@ -387,28 +425,19 @@ fun FcmZeroApp(
                                             when (tab) {
                                                 MainTab.Home -> HomeScreen(
                                                     strings = strings,
-                                                    homeState = homeState,
-                                                    snapshot = snapshot,
-                                                    mtalkWakeResult = mtalkWakeResult,
-                                                    reconnectStatus = reconnectStatus,
-                                                    selectedPackages = prefs.selectedPackages,
-                                                    onSearchQueryChange = viewModel::updateSearchQuery,
-                                                    onToggleShowSystemApps = viewModel::toggleShowSystemApps,
-                                                    onTogglePackage = viewModel::togglePackage,
-                                                    onWakeFcmNow = triggerFcmReconnect,
-                                                    onLaunchFcmDiagnostics = viewModel::launchFcmDiagnostics,
-                                                    onOpenGmsBatterySettings = viewModel::openGmsBatterySettings,
-                                                    onOpenOemAutostart = viewModel::openOemAutostartSettings,
-                                                    onOpenOemBackgroundPower = viewModel::openOemBackgroundPowerSettings,
-                                                    onProtectNow = viewModel::enforceProtectionNow,
-                                                    onCopyWhitelist = viewModel::copyMilletWhitelistToClipboard,
-                                                    onOpenAppDetails = viewModel::openAppDetails,
-                                                    onRequestWriteSettings = viewModel::openManageWriteSettings,
-                                                    onRequestIgnoreBattery = viewModel::requestIgnoreBatteryOptimizations
+                                                    deviceRegionModel = hardwareSpecs.deviceRegionModel,
+                                                    romProfile = snapshot.romProfile
                                                 )
                                                 MainTab.SetEdit -> SetEditScreen(
                                                     strings = strings,
                                                     uiState = setEditState,
+                                                    homeState = homeState,
+                                                    snapshot = snapshot,
+                                                    selectedPackages = prefs.selectedPackages,
+                                                    onSearchAppsChange = viewModel::updateSearchQuery,
+                                                    onToggleShowSystemApps = viewModel::toggleShowSystemApps,
+                                                    onTogglePackage = viewModel::togglePackage,
+                                                    onOpenAppDetails = viewModel::openAppDetails,
                                                     onSelectTable = viewModel::selectSetEditTable,
                                                     onSearchQueryChange = viewModel::updateSetEditSearch,
                                                     onOpenEditDialog = viewModel::openEditSettingDialog,
@@ -422,10 +451,10 @@ fun FcmZeroApp(
                                                 )
                                                 MainTab.Device -> DeviceScreen(
                                                     strings = strings,
+                                                    homeState = homeState,
                                                     snapshot = snapshot,
                                                     mtalkWakeResult = mtalkWakeResult,
                                                     reconnectStatus = reconnectStatus,
-                                                    otaUpdateState = otaUpdateState,
                                                     onProtectNow = viewModel::enforceProtectionNow,
                                                     onOpenFullPermissions = viewModel::openFullPermissionsSheet,
                                                     onOpenMiuiAutostart = viewModel::openOemAutostartSettings,
@@ -433,26 +462,34 @@ fun FcmZeroApp(
                                                     onToggleAutoProtection = viewModel::toggleAutoProtection,
                                                     onTogglePersistentNotification = viewModel::togglePersistentNotification,
                                                     onWakeFcmNow = triggerFcmReconnect,
-                                                    onOpenFcmDiagnostics = viewModel::launchFcmDiagnostics,
+                                                    onLaunchFcmDiagnostics = viewModel::launchFcmDiagnostics,
                                                     onOpenGmsBatterySettings = viewModel::openGmsBatterySettings,
                                                     onCopyWhitelist = viewModel::copyMilletWhitelistToClipboard,
+                                                    onRequestWriteSettings = viewModel::openManageWriteSettings,
+                                                    onRequestIgnoreBattery = viewModel::requestIgnoreBatteryOptimizations
+                                                )
+                                                MainTab.Profile -> ProfileScreen(
+                                                    strings = strings,
+                                                    userProfile = cloudGate.userProfile,
+                                                    hardwareSpecs = hardwareSpecs,
+                                                    romProfile = snapshot.romProfile,
+                                                    accessResult = cloudGate.accessResult,
+                                                    otaUpdateState = otaUpdateState,
+                                                    isCloudOffline = cloudGate.isCloudOffline,
+                                                    unreadNotificationsCount = cloudGate.totalUnreadCount,
+                                                    onOpenInbox = {
+                                                        notificationsInitialTab = 1
+                                                        showNotificationsSheet = true
+                                                    },
+                                                    onSignOut = { viewModel.signOutCloud(context) },
+                                                    onSaveQrToGallery = viewModel::saveDonateQrToGallery,
                                                     onCheckForUpdates = { viewModel.checkForUpdates(isManual = true) },
                                                     onDownloadAndInstallUpdate = viewModel::downloadAndInstallUpdate,
                                                     onInstallDownloadedApk = {
                                                         viewModel.installDownloadedApk {
                                                             (context as? Activity)?.finishAffinity()
                                                         }
-                                                    }
-                                                )
-                                                MainTab.Profile -> ProfileScreen(
-                                                    strings = strings,
-                                                    userProfile = cloudGate.userProfile,
-                                                    hardwareSpecs = hardwareSpecs,
-                                                    otaUpdateState = otaUpdateState,
-                                                    isCloudOffline = cloudGate.isCloudOffline,
-                                                    onSignOut = { viewModel.signOutCloud(context) },
-                                                    onSaveQrToGallery = viewModel::saveDonateQrToGallery,
-                                                    onCheckForUpdates = { viewModel.checkForUpdates(isManual = true) },
+                                                    },
                                                     onShowMessage = { msg ->
                                                         coroutineScope.launch {
                                                             snackbarHostState.showSnackbar(msg)
@@ -522,6 +559,21 @@ fun FcmZeroApp(
     }
 
     if (isMainAppUnlocked) {
+        if (showNotificationsSheet) {
+            NotificationCenterSheet(
+                strings = strings,
+                announcements = cloudGate.announcements,
+                deviceMessages = cloudGate.deviceMessages,
+                unreadAnnouncementsCount = cloudGate.unreadAnnouncementsCount,
+                unreadDeviceMessagesCount = cloudGate.unreadDeviceMessagesCount,
+                isSendingMessage = cloudGate.isSendingInboxMessage,
+                initialTabIndex = notificationsInitialTab,
+                onMarkAnnouncementsRead = viewModel::markAnnouncementsRead,
+                onMarkDeviceMessagesRead = viewModel::markDeviceMessagesRead,
+                onSendDeviceMessage = viewModel::sendDeviceMessage,
+                onDismiss = { showNotificationsSheet = false }
+            )
+        }
         diagnosticAdbCommand?.let { adbCmd ->
             MilletDiagnosticBottomSheet(
                 strings = strings,

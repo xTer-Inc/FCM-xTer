@@ -222,6 +222,7 @@ class ExampleUnitTest {
 
     @Test
     fun `github ota semver comparator detects newer releases and ignores same build suffixes`() {
+        assertTrue(GitHubUpdateManager.isNewerVersion("v1.2.27.1", "1.2.26"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.2.26.1", "1.2.25"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.2.25.1", "1.2.24"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.2.24.1", "1.2.23"))
@@ -238,9 +239,9 @@ class ExampleUnitTest {
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.0.27", "1.0.26"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.0.3", "1.0.2"))
         assertTrue(GitHubUpdateManager.isNewerVersion("2.0.0", "1.0.2"))
-        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.26", "1.2.26"))
-        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.26.42", "1.2.26"))
-        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.25", "1.2.26"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.27", "1.2.27"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.27.42", "1.2.27"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.26", "1.2.27"))
         assertEquals(FontFamily.SansSerif, com.xter.fcmxter.ui.theme.AppTypography.bodyMedium.fontFamily)
         assertEquals(FontFamily.SansSerif, com.xter.fcmxter.ui.theme.AppTypography.titleLarge.fontFamily)
         assertEquals(6, SystemProtectionHelper.MANDATORY_CORE_MILLET_PACKAGES.size)
@@ -371,13 +372,19 @@ class ExampleUnitTest {
 
         val mustUpdate = RemoteForceUpdateConfig(
             forceUpdate = true,
-            minSupportedVersionCode = 1225L,
-            latestVersionCode = 1226L,
-            latestVersionName = "1.2.26"
+            minSupportedVersionCode = 1226L,
+            latestVersionCode = 1227L,
+            latestVersionName = "1.2.27",
+            downloadUrl = "https://example.com/default.apk",
+            apkUrlLegacy = "https://example.com/legacy.apk",
+            apkUrlAndroid14 = "https://example.com/android14.apk"
         )
-        assertTrue(CloudConfigParser.shouldForceUpdate(mustUpdate, 1224L))
-        assertFalse(CloudConfigParser.shouldForceUpdate(mustUpdate, 1225L))
+        assertTrue(CloudConfigParser.shouldForceUpdate(mustUpdate, 1225L))
+        assertTrue(CloudConfigParser.shouldForceUpdate(mustUpdate, 1226L))
+        assertFalse(CloudConfigParser.shouldForceUpdate(mustUpdate, 1227L))
         assertFalse(CloudConfigParser.shouldForceUpdate(mustUpdate.copy(forceUpdate = false), 1220L))
+        assertEquals("https://example.com/legacy.apk", mustUpdate.resolveDownloadUrl("legacy"))
+        assertEquals("https://example.com/android14.apk", mustUpdate.resolveDownloadUrl("android14"))
     }
 
     @Test
@@ -419,5 +426,60 @@ class ExampleUnitTest {
             "Thiết bị này (ID: abc123def456) đã bị Admin cấm và đóng băng mọi tính năng fix thông báo.",
             viStrings.gateBannedMessageWithId("abc123def456")
         )
+    }
+
+    @Test
+    fun `v1227 formats soc marketing name hyperos version region model and localized devcheck strings`() {
+        val soc = com.xter.fcmxter.cloud.DeviceSpecsCollector.formatSocName(
+            socVendor = "QTI",
+            socModel = "SM8635",
+            boardProp = "cliffs",
+            cpuInfoHw = "",
+            hardwareFallback = ""
+        )
+        assertEquals("Snapdragon 8s Gen 3 (QTI SM8635)", soc)
+
+        val hyperVer = ChineseRomEngine.formatHyperOsVersion(
+            miOsProp = "OS2.0",
+            miOsIncrementalProp = "OS4.0.5.0.WNACNXM",
+            miuiProp = "V816"
+        )
+        assertEquals("HyperOS 4.0.5.0", hyperVer)
+
+        val cnRegion = ChineseRomEngine.resolveDeviceDisplayAndRegion(
+            manufacturer = "Xiaomi",
+            brand = "Xiaomi",
+            model = "2410DPN6CC",
+            codeName = "haotian",
+            modDeviceProp = "haotian",
+            hwcProp = "CN",
+            buildIncrementalProp = "OS2.0.105.0.VOBCNXM"
+        )
+        assertEquals("Xiaomi 15 Pro", cnRegion.first)
+        assertEquals("Xiaomi 15 Pro (China)", cnRegion.second)
+
+        val globalRegion = ChineseRomEngine.resolveDeviceDisplayAndRegion(
+            manufacturer = "Xiaomi",
+            brand = "Xiaomi",
+            model = "24129PN74G",
+            codeName = "dada",
+            modDeviceProp = "dada_global",
+            hwcProp = "GLOBAL",
+            buildIncrementalProp = "OS2.0.102.0.VOCMIXM"
+        )
+        assertEquals("Xiaomi 15", globalRegion.first)
+        assertEquals("Xiaomi 15 (Global)", globalRegion.second)
+
+        val vi = getAppStrings(AppLanguage.VI)
+        assertEquals("Nhà sản xuất", vi.devCheckManufacturer)
+        assertEquals("Vị trí", vi.devCheckLocation)
+        assertEquals("Thông báo chung", vi.notificationsTabGlobal)
+        assertEquals("Thông báo của tôi", vi.notificationsTabMine)
+
+        val en = getAppStrings(AppLanguage.EN)
+        assertEquals("Manufacturer", en.devCheckManufacturer)
+        assertEquals("Location", en.devCheckLocation)
+        assertEquals("General", en.notificationsTabGlobal)
+        assertEquals("My Messages", en.notificationsTabMine)
     }
 }

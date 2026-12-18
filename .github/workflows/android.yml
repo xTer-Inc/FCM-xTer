@@ -46,20 +46,24 @@ jobs:
 
       - name: Rename APKs
         run: |
-          cp app/build/outputs/apk/legacy/debug/app-legacy-debug.apk FCM-xTer-v1.2.26.apk
-          cp app/build/outputs/apk/android14/debug/app-android14-debug.apk FCM-xTer-v1.2.26-android14-compat.apk
+          cp app/build/outputs/apk/legacy/debug/app-legacy-debug.apk FCM-xTer-v1.2.27.apk
+          cp app/build/outputs/apk/android14/debug/app-android14-debug.apk FCM-xTer-v1.2.27-android14-compat.apk
 
       - name: Create GitHub Release with APKs
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.26.${{ github.run_number }}
-          name: FCM xTer v1.2.26 (Build ${{ github.run_number }})
+          tag_name: v1.2.27.${{ github.run_number }}
+          name: FCM xTer v1.2.27 (Build ${{ github.run_number }})
           body: |
-            ### Có gì mới trong FCM xTer v1.2.26:
-            - **Khắc phục lỗi cài đặt trên Android 14+ / HyperOS 1 (`"App not installed as app isn't compatible with your phone"`):**
-              1. Bổ sung flavor **`android14`** (`FCM-xTer-v1.2.26-android14-compat.apk`, `targetSdk = 24`) dành riêng cho các thiết bị Android 14+ / HyperOS 1 (như Redmi Note 13 Pro) chặn cài app `targetSdk < 23`.
-              2. Giữ nguyên bản mặc định **`legacy`** (`FCM-xTer-v1.2.26.apk`, `targetSdk = 22`) cho Xiaomi 15 Pro và các thiết bị đang dùng ổn định, dùng chung hoàn toàn `com.xter.fcmxter`, chữ ký keystore và toàn bộ tính năng.
-            - **Giữ nguyên 100% tính năng v1.2.25:** Cơ chế cấm & đóng băng theo `deviceId` (`access_control/{deviceId}`) thời gian thực, giao diện & thấu kính giọt nước iOS Liquid Glass, Đăng nhập Google ổn định (`FCMxTerAuth`), tab `Hồ sơ` & DevCheck, `MILLET_NO_RESTRICT_APP` (Xiaomi), tối ưu đa ROM (`HyperOS`, `OriginOS`, `ColorOS`) và bảo vệ VPN ngoài.
+            ### Có gì mới trong FCM xTer v1.2.27:
+            - **Phê duyệt thiết bị mới & Hòm thư Admin trực tiếp (`access_control/{deviceId}`):** Thiết bị mới tự đăng ký trạng thái chờ duyệt kèm model vùng (`Xiaomi 15 Pro (China)` / `Global`), hiển thị thẻ **Hòm thư Admin** ngay trên màn hình chờ để nhắn tin xin duyệt và tự động mở khóa theo thời gian thực ngay khi Admin bấm Duyệt.
+            - **Chuông Thông báo 2 Tab (cạnh nút đổi ngôn ngữ):** Bổ sung biểu tượng chuông kèm chấm đỏ chưa đọc cho **Thông báo chung** (`announcements_app`) và **Thông báo của tôi** (`device_messages/{deviceId}/messages`), dùng nút quay lại tròn iOS 27 Liquid Glass ở góc trên bên trái.
+            - **Thông số chính xác hơn (SoC, HyperOS, Vị trí):** Nhận diện tên thương mại SoC (`Snapdragon 8s Gen 3`, `8 Elite`...), phiên bản ROM đầy đủ (`HyperOS 4.0.5.0`) và xin quyền Vị trí (`Geocoder`) đồng bộ lên Firebase & DevCheck.
+            - **Tái cấu trúc giao diện gọn gàng & OTA theo flavor:**
+              - `Trang chủ`: Chỉ hiển thị thông tin hướng dẫn & lưu ý sử dụng.
+              - `SetEdit`: Gom mục **Ứng dụng đã tích Auto-Start** lên đầu trang thành nút mở trang riêng.
+              - `Thiết bị`: Hợp nhất Chẩn đoán FCM & Thiết lập lần đầu, loại bỏ nút Heartbeat và thẻ Cập nhật trùng lặp.
+              - `Hồ sơ`: Gọn gàng với các mục mở trang con toàn màn hình (DevCheck chuẩn 100% tiếng Việt/Anh, Tài khoản & Phê duyệt, Cập nhật OTA hỗ trợ `apkUrlLegacy`/`apkUrlAndroid14`, Ủng hộ & Pháp lý).
           files: |
-            FCM-xTer-v1.2.26.apk
-            FCM-xTer-v1.2.26-android14-compat.apk
+            FCM-xTer-v1.2.27.apk
+            FCM-xTer-v1.2.27-android14-compat.apk

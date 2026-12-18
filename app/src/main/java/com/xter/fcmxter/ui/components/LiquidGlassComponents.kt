@@ -35,11 +35,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Tune
@@ -198,6 +201,8 @@ fun LiquidGlassTopBar(
     isDarkTheme: Boolean,
     onToggleLanguage: () -> Unit,
     onToggleTheme: () -> Unit,
+    unreadNotificationsCount: Int = 0,
+    onOpenNotifications: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLiquidPalette.current
@@ -282,6 +287,71 @@ fun LiquidGlassTopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            if (onOpenNotifications != null) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(palette.glassFillElevated)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = if (palette.isDark) 0.14f else 0.55f),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                        .border(
+                            width = 1.dp,
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    palette.glassBorderStart,
+                                    palette.glassBorderMid,
+                                    palette.glassBorderEnd
+                                )
+                            ),
+                            shape = CircleShape
+                        )
+                        .minimumInteractiveComponentSize()
+                        .clickable(onClick = onOpenNotifications)
+                        .testTag("notifications_bell_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Notifications,
+                        contentDescription = strings.notificationsTitle,
+                        tint = if (unreadNotificationsCount > 0) {
+                            palette.accentCyan
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        modifier = Modifier.size(20.dp)
+                    )
+                    if (unreadNotificationsCount > 0) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 7.dp, end = 7.dp)
+                                .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
+                                .clip(CircleShape)
+                                .background(palette.statusRed)
+                                .border(1.dp, Color.White.copy(alpha = 0.85f), CircleShape)
+                                .padding(horizontal = 4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (unreadNotificationsCount > 9) "9+" else unreadNotificationsCount.toString(),
+                                fontSize = 9.sp,
+                                lineHeight = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                modifier = Modifier.testTag("notifications_unread_badge")
+                            )
+                        }
+                    }
+                }
+            }
+
             LiquidGlassCard(
                 cornerRadius = 18.dp,
                 elevated = true,
@@ -315,6 +385,74 @@ fun LiquidGlassTopBar(
                 }
             }
         }
+    }
+}
+
+@Composable
+fun LiquidGlassCircleBackButton(
+    onClick: () -> Unit,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    testTag: String = "liquid_glass_back_button"
+) {
+    val palette = LocalLiquidPalette.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressProgress by animateFloatAsState(
+        targetValue = if (isPressed) 1f else 0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "circle_back_press"
+    )
+    val scale = 1f - 0.06f * pressProgress
+
+    Box(
+        modifier = modifier
+            .size(48.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                shadowElevation = 6.dp.toPx()
+                shape = CircleShape
+                clip = false
+            }
+            .clip(CircleShape)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = if (palette.isDark) 0.16f else 0.85f),
+                        palette.glassFillElevated
+                    )
+                )
+            )
+            .border(
+                width = 1.1.dp,
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = if (palette.isDark) 0.45f else 0.92f),
+                        palette.accentCyan.copy(alpha = 0.42f),
+                        Color.White.copy(alpha = if (palette.isDark) 0.22f else 0.60f)
+                    )
+                ),
+                shape = CircleShape
+            )
+            .minimumInteractiveComponentSize()
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
+            .testTag(testTag),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+            contentDescription = contentDescription,
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(21.dp)
+        )
     }
 }
 

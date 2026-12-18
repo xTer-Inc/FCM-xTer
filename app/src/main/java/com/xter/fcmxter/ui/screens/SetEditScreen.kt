@@ -25,9 +25,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
@@ -61,8 +64,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xter.fcmxter.setedit.SettingItem
 import com.xter.fcmxter.setedit.SettingTable
+import com.xter.fcmxter.system.DeviceProtectionSnapshot
 import com.xter.fcmxter.system.SystemProtectionHelper
 import com.xter.fcmxter.ui.AppStrings
+import com.xter.fcmxter.ui.HomeUiState
 import com.xter.fcmxter.ui.SetEditUiState
 import com.xter.fcmxter.ui.components.LiquidGlassCard
 import com.xter.fcmxter.ui.theme.LocalLiquidPalette
@@ -72,6 +77,13 @@ import com.xter.fcmxter.ui.theme.MonoFontFamily
 fun SetEditScreen(
     strings: AppStrings,
     uiState: SetEditUiState,
+    homeState: HomeUiState,
+    snapshot: DeviceProtectionSnapshot,
+    selectedPackages: Set<String>,
+    onSearchAppsChange: (String) -> Unit,
+    onToggleShowSystemApps: () -> Unit,
+    onTogglePackage: (String) -> Unit,
+    onOpenAppDetails: (String) -> Unit,
     onSelectTable: (SettingTable) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onOpenEditDialog: (SettingItem) -> Unit,
@@ -85,6 +97,7 @@ fun SetEditScreen(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLiquidPalette.current
+    var showAutoStartSubScreen by remember { mutableStateOf(false) }
 
     val filteredList = remember(uiState.settingsList, uiState.searchQuery) {
         val q = uiState.searchQuery.trim().lowercase()
@@ -116,6 +129,60 @@ fun SetEditScreen(
                 contentPadding = PaddingValues(top = 8.dp, bottom = 112.dp + navBottom),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                // 0. Compact Auto-Start Whitelisted Apps Summary Card -> opens dedicated sub-page
+                item(key = "setedit_autostart_summary") {
+                    LiquidGlassCard(
+                        elevated = true,
+                        cornerRadius = 20.dp,
+                        onClick = { showAutoStartSubScreen = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("setedit_autostart_summary_card")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(palette.accentCyan.copy(alpha = 0.18f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Apps,
+                                    contentDescription = strings.autoStartSummaryTitle,
+                                    tint = palette.accentCyan,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.autoStartSummaryTitle,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = strings.autoStartSummarySubtitle(selectedPackages.size),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.accentCyan
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = palette.subtleText,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                }
+
                 // 1. Table Selector & Permission Header
                 item(key = "setedit_header") {
                     LiquidGlassCard(
@@ -426,6 +493,20 @@ fun SetEditScreen(
             onAdd = { name, value ->
                 onSaveSetting(uiState.selectedTable, name, value)
             }
+        )
+    }
+
+    if (showAutoStartSubScreen) {
+        AutoStartAppsSubScreen(
+            strings = strings,
+            homeState = homeState,
+            snapshot = snapshot,
+            selectedPackages = selectedPackages,
+            onSearchQueryChange = onSearchAppsChange,
+            onToggleShowSystemApps = onToggleShowSystemApps,
+            onTogglePackage = onTogglePackage,
+            onOpenAppDetails = onOpenAppDetails,
+            onDismiss = { showAutoStartSubScreen = false }
         )
     }
 }

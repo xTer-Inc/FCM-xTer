@@ -2,6 +2,7 @@ package com.xter.fcmxter.cloud
 
 import androidx.annotation.Keep
 import androidx.compose.runtime.Immutable
+import com.xter.fcmxter.BuildConfig
 import java.util.Locale
 
 enum class AccessGateStatus {
@@ -27,8 +28,19 @@ data class RemoteForceUpdateConfig(
     val latestVersionCode: Long = 0L,
     val latestVersionName: String = "",
     val message: String = "",
-    val downloadUrl: String = ""
-)
+    val downloadUrl: String = "",
+    val apkUrlLegacy: String = "",
+    val apkUrlAndroid14: String = ""
+) {
+    fun resolveDownloadUrl(flavor: String = BuildConfig.FLAVOR): String {
+        val flavorUrl = if (flavor.equals("android14", ignoreCase = true)) {
+            apkUrlAndroid14.ifBlank { apkUrlLegacy }
+        } else {
+            apkUrlLegacy.ifBlank { apkUrlAndroid14 }
+        }
+        return flavorUrl.ifBlank { downloadUrl }
+    }
+}
 
 @Keep
 @Immutable
@@ -39,6 +51,32 @@ data class CloudUserProfile(
     val photoUrl: String = ""
 )
 
+@Keep
+@Immutable
+data class AppAnnouncement(
+    val id: String = "",
+    val title: String = "",
+    val body: String = "",
+    val senderName: String = "Admin",
+    val createdAtMs: Long = 0L
+)
+
+@Keep
+@Immutable
+data class DeviceInboxMessage(
+    val id: String = "",
+    val text: String = "",
+    val senderRole: String = "user",
+    val senderName: String = "",
+    val senderEmail: String = "",
+    val canReply: Boolean = true,
+    val createdAtMs: Long = 0L
+) {
+    val isFromAdmin: Boolean
+        get() = senderRole.equals("admin", ignoreCase = true) ||
+            senderRole.equals("owner", ignoreCase = true)
+}
+
 @Immutable
 data class CloudGateUiState(
     val isSignedIn: Boolean = false,
@@ -48,8 +86,16 @@ data class CloudGateUiState(
     val accessResult: AccessControlResult = AccessControlResult(),
     val forceUpdateConfig: RemoteForceUpdateConfig? = null,
     val isCloudOffline: Boolean = false,
-    val userProfile: CloudUserProfile? = null
-)
+    val userProfile: CloudUserProfile? = null,
+    val announcements: List<AppAnnouncement> = emptyList(),
+    val deviceMessages: List<DeviceInboxMessage> = emptyList(),
+    val unreadAnnouncementsCount: Int = 0,
+    val unreadDeviceMessagesCount: Int = 0,
+    val isSendingInboxMessage: Boolean = false
+) {
+    val totalUnreadCount: Int
+        get() = unreadAnnouncementsCount + unreadDeviceMessagesCount
+}
 
 object CloudConfigParser {
 
@@ -82,8 +128,9 @@ object CloudConfigParser {
     }
 
     fun shouldForceUpdate(config: RemoteForceUpdateConfig, currentVersionCode: Long): Boolean {
-        return config.forceUpdate &&
-            config.minSupportedVersionCode > 0L &&
-            currentVersionCode < config.minSupportedVersionCode
+        if (!config.forceUpdate) return false
+        val belowLatest = config.latestVersionCode > 0L && currentVersionCode < config.latestVersionCode
+        val belowMin = config.minSupportedVersionCode > 0L && currentVersionCode < config.minSupportedVersionCode
+        return belowLatest || belowMin
     }
 }

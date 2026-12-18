@@ -172,5 +172,36 @@ class PreferencesRepository(private val context: Context) {
                 else -> com.xter.fcmxter.cloud.AccessGateStatus.PENDING_APPROVAL
             }
         }
+
+        private const val KEY_LAST_READ_ANNOUNCEMENTS_MS = "last_read_announcements_ms"
+        private const val KEY_LAST_READ_DEVICE_MESSAGES_MS = "last_read_device_messages_ms"
+
+        fun getLastReadAnnouncementsMsSync(context: Context): Long {
+            return context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .getLong(KEY_LAST_READ_ANNOUNCEMENTS_MS, 0L)
+        }
+
+        fun setLastReadAnnouncementsMsSync(context: Context, timestampMs: Long) {
+            context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putLong(KEY_LAST_READ_ANNOUNCEMENTS_MS, timestampMs)
+                .apply()
+        }
+
+        fun getLastReadDeviceMessagesMsSync(context: Context): Long {
+            return context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .getLong(KEY_LAST_READ_DEVICE_MESSAGES_MS, 0L)
+        }
+
+        fun setLastReadDeviceMessagesMsSync(context: Context, timestampMs: Long) {
+            context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putLong(KEY_LAST_READ_DEVICE_MESSAGES_MS, timestampMs)
+                .apply()
+        }
     }
 }

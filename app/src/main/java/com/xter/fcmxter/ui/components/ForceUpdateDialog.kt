@@ -62,7 +62,8 @@ fun ForceUpdateDialog(
         if (config.latestVersionCode > 0L) "build ${config.latestVersionCode}" else "latest"
     }
     val displayMessage = config.message.ifBlank { strings.forceUpdateDefaultMessage }
-    val browserUrl = config.downloadUrl.ifBlank { GitHubUpdateManager.RELEASES_PAGE_URL }
+    val browserUrl = config.resolveDownloadUrl(BuildConfig.FLAVOR)
+        .ifBlank { GitHubUpdateManager.RELEASES_PAGE_URL }
 
     Dialog(
         onDismissRequest = { /* Mandatory update cannot be dismissed */ },

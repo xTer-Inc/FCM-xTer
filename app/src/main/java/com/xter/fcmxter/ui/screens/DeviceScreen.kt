@@ -7,16 +7,18 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -39,19 +41,16 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Memory
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,28 +67,31 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.xter.fcmxter.BuildConfig
+import com.xter.fcmxter.system.ChineseRomType
 import com.xter.fcmxter.system.DeviceProtectionSnapshot
 import com.xter.fcmxter.system.FcmReconnectLiveStatus
 import com.xter.fcmxter.system.FcmWakeResult
+import com.xter.fcmxter.system.GmsDiagnosticStatus
 import com.xter.fcmxter.system.ReconnectPipelineStage
 import com.xter.fcmxter.ui.AppStrings
+import com.xter.fcmxter.ui.HomeUiState
 import com.xter.fcmxter.ui.components.GlowingPillButton
 import com.xter.fcmxter.ui.components.LiquidGlassButton
 import com.xter.fcmxter.ui.components.LiquidGlassCard
 import com.xter.fcmxter.ui.components.MilletLivePreviewDialog
 import com.xter.fcmxter.ui.theme.LocalLiquidPalette
 import com.xter.fcmxter.ui.theme.MonoFontFamily
-import com.xter.fcmxter.update.OtaUpdateState
 
 @Composable
 fun DeviceScreen(
     strings: AppStrings,
+    homeState: HomeUiState,
     snapshot: DeviceProtectionSnapshot,
     mtalkWakeResult: FcmWakeResult?,
     reconnectStatus: FcmReconnectLiveStatus,
-    otaUpdateState: OtaUpdateState,
     onProtectNow: () -> Unit,
     onOpenFullPermissions: () -> Unit,
     onOpenMiuiAutostart: () -> Unit,
@@ -97,12 +99,11 @@ fun DeviceScreen(
     onToggleAutoProtection: (Boolean) -> Unit,
     onTogglePersistentNotification: (Boolean) -> Unit,
     onWakeFcmNow: () -> Unit,
-    onOpenFcmDiagnostics: () -> Unit,
+    onLaunchFcmDiagnostics: () -> Unit,
     onOpenGmsBatterySettings: () -> Unit,
     onCopyWhitelist: () -> Unit,
-    onCheckForUpdates: () -> Unit,
-    onDownloadAndInstallUpdate: () -> Unit,
-    onInstallDownloadedApk: () -> Unit,
+    onRequestWriteSettings: () -> Unit,
+    onRequestIgnoreBattery: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLiquidPalette.current
@@ -135,8 +136,21 @@ fun DeviceScreen(
             contentPadding = PaddingValues(top = 8.dp, bottom = 112.dp + navBottom),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Hero Status Card
-            item {
+            // 1. Clean First-Launch Setup Card (moved from HomeScreen)
+            if (snapshot.needsFirstLaunchSetup) {
+                item(key = "device_first_launch_setup") {
+                    CleanFirstLaunchCard(
+                        strings = strings,
+                        snapshot = snapshot,
+                        onRequestIgnoreBattery = onRequestIgnoreBattery,
+                        onRequestWriteSettings = onRequestWriteSettings,
+                        onOpenFullPermissions = onOpenFullPermissions
+                    )
+                }
+            }
+
+            // 2. Hero Status Card
+            item(key = "device_hero") {
                 LiquidGlassCard(
                     elevated = true,
                     modifier = Modifier
@@ -235,8 +249,21 @@ fun DeviceScreen(
                 }
             }
 
-            // Status Grid 2x3
-            item {
+            // 3. FCM & Location Diagnostics Card (moved from HomeScreen, zero duplicate Heartbeat button)
+            item(key = "device_fcm_diagnostics_card") {
+                FcmDiagnosticsCard(
+                    strings = strings,
+                    snapshot = snapshot,
+                    gmsStatus = homeState.gmsStatus,
+                    mtalkWakeResult = mtalkWakeResult,
+                    reconnectStatus = reconnectStatus,
+                    onLaunchFcmDiagnostics = onLaunchFcmDiagnostics,
+                    onShowMilletPreview = { showMilletPreview = true }
+                )
+            }
+
+            // 4. Status Grid 2x3
+            item(key = "device_status_grid") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -252,8 +279,8 @@ fun DeviceScreen(
                                 if (snapshot.milletContainsApp) strings.yesLabel else strings.noLabel
                             } else {
                                 when (snapshot.romProfile.romType) {
-                                    com.xter.fcmxter.system.ChineseRomType.ORIGINOS_FUNTOUCH -> "PEM/Keep-Alive"
-                                    com.xter.fcmxter.system.ChineseRomType.COLOROS_REALME -> "Athena/Keep-Alive"
+                                    ChineseRomType.ORIGINOS_FUNTOUCH -> "PEM/Keep-Alive"
+                                    ChineseRomType.COLOROS_REALME -> "Athena/Keep-Alive"
                                     else -> "Keep-Alive"
                                 }
                             },
@@ -311,8 +338,8 @@ fun DeviceScreen(
                             title = strings.gridGmsItems,
                             value = if (!snapshot.romProfile.usesMilletTable) {
                                 when (snapshot.romProfile.romType) {
-                                    com.xter.fcmxter.system.ChineseRomType.ORIGINOS_FUNTOUCH -> "OriginOS • PEM/Keep-Alive"
-                                    com.xter.fcmxter.system.ChineseRomType.COLOROS_REALME -> "ColorOS • Athena/Keep-Alive"
+                                    ChineseRomType.ORIGINOS_FUNTOUCH -> "OriginOS • PEM/Keep-Alive"
+                                    ChineseRomType.COLOROS_REALME -> "ColorOS • Athena/Keep-Alive"
                                     else -> "${snapshot.romProfile.oemDisplayName} • Keep-Alive"
                                 }
                             } else if (snapshot.requiredGmsItemsReady) {
@@ -342,8 +369,8 @@ fun DeviceScreen(
                 }
             }
 
-            // Current whitelist value card with Copy button
-            item {
+            // 5. Current whitelist value card with Copy button
+            item(key = "device_whitelist_card") {
                 LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(
@@ -368,7 +395,7 @@ fun DeviceScreen(
                             IconButton(onClick = onCopyWhitelist) {
                                 Icon(
                                     imageVector = Icons.Filled.ContentCopy,
-                                    contentDescription = "Copy Whitelist",
+                                    contentDescription = strings.copyButtonLabel,
                                     tint = palette.accentCyan,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -398,8 +425,8 @@ fun DeviceScreen(
                 }
             }
 
-            // Protection Toggles Card
-            item {
+            // 6. Protection Toggles Card
+            item(key = "device_protection_toggles") {
                 LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(16.dp),
@@ -442,8 +469,8 @@ fun DeviceScreen(
                 }
             }
 
-            // Diagnostic Tools Card
-            item {
+            // 7. Diagnostic Tools Card (Single authoritative Heartbeat Wake button & shortcuts)
+            item(key = "device_tools_card") {
                 LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(16.dp),
@@ -498,42 +525,36 @@ fun DeviceScreen(
                             }
                         }
 
-                        LiquidGlassButton(
-                            text = strings.openFcmDiagnosticsButton,
-                            onClick = onOpenFcmDiagnostics,
-                            leadingIcon = Icons.Filled.Bolt,
-                            tintColor = palette.accentCyan,
-                            cornerRadius = 16.dp,
-                            minHeight = 52.dp,
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            LiquidGlassButton(
+                                text = strings.openOemAutostartButton(snapshot.romProfile.romType),
+                                onClick = onOpenMiuiAutostart,
+                                leadingIcon = Icons.Filled.Shield,
+                                tintColor = palette.accentCyan,
+                                cornerRadius = 16.dp,
+                                minHeight = 52.dp,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("device_oem_autostart_button")
+                            )
 
-                        LiquidGlassButton(
-                            text = strings.openOemAutostartButton(snapshot.romProfile.romType),
-                            onClick = onOpenMiuiAutostart,
-                            leadingIcon = Icons.Filled.Shield,
-                            tintColor = palette.accentCyan,
-                            cornerRadius = 16.dp,
-                            minHeight = 52.dp,
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("device_oem_autostart_button")
-                        )
-
-                        LiquidGlassButton(
-                            text = strings.openOemBackgroundButton(snapshot.romProfile.romType),
-                            onClick = onOpenOemBackgroundPower,
-                            leadingIcon = Icons.Filled.BatteryChargingFull,
-                            tintColor = palette.accentCyan,
-                            cornerRadius = 16.dp,
-                            minHeight = 52.dp,
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("device_oem_background_button")
-                        )
+                            LiquidGlassButton(
+                                text = strings.openOemBackgroundButton(snapshot.romProfile.romType),
+                                onClick = onOpenOemBackgroundPower,
+                                leadingIcon = Icons.Filled.BatteryChargingFull,
+                                tintColor = palette.accentCyan,
+                                cornerRadius = 16.dp,
+                                minHeight = 52.dp,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("device_oem_background_button")
+                            )
+                        }
 
                         LiquidGlassButton(
                             text = strings.openGmsBatterySettingsButton,
@@ -564,18 +585,8 @@ fun DeviceScreen(
                 }
             }
 
-            // GitHub OTA Update Card
-            item {
-                OtaUpdateCard(
-                    strings = strings,
-                    otaUpdateState = otaUpdateState,
-                    onCheckForUpdates = onCheckForUpdates,
-                    onDownloadAndInstallUpdate = onDownloadAndInstallUpdate,
-                    onInstallDownloadedApk = onInstallDownloadedApk
-                )
-            }
-
-            item {
+            // 8. Version & Copyright Footer
+            item(key = "device_footer") {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -615,6 +626,312 @@ fun DeviceScreen(
                 onDismiss = { showMilletPreview = false }
             )
         }
+    }
+}
+
+@Composable
+private fun CleanFirstLaunchCard(
+    strings: AppStrings,
+    snapshot: DeviceProtectionSnapshot,
+    onRequestIgnoreBattery: () -> Unit,
+    onRequestWriteSettings: () -> Unit,
+    onOpenFullPermissions: () -> Unit
+) {
+    val palette = LocalLiquidPalette.current
+
+    LiquidGlassCard(
+        elevated = true,
+        cornerRadius = 22.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("first_launch_setup_card")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(palette.statusAmber.copy(alpha = 0.18f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Settings,
+                        contentDescription = null,
+                        tint = palette.statusAmber,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = strings.setupCardTitle,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = strings.setupCardSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.subtleText
+                    )
+                }
+            }
+
+            if (!snapshot.batteryOptimizationIgnored) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = strings.setupBatteryStepLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    LiquidGlassButton(
+                        text = strings.setupBatteryButton,
+                        onClick = onRequestIgnoreBattery,
+                        tintColor = palette.accentCyan,
+                        cornerRadius = 12.dp,
+                        minHeight = 48.dp,
+                        fontSize = 12.sp,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.testTag("setup_battery_button")
+                    )
+                }
+            }
+
+            if (!snapshot.writeSettingsGranted) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = strings.setupWriteSettingsStepLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    LiquidGlassButton(
+                        text = strings.setupWriteSettingsButton,
+                        onClick = onRequestWriteSettings,
+                        tintColor = palette.accentCyan,
+                        cornerRadius = 12.dp,
+                        minHeight = 48.dp,
+                        fontSize = 12.sp,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.testTag("setup_write_settings_button")
+                    )
+                }
+            }
+
+            LiquidGlassButton(
+                text = strings.setupOpenXiaomiEditorButton,
+                onClick = onOpenFullPermissions,
+                tintColor = palette.accentCyan,
+                cornerRadius = 14.dp,
+                minHeight = 48.dp,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("setup_unified_permissions_button")
+            )
+
+            Text(
+                text = strings.setupRestrictedNote,
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.subtleText
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FcmDiagnosticsCard(
+    strings: AppStrings,
+    snapshot: DeviceProtectionSnapshot,
+    gmsStatus: GmsDiagnosticStatus,
+    mtalkWakeResult: FcmWakeResult?,
+    reconnectStatus: FcmReconnectLiveStatus,
+    onLaunchFcmDiagnostics: () -> Unit,
+    onShowMilletPreview: () -> Unit
+) {
+    val palette = LocalLiquidPalette.current
+    val mtalkOk = mtalkWakeResult?.mtalkReachable == true
+    val usesMillet = snapshot.romProfile.usesMilletTable
+    val gmsOk = gmsStatus.gmsWhitelistedInMillet &&
+        gmsStatus.gmsPersistentWhitelisted &&
+        gmsStatus.locationFusedWhitelisted
+
+    LiquidGlassCard(
+        elevated = true,
+        cornerRadius = 24.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("fcm_diagnostics_card")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(palette.accentCyan.copy(alpha = 0.2f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Bolt,
+                        contentDescription = strings.fcmDiagnosticsCardTitle,
+                        tint = palette.accentCyan,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = strings.fcmDiagnosticsCardTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = if (mtalkOk && mtalkWakeResult != null) {
+                            strings.mtalkReachableStatus(mtalkWakeResult.latencyMs)
+                        } else {
+                            strings.fcmDiagnosticsSubtitle
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (mtalkOk) palette.statusGreen else palette.subtleText
+                    )
+                }
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                DiagnosticBadge(
+                    label = "${snapshot.romProfile.oemDisplayName} • ${snapshot.romProfile.romVersionLabel}",
+                    isPositive = true,
+                    modifier = Modifier.testTag("device_diag_rom_engine_badge")
+                )
+                DiagnosticBadge(
+                    label = if (mtalkOk && mtalkWakeResult != null) {
+                        "FCM 5228 (${mtalkWakeResult.latencyMs}ms)"
+                    } else {
+                        "FCM 5228"
+                    },
+                    isPositive = mtalkOk
+                )
+                DiagnosticBadge(
+                    label = when {
+                        !usesMillet -> when (snapshot.romProfile.romType) {
+                            ChineseRomType.ORIGINOS_FUNTOUCH -> "OriginOS • PEM/Keep-Alive"
+                            ChineseRomType.COLOROS_REALME -> "ColorOS • Athena/Keep-Alive"
+                            else -> "Keep-Alive Engine"
+                        }
+                        gmsOk -> "${strings.gmsLocationProtectedStatus} • ${strings.milletLivePreviewTapHint}"
+                        else -> strings.gmsLocationMissingBadge(
+                            gmsStatus.coreGmsMatchedCount,
+                            gmsStatus.coreGmsTotalCount
+                        )
+                    },
+                    isPositive = if (usesMillet) gmsOk else true,
+                    onClick = if (usesMillet) onShowMilletPreview else null,
+                    modifier = Modifier.testTag("gms_location_millet_badge")
+                )
+                if (reconnectStatus.externalVpnActive) {
+                    DiagnosticBadge(
+                        label = strings.externalVpnActiveBadge,
+                        isPositive = true
+                    )
+                }
+                if (snapshot.writeSettingsGranted) {
+                    DiagnosticBadge(
+                        label = "WRITE_SETTINGS OK",
+                        isPositive = true
+                    )
+                }
+            }
+
+            val romArchNote = when (snapshot.romProfile.romType) {
+                ChineseRomType.HYPEROS_MIUI -> strings.hyperOsLocationArchNote
+                ChineseRomType.ORIGINOS_FUNTOUCH -> strings.originOsArchNote
+                ChineseRomType.COLOROS_REALME -> strings.colorOsArchNote
+                ChineseRomType.GENERIC_ANDROID -> strings.colorOsArchNote
+            }
+            Text(
+                text = romArchNote,
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.subtleText
+            )
+
+            LiquidGlassButton(
+                text = strings.launchFcmDiagnosticsButton,
+                onClick = onLaunchFcmDiagnostics,
+                leadingIcon = Icons.Filled.Bolt,
+                tintColor = palette.accentCyan,
+                cornerRadius = 16.dp,
+                minHeight = 48.dp,
+                fontSize = 13.sp,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("launch_fcm_diagnostics_button")
+            )
+        }
+    }
+}
+
+@Composable
+private fun DiagnosticBadge(
+    label: String,
+    isPositive: Boolean,
+    onClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalLiquidPalette.current
+    val tint = if (isPositive) palette.statusGreen else palette.statusAmber
+
+    val clickModifier = if (onClick != null) {
+        Modifier
+            .minimumInteractiveComponentSize()
+            .clickable(onClick = onClick)
+    } else {
+        Modifier
+    }
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(tint.copy(alpha = 0.16f))
+            .then(clickModifier)
+            .padding(horizontal = 10.dp, vertical = 5.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
+            color = tint,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -693,178 +1010,5 @@ private fun ToggleRow(
             onCheckedChange = onCheckedChange,
             modifier = Modifier.testTag(testTag)
         )
-    }
-}
-
-@Composable
-private fun OtaUpdateCard(
-    strings: AppStrings,
-    otaUpdateState: OtaUpdateState,
-    onCheckForUpdates: () -> Unit,
-    onDownloadAndInstallUpdate: () -> Unit,
-    onInstallDownloadedApk: () -> Unit
-) {
-    val palette = LocalLiquidPalette.current
-
-    LiquidGlassCard(
-        elevated = otaUpdateState is OtaUpdateState.UpdateAvailable ||
-            otaUpdateState is OtaUpdateState.Downloading ||
-            otaUpdateState is OtaUpdateState.ReadyToInstall,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("ota_update_card")
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.SystemUpdate,
-                        contentDescription = null,
-                        tint = palette.accentCyan,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Column {
-                        Text(
-                            text = strings.updateSectionTitle,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = strings.updateCurrentVersionLabel(BuildConfig.VERSION_NAME),
-                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
-                            color = palette.subtleText
-                        )
-                    }
-                }
-            }
-
-            when (otaUpdateState) {
-                OtaUpdateState.Idle -> Unit
-                OtaUpdateState.Checking -> {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp
-                        )
-                        Text(
-                            text = strings.updateCheckingLabel,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.subtleText
-                        )
-                    }
-                }
-                is OtaUpdateState.UpToDate -> {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.CheckCircle,
-                            contentDescription = null,
-                            tint = palette.statusGreen,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = strings.updateUpToDateLabel,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.statusGreen
-                        )
-                    }
-                }
-                is OtaUpdateState.UpdateAvailable -> {
-                    val release = otaUpdateState.release
-                    Text(
-                        text = strings.updateAvailableTitle(release.tagName),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.statusGreen
-                    )
-                    if (release.changelog.isNotBlank()) {
-                        Text(
-                            text = release.changelog,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.subtleText,
-                            maxLines = 4,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    GlowingPillButton(
-                        text = strings.updateDownloadInstallButton,
-                        onClick = onDownloadAndInstallUpdate,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("download_update_button")
-                    )
-                }
-                is OtaUpdateState.Downloading -> {
-                    val pct = (otaUpdateState.progress * 100f).toInt().coerceIn(0, 100)
-                    Text(
-                        text = strings.updateDownloadingLabel(pct),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.accentCyan,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    LinearProgressIndicator(
-                        progress = { otaUpdateState.progress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                    )
-                }
-                is OtaUpdateState.ReadyToInstall -> {
-                    Text(
-                        text = strings.updatePermissionNote,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.subtleText
-                    )
-                    GlowingPillButton(
-                        text = strings.updateReadyToInstallButton,
-                        onClick = onInstallDownloadedApk,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("install_update_button")
-                    )
-                }
-                is OtaUpdateState.Error -> {
-                    Text(
-                        text = otaUpdateState.message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.statusAmber
-                    )
-                }
-            }
-
-            if (otaUpdateState !is OtaUpdateState.Downloading) {
-                LiquidGlassButton(
-                    text = strings.updateCheckButton,
-                    onClick = onCheckForUpdates,
-                    enabled = otaUpdateState !is OtaUpdateState.Checking,
-                    leadingIcon = Icons.Filled.Refresh,
-                    tintColor = palette.accentCyan,
-                    cornerRadius = 16.dp,
-                    minHeight = 50.dp,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("check_updates_button")
-                )
-            }
-        }
     }
 }

@@ -178,6 +178,9 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     private var authStateListener: FirebaseAuth.AuthStateListener? = null
     private var milletObserver: ContentObserver? = null
     private var accessObserverJob: Job? = null
+    private var remoteUpdateObserverJob: Job? = null
+    private var announcementsObserverJob: Job? = null
+    private var deviceMessagesObserverJob: Job? = null
 
     init {
         GitHubUpdateManager.cleanOldApkUpdates(application)
@@ -195,6 +198,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         loadSettingsForCurrentTable()
         checkForUpdates(isManual = false)
         registerFirebaseAuthListener()
+        startRemoteUpdateObserver()
         refreshCloudGateAndSync()
 
         viewModelScope.launch {
@@ -232,6 +236,12 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     override fun onCleared() {
         accessObserverJob?.cancel()
         accessObserverJob = null
+        remoteUpdateObserverJob?.cancel()
+        remoteUpdateObserverJob = null
+        announcementsObserverJob?.cancel()
+        announcementsObserverJob = null
+        deviceMessagesObserverJob?.cancel()
+        deviceMessagesObserverJob = null
         authStateListener?.let { listener ->
             runCatching { FirebaseCloudRepository.getAuthOrNull()?.removeAuthStateListener(listener) }
         }
@@ -430,9 +440,134 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    private fun startRemoteUpdateObserver() {
+        val app = getApplication<Application>()
+        if (remoteUpdateObserverJob?.isActive == true) return
+        remoteUpdateObserverJob = viewModelScope.launch {
+            FirebaseCloudRepository.observeRemoteUpdateConfig(app).collect { remoteCfg ->
+                _cloudGateState.update {
+                    it.copy(
+                        forceUpdateConfig = remoteCfg,
+                        isCloudOffline = false
+                    )
+                }
+            }
+        }
+    }
+
+    private fun startCloudInboxObservers(deviceId: String) {
+        val app = getApplication<Application>()
+        if (deviceId.isBlank() || FirebaseCloudRepository.currentUser(app) == null) {
+            announcementsObserverJob?.cancel()
+            announcementsObserverJob = null
+            deviceMessagesObserverJob?.cancel()
+            deviceMessagesObserverJob = null
+            return
+        }
+        if (announcementsObserverJob?.isActive != true) {
+            announcementsObserverJob = viewModelScope.launch {
+                FirebaseCloudRepository.observeAnnouncements(app).collect { list ->
+                    val lastRead = PreferencesRepository.getLastReadAnnouncementsMsSync(app)
+                    val unread = list.count { item ->
+                        item.createdAtMs > lastRead || (item.createdAtMs == 0L && lastRead == 0L)
+                    }
+                    _cloudGateState.update {
+                        it.copy(
+                            announcements = list,
+                            unreadAnnouncementsCount = unread
+                        )
+                    }
+                }
+            }
+        }
+        deviceMessagesObserverJob?.cancel()
+        deviceMessagesObserverJob = viewModelScope.launch {
+            FirebaseCloudRepository.observeDeviceMessages(deviceId, app).collect { messages ->
+                val lastRead = PreferencesRepository.getLastReadDeviceMessagesMsSync(app)
+                val unread = messages.count { msg ->
+                    msg.isFromAdmin && (msg.createdAtMs > lastRead || (msg.createdAtMs == 0L && lastRead == 0L))
+                }
+                _cloudGateState.update {
+                    it.copy(
+                        deviceMessages = messages,
+                        unreadDeviceMessagesCount = unread
+                    )
+                }
+            }
+        }
+    }
+
+    fun markAnnouncementsRead() {
+        val app = getApplication<Application>()
+        val latestMs = _cloudGateState.value.announcements.maxOfOrNull { it.createdAtMs } ?: 0L
+        val markTs = maxOf(System.currentTimeMillis(), latestMs)
+        PreferencesRepository.setLastReadAnnouncementsMsSync(app, markTs)
+        _cloudGateState.update { it.copy(unreadAnnouncementsCount = 0) }
+    }
+
+    fun markDeviceMessagesRead() {
+        val app = getApplication<Application>()
+        val latestMs = _cloudGateState.value.deviceMessages.maxOfOrNull { it.createdAtMs } ?: 0L
+        val markTs = maxOf(System.currentTimeMillis(), latestMs)
+        PreferencesRepository.setLastReadDeviceMessagesMsSync(app, markTs)
+        _cloudGateState.update { it.copy(unreadDeviceMessagesCount = 0) }
+    }
+
+    fun sendDeviceMessage(text: String) {
+        val clean = text.trim()
+        if (clean.isEmpty() || _cloudGateState.value.isSendingInboxMessage) return
+        val specs = _hardwareSpecs.value
+        val profile = _cloudGateState.value.userProfile
+        _cloudGateState.update { it.copy(isSendingInboxMessage = true) }
+        viewModelScope.launch {
+            val result = FirebaseCloudRepository.sendDeviceMessage(
+                deviceId = specs.deviceId,
+                text = clean,
+                senderName = profile?.displayName.orEmpty(),
+                senderEmail = profile?.email.orEmpty(),
+                deviceRegionModel = specs.deviceRegionModel
+            )
+            _cloudGateState.update { it.copy(isSendingInboxMessage = false) }
+            result.onSuccess {
+                markDeviceMessagesRead()
+                _events.emit(currentStrings().inboxSentToast)
+            }.onFailure { err ->
+                _events.emit(err.localizedMessage ?: "Failed to send message")
+            }
+        }
+    }
+
+    fun refreshLocationAndHardwareSpecs() {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val specs = DeviceSpecsCollector.collect(app)
+            _hardwareSpecs.value = specs
+            if (FirebaseCloudRepository.currentUser(app) != null) {
+                val snap = _protectionSnapshot.value
+                val mtalk = _mtalkWakeResult.value
+                val fcmStatusLabel = buildString {
+                    if (snap.isOverallProtected) append("Protected") else append("Attention")
+                    if (snap.romProfile.usesMilletTable) {
+                        append(" • ${snap.coreGmsMatchedCount}/${snap.coreGmsTotalCount}")
+                    }
+                    if (mtalk != null) {
+                        append(if (mtalk.mtalkReachable) " • mtalk ${mtalk.latencyMs}ms" else " • mtalk offline")
+                    }
+                }
+                FirebaseCloudRepository.syncDeviceProfile(
+                    specs = specs,
+                    romType = "${snap.romProfile.oemDisplayName} (${snap.romProfile.romVersionLabel})",
+                    fcmStatus = fcmStatusLabel,
+                    gateStatus = _cloudGateState.value.accessResult.gateStatus
+                )
+            }
+        }
+    }
+
     fun refreshCloudGateAndSync() {
         val app = getApplication<Application>()
         FirebaseCloudRepository.ensureFirebaseInitialized(app)
+        startRemoteUpdateObserver()
         viewModelScope.launch {
             val specs = DeviceSpecsCollector.collect(app)
             _hardwareSpecs.value = specs
@@ -453,6 +588,10 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
             if (user == null) {
                 accessObserverJob?.cancel()
                 accessObserverJob = null
+                announcementsObserverJob?.cancel()
+                announcementsObserverJob = null
+                deviceMessagesObserverJob?.cancel()
+                deviceMessagesObserverJob = null
                 if (PreferencesRepository.isAccessBlockedSync(app)) {
                     ProtectionFreezeManager.freezeAll(app)
                 }
@@ -460,7 +599,11 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
                     it.copy(
                         isSignedIn = false,
                         userProfile = null,
-                        isCheckingAccess = false
+                        isCheckingAccess = false,
+                        announcements = emptyList(),
+                        deviceMessages = emptyList(),
+                        unreadAnnouncementsCount = 0,
+                        unreadDeviceMessagesCount = 0
                     )
                 }
                 return@launch
@@ -475,8 +618,9 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
             }
 
             startAccessControlObserver(specs.deviceId)
+            startCloudInboxObservers(specs.deviceId)
 
-            val accessRes = FirebaseCloudRepository.checkAccessControl(specs.deviceId)
+            val accessRes = FirebaseCloudRepository.checkAccessControl(specs)
             val persistedGate = PreferencesRepository.persistedAccessGateStatus(app)
             val resolvedAccess = accessRes.getOrElse {
                 _cloudGateState.update { s -> s.copy(isCloudOffline = true) }
@@ -532,6 +676,10 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         signingInLock.set(false)
         accessObserverJob?.cancel()
         accessObserverJob = null
+        announcementsObserverJob?.cancel()
+        announcementsObserverJob = null
+        deviceMessagesObserverJob?.cancel()
+        deviceMessagesObserverJob = null
         viewModelScope.launch {
             FirebaseCloudRepository.signOut(context, deviceId)
             _cloudGateState.update {
@@ -540,7 +688,11 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
                     isAuthChecking = false,
                     isCheckingAccess = false,
                     userProfile = null,
-                    authError = null
+                    authError = null,
+                    announcements = emptyList(),
+                    deviceMessages = emptyList(),
+                    unreadAnnouncementsCount = 0,
+                    unreadDeviceMessagesCount = 0
                 )
             }
         }
@@ -552,33 +704,36 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         val app = getApplication<Application>()
         viewModelScope.launch {
             _otaUpdateState.value = OtaUpdateState.Checking
-            val releaseForDownload = if (cfg.downloadUrl.endsWith(".apk", ignoreCase = true)) {
-                val verName = cfg.latestVersionName.ifBlank { cfg.latestVersionCode.toString() }
+            val targetUrl = cfg.resolveDownloadUrl(BuildConfig.FLAVOR)
+            val verName = cfg.latestVersionName.ifBlank { cfg.latestVersionCode.toString() }
+            val expectedApkName = if (BuildConfig.FLAVOR.equals("android14", ignoreCase = true)) {
+                "FCM-xTer-v$verName-android14-compat.apk"
+            } else {
+                "FCM-xTer-v$verName.apk"
+            }
+            val releaseForDownload = if (targetUrl.endsWith(".apk", ignoreCase = true)) {
                 GitHubReleaseInfo(
                     tagName = "v$verName",
                     normalizedVersion = verName.removePrefix("v"),
                     releaseName = "FCM xTer v$verName",
                     changelog = cfg.message,
-                    apkName = "FCM-xTer-v$verName.apk",
-                    apkDownloadUrl = cfg.downloadUrl,
+                    apkName = expectedApkName,
+                    apkDownloadUrl = targetUrl,
                     apkSizeBytes = 0L,
-                    htmlUrl = cfg.downloadUrl
+                    htmlUrl = targetUrl
                 )
             } else {
                 val latestRes = GitHubUpdateManager.fetchLatestRelease()
-                latestRes.getOrNull()?.takeIf { it.apkDownloadUrl.isNotBlank() } ?: run {
-                    val verName = cfg.latestVersionName.ifBlank { cfg.latestVersionCode.toString() }
-                    GitHubReleaseInfo(
-                        tagName = "v$verName",
-                        normalizedVersion = verName.removePrefix("v"),
-                        releaseName = "FCM xTer v$verName",
-                        changelog = cfg.message,
-                        apkName = "FCM-xTer-v$verName.apk",
-                        apkDownloadUrl = cfg.downloadUrl,
-                        apkSizeBytes = 0L,
-                        htmlUrl = cfg.downloadUrl
-                    )
-                }
+                latestRes.getOrNull()?.takeIf { it.apkDownloadUrl.isNotBlank() } ?: GitHubReleaseInfo(
+                    tagName = "v$verName",
+                    normalizedVersion = verName.removePrefix("v"),
+                    releaseName = "FCM xTer v$verName",
+                    changelog = cfg.message,
+                    apkName = expectedApkName,
+                    apkDownloadUrl = targetUrl,
+                    apkSizeBytes = 0L,
+                    htmlUrl = targetUrl
+                )
             }
 
             if (releaseForDownload.apkDownloadUrl.isBlank()) {
