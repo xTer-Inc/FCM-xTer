@@ -11,6 +11,14 @@ import android.os.Looper
 import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.firebase.auth.FirebaseAuth
+import com.xter.fcmxter.BuildConfig
+import com.xter.fcmxter.cloud.AccessGateStatus
+import com.xter.fcmxter.cloud.CloudConfigParser
+import com.xter.fcmxter.cloud.CloudGateUiState
+import com.xter.fcmxter.cloud.DeviceHardwareSpecs
+import com.xter.fcmxter.cloud.DeviceSpecsCollector
+import com.xter.fcmxter.cloud.FirebaseCloudRepository
 import com.xter.fcmxter.data.PreferencesRepository
 import com.xter.fcmxter.data.UserPreferences
 import com.xter.fcmxter.service.FcmKeepAliveService
@@ -29,6 +37,7 @@ import com.xter.fcmxter.system.InstalledAppInfo
 import com.xter.fcmxter.system.ReconnectPipelineStage
 import com.xter.fcmxter.system.SystemProtectionHelper
 import com.xter.fcmxter.system.VietnamRegionDetector
+import com.xter.fcmxter.update.GitHubReleaseInfo
 import com.xter.fcmxter.update.GitHubUpdateManager
 import com.xter.fcmxter.update.OtaUpdateState
 import com.xter.fcmxter.worker.ProtectionSyncWorker
@@ -46,7 +55,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class MainTab {
-    Home, SetEdit, Device, Donate
+    Home, SetEdit, Device, Profile
 }
 
 data class HomeUiState(
@@ -138,6 +147,20 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     private val _showDiagnosticSheet = MutableStateFlow<String?>(null)
     val showDiagnosticSheet: StateFlow<String?> = _showDiagnosticSheet.asStateFlow()
 
+    private val _hardwareSpecs = MutableStateFlow(
+        DeviceHardwareSpecs(deviceId = DeviceSpecsCollector.getStableDeviceId(application))
+    )
+    val hardwareSpecs: StateFlow<DeviceHardwareSpecs> = _hardwareSpecs.asStateFlow()
+
+    private val _cloudGateState = MutableStateFlow(
+        CloudGateUiState(
+            isSignedIn = FirebaseCloudRepository.currentUser() != null,
+            userProfile = FirebaseCloudRepository.getCurrentProfile()
+        )
+    )
+    val cloudGateState: StateFlow<CloudGateUiState> = _cloudGateState.asStateFlow()
+
+    private var authStateListener: FirebaseAuth.AuthStateListener? = null
     private var milletObserver: ContentObserver? = null
 
     init {
@@ -150,6 +173,8 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         loadSettingsForCurrentTable()
         checkForUpdates(isManual = false)
         probeMtalkQuietly()
+        registerFirebaseAuthListener()
+        refreshCloudGateAndSync()
 
         viewModelScope.launch {
             preferences.collect {
@@ -179,6 +204,10 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     }
 
     override fun onCleared() {
+        authStateListener?.let { listener ->
+            runCatching { FirebaseCloudRepository.getAuthOrNull()?.removeAuthStateListener(listener) }
+        }
+        authStateListener = null
         milletObserver?.let {
             runCatching {
                 getApplication<Application>().contentResolver.unregisterContentObserver(it)
@@ -265,6 +294,203 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         _isVietnamRegion.value = VietnamRegionDetector.detectFastSync(app)
         if (currentTab.value == MainTab.SetEdit) {
             loadSettingsForCurrentTable()
+        }
+        refreshCloudGateAndSync()
+    }
+
+    private fun registerFirebaseAuthListener() {
+        val auth = FirebaseCloudRepository.getAuthOrNull() ?: return
+        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+            val user = firebaseAuth.currentUser
+            val profile = FirebaseCloudRepository.getCurrentProfile()
+            val prevSignedIn = _cloudGateState.value.isSignedIn
+            _cloudGateState.update { state ->
+                state.copy(
+                    isSignedIn = user != null,
+                    isAuthChecking = false,
+                    userProfile = profile,
+                    authError = if (user != null) null else state.authError
+                )
+            }
+            if (user != null && !prevSignedIn) {
+                refreshCloudGateAndSync()
+            }
+        }
+        authStateListener = listener
+        runCatching { auth.addAuthStateListener(listener) }
+    }
+
+    fun setAuthLoading(loading: Boolean) {
+        _cloudGateState.update { it.copy(isAuthChecking = loading, authError = if (loading) null else it.authError) }
+    }
+
+    fun setAuthError(message: String?) {
+        _cloudGateState.update { it.copy(isAuthChecking = false, authError = message) }
+    }
+
+    fun onGoogleAuthCompleted() {
+        _cloudGateState.update {
+            it.copy(
+                isSignedIn = FirebaseCloudRepository.currentUser() != null,
+                isAuthChecking = false,
+                authError = null,
+                userProfile = FirebaseCloudRepository.getCurrentProfile()
+            )
+        }
+        refreshCloudGateAndSync()
+    }
+
+    fun refreshCloudGateAndSync() {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val specs = DeviceSpecsCollector.collect(app)
+            _hardwareSpecs.value = specs
+
+            val updateRes = FirebaseCloudRepository.fetchRemoteUpdateConfig()
+            updateRes.onSuccess { remoteCfg ->
+                _cloudGateState.update {
+                    it.copy(
+                        forceUpdateConfig = remoteCfg,
+                        isCloudOffline = false
+                    )
+                }
+            }.onFailure {
+                _cloudGateState.update { it.copy(isCloudOffline = true) }
+            }
+
+            val user = FirebaseCloudRepository.currentUser()
+            if (user == null) {
+                _cloudGateState.update {
+                    it.copy(
+                        isSignedIn = false,
+                        userProfile = null,
+                        isCheckingAccess = false
+                    )
+                }
+                return@launch
+            }
+
+            _cloudGateState.update {
+                it.copy(
+                    isSignedIn = true,
+                    isCheckingAccess = true,
+                    userProfile = FirebaseCloudRepository.getCurrentProfile()
+                )
+            }
+
+            val accessRes = FirebaseCloudRepository.checkAccessControl(specs.deviceId)
+            val resolvedAccess = accessRes.getOrElse {
+                _cloudGateState.update { s -> s.copy(isCloudOffline = true) }
+                _cloudGateState.value.accessResult.copy(checkedFromNetwork = false)
+            }
+
+            _cloudGateState.update {
+                it.copy(
+                    accessResult = resolvedAccess,
+                    isCheckingAccess = false,
+                    isCloudOffline = accessRes.isFailure || updateRes.isFailure
+                )
+            }
+
+            val snap = _protectionSnapshot.value
+            val mtalk = _mtalkWakeResult.value
+            val fcmStatusLabel = buildString {
+                if (snap.isOverallProtected) append("Protected") else append("Attention")
+                if (snap.romProfile.usesMilletTable) {
+                    append(" • ${snap.coreGmsMatchedCount}/${snap.coreGmsTotalCount}")
+                }
+                if (mtalk != null) {
+                    append(if (mtalk.mtalkReachable) " • mtalk ${mtalk.latencyMs}ms" else " • mtalk offline")
+                }
+            }
+
+            FirebaseCloudRepository.syncDeviceProfile(
+                specs = specs,
+                romType = "${snap.romProfile.oemDisplayName} (${snap.romProfile.romVersionLabel})",
+                fcmStatus = fcmStatusLabel,
+                gateStatus = resolvedAccess.gateStatus
+            ).onSuccess {
+                _cloudGateState.update { it.copy(isCloudOffline = false) }
+            }
+        }
+    }
+
+    fun signOutCloud(context: Context) {
+        val deviceId = _hardwareSpecs.value.deviceId
+        viewModelScope.launch {
+            FirebaseCloudRepository.signOut(context, deviceId)
+            _cloudGateState.update {
+                it.copy(
+                    isSignedIn = false,
+                    isAuthChecking = false,
+                    isCheckingAccess = false,
+                    userProfile = null,
+                    authError = null
+                )
+            }
+        }
+    }
+
+    fun startForceUpdateDownload() {
+        val cfg = _cloudGateState.value.forceUpdateConfig ?: return
+        if (_otaUpdateState.value is OtaUpdateState.Downloading) return
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            _otaUpdateState.value = OtaUpdateState.Checking
+            val releaseForDownload = if (cfg.downloadUrl.endsWith(".apk", ignoreCase = true)) {
+                val verName = cfg.latestVersionName.ifBlank { cfg.latestVersionCode.toString() }
+                GitHubReleaseInfo(
+                    tagName = "v$verName",
+                    normalizedVersion = verName.removePrefix("v"),
+                    releaseName = "FCM xTer v$verName",
+                    changelog = cfg.message,
+                    apkName = "FCM-xTer-v$verName.apk",
+                    apkDownloadUrl = cfg.downloadUrl,
+                    apkSizeBytes = 0L,
+                    htmlUrl = cfg.downloadUrl
+                )
+            } else {
+                val latestRes = GitHubUpdateManager.fetchLatestRelease()
+                latestRes.getOrNull()?.takeIf { it.apkDownloadUrl.isNotBlank() } ?: run {
+                    val verName = cfg.latestVersionName.ifBlank { cfg.latestVersionCode.toString() }
+                    GitHubReleaseInfo(
+                        tagName = "v$verName",
+                        normalizedVersion = verName.removePrefix("v"),
+                        releaseName = "FCM xTer v$verName",
+                        changelog = cfg.message,
+                        apkName = "FCM-xTer-v$verName.apk",
+                        apkDownloadUrl = cfg.downloadUrl,
+                        apkSizeBytes = 0L,
+                        htmlUrl = cfg.downloadUrl
+                    )
+                }
+            }
+
+            if (releaseForDownload.apkDownloadUrl.isBlank()) {
+                _otaUpdateState.value = OtaUpdateState.Error("${currentStrings().updateErrorPrefix}Missing APK URL")
+                return@launch
+            }
+
+            _otaUpdateState.value = OtaUpdateState.Downloading(releaseForDownload, 0f, 0L, 0L)
+            val downloadRes = GitHubUpdateManager.downloadApk(
+                context = app,
+                release = releaseForDownload
+            ) { progress, downloaded, total ->
+                _otaUpdateState.value = OtaUpdateState.Downloading(
+                    release = releaseForDownload,
+                    progress = progress,
+                    downloadedBytes = downloaded,
+                    totalBytes = total
+                )
+            }
+            downloadRes.onSuccess { apkFile ->
+                _otaUpdateState.value = OtaUpdateState.ReadyToInstall(releaseForDownload, apkFile)
+                GitHubUpdateManager.launchApkInstaller(app, apkFile)
+            }.onFailure { err ->
+                _otaUpdateState.value = OtaUpdateState.Error(
+                    "${currentStrings().updateErrorPrefix}${err.localizedMessage ?: "Download failed"}"
+                )
+            }
         }
     }
 

@@ -46,9 +46,15 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.common.api.ApiException
+import com.xter.fcmxter.cloud.AccessGateStatus
+import com.xter.fcmxter.cloud.CloudConfigParser
+import com.xter.fcmxter.cloud.FirebaseCloudRepository
 import com.xter.fcmxter.service.FcmNetworkPulseVpnService
 import com.xter.fcmxter.ui.FcmZeroViewModel
 import com.xter.fcmxter.ui.MainTab
+import com.xter.fcmxter.ui.components.ForceUpdateDialog
 import com.xter.fcmxter.ui.components.LanguagePickerDialog
 import com.xter.fcmxter.ui.components.LiquidGlassBottomBar
 import com.xter.fcmxter.ui.components.LiquidGlassTopBar
@@ -57,9 +63,11 @@ import com.xter.fcmxter.ui.components.MilletDiagnosticBottomSheet
 import com.xter.fcmxter.ui.components.OtaUpdateModalDialog
 import com.xter.fcmxter.ui.getAppStrings
 import com.xter.fcmxter.ui.resolveLanguage
+import com.xter.fcmxter.ui.screens.AccessBlockedScreen
+import com.xter.fcmxter.ui.screens.AuthScreen
 import com.xter.fcmxter.ui.screens.DeviceScreen
-import com.xter.fcmxter.ui.screens.DonateScreen
 import com.xter.fcmxter.ui.screens.HomeScreen
+import com.xter.fcmxter.ui.screens.ProfileScreen
 import com.xter.fcmxter.ui.screens.SetEditScreen
 import com.xter.fcmxter.ui.theme.FCMZeroTheme
 import kotlinx.coroutines.launch
@@ -113,6 +121,8 @@ fun FcmZeroApp(
     val showUpdateDialog by viewModel.showUpdateDialog.collectAsStateWithLifecycle()
     val isVietnamRegion by viewModel.isVietnamRegion.collectAsStateWithLifecycle()
     val diagnosticAdbCommand by viewModel.showDiagnosticSheet.collectAsStateWithLifecycle()
+    val cloudGate by viewModel.cloudGateState.collectAsStateWithLifecycle()
+    val hardwareSpecs by viewModel.hardwareSpecs.collectAsStateWithLifecycle()
 
     val currentLang = remember(prefs.appLanguage) { resolveLanguage(prefs.appLanguage) }
     val strings = remember(currentLang) { getAppStrings(currentLang) }
@@ -121,6 +131,64 @@ fun FcmZeroApp(
     val lifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
     var showLanguagePicker by remember { mutableStateOf(false) }
+
+    val legacySignInLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        coroutineScope.launch {
+            @Suppress("DEPRECATION")
+            val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
+            val idToken = try {
+                task.getResult(ApiException::class.java)?.idToken
+            } catch (e: ApiException) {
+                if (e.statusCode == 12501 || e.statusCode == 16) {
+                    viewModel.setAuthLoading(false)
+                    return@launch
+                }
+                viewModel.setAuthError(e.localizedMessage ?: "Google Sign-In error (${e.statusCode})")
+                return@launch
+            } catch (e: Exception) {
+                viewModel.setAuthError(e.localizedMessage ?: "Google Sign-In failed")
+                return@launch
+            }
+            if (idToken.isNullOrBlank()) {
+                viewModel.setAuthError("Missing Google ID token. Check SHA-1 fingerprint in Firebase Console.")
+                return@launch
+            }
+            FirebaseCloudRepository.signInFirebaseWithGoogleIdToken(idToken)
+                .onSuccess { viewModel.onGoogleAuthCompleted() }
+                .onFailure { err -> viewModel.setAuthError(err.localizedMessage ?: "Firebase Auth failed") }
+        }
+    }
+
+    val launchInteractiveGoogleSignIn: () -> Unit = {
+        viewModel.setAuthLoading(true)
+        coroutineScope.launch {
+            when (val outcome = FirebaseCloudRepository.signInInteractiveWithCredentialManager(context)) {
+                is FirebaseCloudRepository.CredentialSignInOutcome.Success -> {
+                    viewModel.onGoogleAuthCompleted()
+                }
+                is FirebaseCloudRepository.CredentialSignInOutcome.Cancelled -> {
+                    viewModel.setAuthLoading(false)
+                }
+                is FirebaseCloudRepository.CredentialSignInOutcome.NeedsLegacyFallback -> {
+                    val client = FirebaseCloudRepository.buildLegacyGoogleSignInClient(context)
+                    if (client != null) {
+                        runCatching {
+                            legacySignInLauncher.launch(client.signInIntent)
+                        }.onFailure { err ->
+                            viewModel.setAuthError(err.localizedMessage ?: outcome.cause.localizedMessage ?: "Sign-In failed")
+                        }
+                    } else {
+                        viewModel.setAuthError(outcome.cause.localizedMessage ?: "Google Sign-In unavailable")
+                    }
+                }
+                is FirebaseCloudRepository.CredentialSignInOutcome.Error -> {
+                    viewModel.setAuthError(outcome.message)
+                }
+            }
+        }
+    }
 
     val vpnPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -154,13 +222,25 @@ fun FcmZeroApp(
     }
 
     LaunchedEffect(Unit) {
-        viewModel.maybeTriggerFirstLaunchNonXiaomiWriteSettings()
+        if (!cloudGate.isSignedIn) {
+            FirebaseCloudRepository.attemptSilentGoogleSignIn(context)
+                .onSuccess { viewModel.onGoogleAuthCompleted() }
+        }
         viewModel.events.collect { message ->
             snackbarHostState.showSnackbar(message)
         }
     }
 
-    BackHandler(enabled = currentTab != MainTab.Home) {
+    LaunchedEffect(cloudGate.isSignedIn, cloudGate.accessResult.gateStatus) {
+        if (cloudGate.isSignedIn && cloudGate.accessResult.gateStatus == AccessGateStatus.APPROVED) {
+            viewModel.maybeTriggerFirstLaunchNonXiaomiWriteSettings()
+        }
+    }
+
+    val isMainAppUnlocked = cloudGate.isSignedIn &&
+        cloudGate.accessResult.gateStatus == AccessGateStatus.APPROVED
+
+    BackHandler(enabled = isMainAppUnlocked && currentTab != MainTab.Home) {
         viewModel.selectTab(MainTab.Home)
     }
 
@@ -178,121 +258,157 @@ fun FcmZeroApp(
 
     FCMZeroTheme(darkTheme = prefs.isDarkTheme) {
         LiquidMeshBackground {
-            Scaffold(
-                containerColor = Color.Transparent,
-                contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                snackbarHost = {
-                    SnackbarHost(
-                        hostState = snackbarHostState,
-                        modifier = Modifier
-                            .navigationBarsPadding()
-                            .imePadding()
-                            .padding(bottom = 84.dp)
+            when {
+                !cloudGate.isSignedIn -> {
+                    AuthScreen(
+                        strings = strings,
+                        appLanguage = currentLang,
+                        isDarkTheme = prefs.isDarkTheme,
+                        deviceId = hardwareSpecs.deviceId,
+                        isLoading = cloudGate.isAuthChecking,
+                        errorMessage = cloudGate.authError,
+                        onToggleLanguage = { showLanguagePicker = true },
+                        onToggleTheme = viewModel::toggleTheme,
+                        onSignInClick = launchInteractiveGoogleSignIn
                     )
                 }
-            ) { _ ->
-                Box(
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        LiquidGlassTopBar(
-                            strings = strings,
-                            appLanguage = currentLang,
-                            isDarkTheme = prefs.isDarkTheme,
-                            onToggleLanguage = { showLanguagePicker = true },
-                            onToggleTheme = viewModel::toggleTheme
-                        )
 
-                        val saveableStateHolder = rememberSaveableStateHolder()
-                        Crossfade(
-                            targetState = currentTab,
-                            modifier = Modifier.weight(1f),
-                            label = "main_tab_crossfade"
-                        ) { tab ->
-                            key(tab) {
-                                saveableStateHolder.SaveableStateProvider(tab.name) {
-                                    when (tab) {
-                                        MainTab.Home -> HomeScreen(
+                cloudGate.accessResult.gateStatus != AccessGateStatus.APPROVED -> {
+                    AccessBlockedScreen(
+                        strings = strings,
+                        accessResult = cloudGate.accessResult,
+                        deviceId = hardwareSpecs.deviceId,
+                        userEmail = cloudGate.userProfile?.email.orEmpty(),
+                        isChecking = cloudGate.isCheckingAccess,
+                        onRecheckStatus = viewModel::refreshCloudGateAndSync,
+                        onSignOut = { viewModel.signOutCloud(context) }
+                    )
+                }
+
+                else -> {
+                    Scaffold(
+                        containerColor = Color.Transparent,
+                        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                        snackbarHost = {
+                            SnackbarHost(
+                                hostState = snackbarHostState,
+                                modifier = Modifier
+                                    .navigationBarsPadding()
+                                    .imePadding()
+                                    .padding(bottom = 84.dp)
+                            )
+                        }
+                    ) { _ ->
+                        Box(
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                LiquidGlassTopBar(
                                     strings = strings,
-                                    homeState = homeState,
-                                    snapshot = snapshot,
-                                    mtalkWakeResult = mtalkWakeResult,
-                                    reconnectStatus = reconnectStatus,
-                                    selectedPackages = prefs.selectedPackages,
-                                    onSearchQueryChange = viewModel::updateSearchQuery,
-                                    onToggleShowSystemApps = viewModel::toggleShowSystemApps,
-                                    onTogglePackage = viewModel::togglePackage,
-                                    onWakeFcmNow = triggerFcmReconnect,
-                                    onLaunchFcmDiagnostics = viewModel::launchFcmDiagnostics,
-                                    onOpenGmsBatterySettings = viewModel::openGmsBatterySettings,
-                                    onOpenOemAutostart = viewModel::openOemAutostartSettings,
-                                    onOpenOemBackgroundPower = viewModel::openOemBackgroundPowerSettings,
-                                    onProtectNow = viewModel::enforceProtectionNow,
-                                    onCopyWhitelist = viewModel::copyMilletWhitelistToClipboard,
-                                    onOpenAppDetails = viewModel::openAppDetails,
-                                    onRequestWriteSettings = viewModel::openManageWriteSettings,
-                                    onRequestIgnoreBattery = viewModel::requestIgnoreBatteryOptimizations
+                                    appLanguage = currentLang,
+                                    isDarkTheme = prefs.isDarkTheme,
+                                    onToggleLanguage = { showLanguagePicker = true },
+                                    onToggleTheme = viewModel::toggleTheme
                                 )
-                                MainTab.SetEdit -> SetEditScreen(
-                                    strings = strings,
-                                    uiState = setEditState,
-                                    onSelectTable = viewModel::selectSetEditTable,
-                                    onSearchQueryChange = viewModel::updateSetEditSearch,
-                                    onOpenEditDialog = viewModel::openEditSettingDialog,
-                                    onCloseEditDialog = viewModel::closeEditSettingDialog,
-                                    onOpenAddDialog = viewModel::openAddSettingDialog,
-                                    onCloseAddDialog = viewModel::closeAddSettingDialog,
-                                    onSaveSetting = viewModel::saveSetting,
-                                    onDeleteSetting = viewModel::deleteSetting,
-                                    onRefresh = viewModel::loadSettingsForCurrentTable,
-                                    onRequestWriteSettings = viewModel::openManageWriteSettings
-                                )
-                                MainTab.Device -> DeviceScreen(
-                                    strings = strings,
-                                    snapshot = snapshot,
-                                    mtalkWakeResult = mtalkWakeResult,
-                                    reconnectStatus = reconnectStatus,
-                                    otaUpdateState = otaUpdateState,
-                                    onProtectNow = viewModel::enforceProtectionNow,
-                                    onOpenFullPermissions = viewModel::openFullPermissionsSheet,
-                                    onOpenMiuiAutostart = viewModel::openOemAutostartSettings,
-                                    onOpenOemBackgroundPower = viewModel::openOemBackgroundPowerSettings,
-                                    onToggleAutoProtection = viewModel::toggleAutoProtection,
-                                    onTogglePersistentNotification = viewModel::togglePersistentNotification,
-                                    onWakeFcmNow = triggerFcmReconnect,
-                                    onOpenFcmDiagnostics = viewModel::launchFcmDiagnostics,
-                                    onOpenGmsBatterySettings = viewModel::openGmsBatterySettings,
-                                    onCopyWhitelist = viewModel::copyMilletWhitelistToClipboard,
-                                    onCheckForUpdates = { viewModel.checkForUpdates(isManual = true) },
-                                    onDownloadAndInstallUpdate = viewModel::downloadAndInstallUpdate,
-                                    onInstallDownloadedApk = {
-                                        viewModel.installDownloadedApk {
-                                            (context as? Activity)?.finishAffinity()
-                                        }
-                                    }
-                                )
-                                        MainTab.Donate -> DonateScreen(
-                                            strings = strings,
-                                            onSaveQrToGallery = viewModel::saveDonateQrToGallery,
-                                            onShowMessage = { msg ->
-                                                coroutineScope.launch {
-                                                    snackbarHostState.showSnackbar(msg)
-                                                }
+
+                                val saveableStateHolder = rememberSaveableStateHolder()
+                                Crossfade(
+                                    targetState = currentTab,
+                                    modifier = Modifier.weight(1f),
+                                    label = "main_tab_crossfade"
+                                ) { tab ->
+                                    key(tab) {
+                                        saveableStateHolder.SaveableStateProvider(tab.name) {
+                                            when (tab) {
+                                                MainTab.Home -> HomeScreen(
+                                                    strings = strings,
+                                                    homeState = homeState,
+                                                    snapshot = snapshot,
+                                                    mtalkWakeResult = mtalkWakeResult,
+                                                    reconnectStatus = reconnectStatus,
+                                                    selectedPackages = prefs.selectedPackages,
+                                                    onSearchQueryChange = viewModel::updateSearchQuery,
+                                                    onToggleShowSystemApps = viewModel::toggleShowSystemApps,
+                                                    onTogglePackage = viewModel::togglePackage,
+                                                    onWakeFcmNow = triggerFcmReconnect,
+                                                    onLaunchFcmDiagnostics = viewModel::launchFcmDiagnostics,
+                                                    onOpenGmsBatterySettings = viewModel::openGmsBatterySettings,
+                                                    onOpenOemAutostart = viewModel::openOemAutostartSettings,
+                                                    onOpenOemBackgroundPower = viewModel::openOemBackgroundPowerSettings,
+                                                    onProtectNow = viewModel::enforceProtectionNow,
+                                                    onCopyWhitelist = viewModel::copyMilletWhitelistToClipboard,
+                                                    onOpenAppDetails = viewModel::openAppDetails,
+                                                    onRequestWriteSettings = viewModel::openManageWriteSettings,
+                                                    onRequestIgnoreBattery = viewModel::requestIgnoreBatteryOptimizations
+                                                )
+                                                MainTab.SetEdit -> SetEditScreen(
+                                                    strings = strings,
+                                                    uiState = setEditState,
+                                                    onSelectTable = viewModel::selectSetEditTable,
+                                                    onSearchQueryChange = viewModel::updateSetEditSearch,
+                                                    onOpenEditDialog = viewModel::openEditSettingDialog,
+                                                    onCloseEditDialog = viewModel::closeEditSettingDialog,
+                                                    onOpenAddDialog = viewModel::openAddSettingDialog,
+                                                    onCloseAddDialog = viewModel::closeAddSettingDialog,
+                                                    onSaveSetting = viewModel::saveSetting,
+                                                    onDeleteSetting = viewModel::deleteSetting,
+                                                    onRefresh = viewModel::loadSettingsForCurrentTable,
+                                                    onRequestWriteSettings = viewModel::openManageWriteSettings
+                                                )
+                                                MainTab.Device -> DeviceScreen(
+                                                    strings = strings,
+                                                    snapshot = snapshot,
+                                                    mtalkWakeResult = mtalkWakeResult,
+                                                    reconnectStatus = reconnectStatus,
+                                                    otaUpdateState = otaUpdateState,
+                                                    onProtectNow = viewModel::enforceProtectionNow,
+                                                    onOpenFullPermissions = viewModel::openFullPermissionsSheet,
+                                                    onOpenMiuiAutostart = viewModel::openOemAutostartSettings,
+                                                    onOpenOemBackgroundPower = viewModel::openOemBackgroundPowerSettings,
+                                                    onToggleAutoProtection = viewModel::toggleAutoProtection,
+                                                    onTogglePersistentNotification = viewModel::togglePersistentNotification,
+                                                    onWakeFcmNow = triggerFcmReconnect,
+                                                    onOpenFcmDiagnostics = viewModel::launchFcmDiagnostics,
+                                                    onOpenGmsBatterySettings = viewModel::openGmsBatterySettings,
+                                                    onCopyWhitelist = viewModel::copyMilletWhitelistToClipboard,
+                                                    onCheckForUpdates = { viewModel.checkForUpdates(isManual = true) },
+                                                    onDownloadAndInstallUpdate = viewModel::downloadAndInstallUpdate,
+                                                    onInstallDownloadedApk = {
+                                                        viewModel.installDownloadedApk {
+                                                            (context as? Activity)?.finishAffinity()
+                                                        }
+                                                    }
+                                                )
+                                                MainTab.Profile -> ProfileScreen(
+                                                    strings = strings,
+                                                    userProfile = cloudGate.userProfile,
+                                                    hardwareSpecs = hardwareSpecs,
+                                                    otaUpdateState = otaUpdateState,
+                                                    isCloudOffline = cloudGate.isCloudOffline,
+                                                    onSignOut = { viewModel.signOutCloud(context) },
+                                                    onSaveQrToGallery = viewModel::saveDonateQrToGallery,
+                                                    onCheckForUpdates = { viewModel.checkForUpdates(isManual = true) },
+                                                    onShowMessage = { msg ->
+                                                        coroutineScope.launch {
+                                                            snackbarHostState.showSnackbar(msg)
+                                                        }
+                                                    }
+                                                )
                                             }
-                                        )
+                                        }
                                     }
                                 }
                             }
+
+                            LiquidGlassBottomBar(
+                                currentTab = currentTab,
+                                showDonateTab = isVietnamRegion || prefs.previewDonateTab,
+                                strings = strings,
+                                onSelectTab = viewModel::selectTab,
+                                modifier = Modifier.align(Alignment.BottomCenter)
+                            )
                         }
                     }
-
-                    LiquidGlassBottomBar(
-                        currentTab = currentTab,
-                        showDonateTab = isVietnamRegion || prefs.previewDonateTab,
-                        strings = strings,
-                        onSelectTab = viewModel::selectTab,
-                        modifier = Modifier.align(Alignment.BottomCenter)
-                    )
                 }
             }
         }
@@ -309,7 +425,23 @@ fun FcmZeroApp(
         )
     }
 
-    if (showUpdateDialog) {
+    val forceCfg = cloudGate.forceUpdateConfig
+    val isForceUpdateRequired = forceCfg != null &&
+        CloudConfigParser.shouldForceUpdate(forceCfg, BuildConfig.VERSION_CODE.toLong())
+
+    if (isForceUpdateRequired) {
+        ForceUpdateDialog(
+            strings = strings,
+            config = forceCfg!!,
+            otaUpdateState = otaUpdateState,
+            onUpdateNowClick = viewModel::startForceUpdateDownload,
+            onInstallDownloadedApk = {
+                viewModel.installDownloadedApk {
+                    (context as? Activity)?.finishAffinity()
+                }
+            }
+        )
+    } else if (showUpdateDialog && isMainAppUnlocked) {
         OtaUpdateModalDialog(
             strings = strings,
             otaUpdateState = otaUpdateState,
@@ -324,14 +456,16 @@ fun FcmZeroApp(
         )
     }
 
-    diagnosticAdbCommand?.let { adbCmd ->
-        MilletDiagnosticBottomSheet(
-            strings = strings,
-            adbCommand = adbCmd,
-            onRunViaShizuku = viewModel::runMilletViaShizuku,
-            onOpenShizukuApp = viewModel::openShizukuApp,
-            onCopyAdbCommand = viewModel::copyAdbCommandToClipboard,
-            onDismiss = viewModel::dismissDiagnosticSheet
-        )
+    if (isMainAppUnlocked) {
+        diagnosticAdbCommand?.let { adbCmd ->
+            MilletDiagnosticBottomSheet(
+                strings = strings,
+                adbCommand = adbCmd,
+                onRunViaShizuku = viewModel::runMilletViaShizuku,
+                onOpenShizukuApp = viewModel::openShizukuApp,
+                onCopyAdbCommand = viewModel::copyAdbCommandToClipboard,
+                onDismiss = viewModel::dismissDiagnosticSheet
+            )
+        }
     }
 }

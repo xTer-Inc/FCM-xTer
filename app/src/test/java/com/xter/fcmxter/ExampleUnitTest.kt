@@ -10,6 +10,9 @@ import com.xter.fcmxter.system.ChineseRomType
 import com.xter.fcmxter.system.DeviceProtectionSnapshot
 import com.xter.fcmxter.system.SystemProtectionHelper
 import com.xter.fcmxter.system.VietnamRegionDetector
+import com.xter.fcmxter.cloud.AccessGateStatus
+import com.xter.fcmxter.cloud.CloudConfigParser
+import com.xter.fcmxter.cloud.RemoteForceUpdateConfig
 import com.xter.fcmxter.ui.AppLanguage
 import com.xter.fcmxter.ui.components.parseReleaseNotes
 import com.xter.fcmxter.ui.getAppStrings
@@ -189,6 +192,7 @@ class ExampleUnitTest {
             assertNotNull(strings.tabSetEdit)
             assertNotNull(strings.tabDevice)
             assertNotNull(strings.tabDonate)
+            assertNotNull(strings.tabProfile)
             assertNotNull(strings.fcmDiagnosticsCardTitle)
             assertNotNull(strings.setEditTitle)
         }
@@ -218,6 +222,7 @@ class ExampleUnitTest {
 
     @Test
     fun `github ota semver comparator detects newer releases and ignores same build suffixes`() {
+        assertTrue(GitHubUpdateManager.isNewerVersion("v1.2.23.1", "1.2.22"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.2.22.1", "1.2.21"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.2.21.1", "1.2.20"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.2.20.1", "1.2.19"))
@@ -230,9 +235,9 @@ class ExampleUnitTest {
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.0.27", "1.0.26"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.0.3", "1.0.2"))
         assertTrue(GitHubUpdateManager.isNewerVersion("2.0.0", "1.0.2"))
-        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.22", "1.2.22"))
-        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.22.42", "1.2.22"))
-        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.21", "1.2.22"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.23", "1.2.23"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.23.42", "1.2.23"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.22", "1.2.23"))
         assertEquals(FontFamily.SansSerif, com.xter.fcmxter.ui.theme.AppTypography.bodyMedium.fontFamily)
         assertEquals(FontFamily.SansSerif, com.xter.fcmxter.ui.theme.AppTypography.titleLarge.fontFamily)
         assertEquals(6, SystemProtectionHelper.MANDATORY_CORE_MILLET_PACKAGES.size)
@@ -344,5 +349,31 @@ class ExampleUnitTest {
         )
         assertTrue(originOsProtected.isBackgroundReady)
         assertTrue(originOsProtected.isOverallProtected)
+    }
+
+    @Test
+    fun `cloud config parser safely coerces numeric strings access states and force update`() {
+        assertEquals(1224L, CloudConfigParser.parseLongField(1224))
+        assertEquals(1225L, CloudConfigParser.parseLongField(" 1225 "))
+        assertEquals(0L, CloudConfigParser.parseLongField("invalid"))
+        assertTrue(CloudConfigParser.parseBooleanField(true))
+        assertTrue(CloudConfigParser.parseBooleanField("true"))
+        assertFalse(CloudConfigParser.parseBooleanField("false"))
+
+        assertEquals(AccessGateStatus.APPROVED, CloudConfigParser.parseAccessControlStatus(null))
+        assertEquals(AccessGateStatus.APPROVED, CloudConfigParser.parseAccessControlStatus("approved"))
+        assertEquals(AccessGateStatus.BANNED, CloudConfigParser.parseAccessControlStatus("banned"))
+        assertEquals(AccessGateStatus.DELETED, CloudConfigParser.parseAccessControlStatus("deleted"))
+        assertEquals(AccessGateStatus.PENDING_APPROVAL, CloudConfigParser.parseAccessControlStatus("pending_approval"))
+
+        val mustUpdate = RemoteForceUpdateConfig(
+            forceUpdate = true,
+            minSupportedVersionCode = 1224L,
+            latestVersionCode = 1225L,
+            latestVersionName = "1.2.25"
+        )
+        assertTrue(CloudConfigParser.shouldForceUpdate(mustUpdate, 1223L))
+        assertFalse(CloudConfigParser.shouldForceUpdate(mustUpdate, 1224L))
+        assertFalse(CloudConfigParser.shouldForceUpdate(mustUpdate.copy(forceUpdate = false), 1220L))
     }
 }

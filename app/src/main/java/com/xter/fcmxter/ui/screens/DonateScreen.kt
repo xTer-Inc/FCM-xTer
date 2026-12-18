@@ -137,7 +137,6 @@ fun saveQrBitmapToGallery(context: android.content.Context): Boolean {
     }.getOrDefault(false)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DonateScreen(
     strings: AppStrings,
@@ -145,12 +144,6 @@ fun DonateScreen(
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val palette = LocalLiquidPalette.current
-    val context = LocalContext.current
-    @Suppress("DEPRECATION")
-    val clipboard = LocalClipboardManager.current
-    var showBankSheet by remember { mutableStateOf(false) }
-
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     Box(
@@ -168,121 +161,11 @@ fun DonateScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Top
         ) {
-            LiquidGlassCard(
-                elevated = true,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = strings.donateTitle,
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        textAlign = TextAlign.Center
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Text(
-                        text = strings.donateMessage,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = palette.subtleText,
-                        textAlign = TextAlign.Center
-                    )
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(palette.accentCyan.copy(alpha = 0.12f))
-                            .border(
-                                width = 1.dp,
-                                color = palette.accentCyan.copy(alpha = 0.4f),
-                                shape = RoundedCornerShape(14.dp)
-                            )
-                            .clickable {
-                                clipboard.setText(AnnotatedString(BANK_ACCOUNT_NO))
-                                onShowMessage(strings.copiedAccountToast)
-                            }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            text = strings.accountInfoBanner,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.accentCyan,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Icon(
-                            imageVector = Icons.Filled.ContentCopy,
-                            contentDescription = BANK_ACCOUNT_NO,
-                            tint = palette.accentCyan,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Image(
-                        painter = painterResource(id = R.drawable.qr_bank),
-                        contentDescription = "VietQR $BANK_ACCOUNT_NAME",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .fillMaxWidth(0.84f)
-                            .aspectRatio(0.8f)
-                            .clip(RoundedCornerShape(20.dp))
-                            .border(
-                                width = 1.5.dp,
-                                color = Color.White.copy(alpha = 0.6f),
-                                shape = RoundedCornerShape(20.dp)
-                            )
-                    )
-
-                    Spacer(modifier = Modifier.height(18.dp))
-
-                    GlowingPillButton(
-                        text = strings.quickTransferButton,
-                        onClick = { showBankSheet = true },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("quick_transfer_button")
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    OutlinedButton(
-                        onClick = onSaveQrToGallery,
-                        shape = RoundedCornerShape(24.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("save_qr_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Download,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = strings.saveQrButton,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
+            DonateSupportCard(
+                strings = strings,
+                onSaveQrToGallery = onSaveQrToGallery,
+                onShowMessage = onShowMessage
+            )
 
             Spacer(modifier = Modifier.height(16.dp))
 
@@ -297,6 +180,137 @@ fun DonateScreen(
             )
 
             Spacer(modifier = Modifier.height(112.dp + navBottom))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DonateSupportCard(
+    strings: AppStrings,
+    onSaveQrToGallery: () -> Unit,
+    onShowMessage: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalLiquidPalette.current
+    val context = LocalContext.current
+    @Suppress("DEPRECATION")
+    val clipboard = LocalClipboardManager.current
+    var showBankSheet by remember { mutableStateOf(false) }
+
+    LiquidGlassCard(
+        elevated = true,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = strings.donateTitle,
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Text(
+                text = strings.donateMessage,
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.subtleText,
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(palette.accentCyan.copy(alpha = 0.12f))
+                    .border(
+                        width = 1.dp,
+                        color = palette.accentCyan.copy(alpha = 0.4f),
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                    .clickable {
+                        clipboard.setText(AnnotatedString(BANK_ACCOUNT_NO))
+                        onShowMessage(strings.copiedAccountToast)
+                    }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = strings.accountInfoBanner,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.accentCyan,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Icon(
+                    imageVector = Icons.Filled.ContentCopy,
+                    contentDescription = BANK_ACCOUNT_NO,
+                    tint = palette.accentCyan,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Image(
+                painter = painterResource(id = R.drawable.qr_bank),
+                contentDescription = "VietQR $BANK_ACCOUNT_NAME",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxWidth(0.84f)
+                    .aspectRatio(0.8f)
+                    .clip(RoundedCornerShape(20.dp))
+                    .border(
+                        width = 1.5.dp,
+                        color = Color.White.copy(alpha = 0.6f),
+                        shape = RoundedCornerShape(20.dp)
+                    )
+            )
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            GlowingPillButton(
+                text = strings.quickTransferButton,
+                onClick = { showBankSheet = true },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("quick_transfer_button")
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            OutlinedButton(
+                onClick = onSaveQrToGallery,
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("save_qr_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Download,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = strings.saveQrButton,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 
@@ -352,7 +366,6 @@ fun DonateScreen(
                                 }
                                 val launched = runCatching {
                                     if (appOpt.packageName != null) {
-                                        // Try direct package intent first
                                         context.startActivity(
                                             Intent(shareIntent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                         )
@@ -363,7 +376,6 @@ fun DonateScreen(
                                     }
                                     true
                                 }.getOrElse {
-                                    // Fallback to general chooser if specific package is not installed
                                     runCatching {
                                         val chooser = Intent.createChooser(
                                             Intent(Intent.ACTION_SEND).apply {

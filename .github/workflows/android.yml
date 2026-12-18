@@ -29,6 +29,9 @@ jobs:
             keytool -genkeypair -v -keystore debug.keystore -storetype JKS -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US"
           fi
 
+      - name: Print Keystore SHA-1
+        run: keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android | grep SHA1
+
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
@@ -36,19 +39,20 @@ jobs:
         run: ./gradlew assembleDebug
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-xTer-v1.2.22.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-xTer-v1.2.23.apk
 
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.22.${{ github.run_number }}
-          name: FCM xTer v1.2.22 (Build ${{ github.run_number }})
+          tag_name: v1.2.23.${{ github.run_number }}
+          name: FCM xTer v1.2.23 (Build ${{ github.run_number }})
           body: |
-            ### Có gì mới trong FCM xTer v1.2.22:
-            - **Nhận diện đa ROM chuẩn xác (chỉ dùng `MILLET_NO_RESTRICT_APP` trên Xiaomi):**
-              1. **Xiaomi / Redmi / POCO (HyperOS / MIUI):** Giữ nguyên cơ chế ghi & tự phục hồi `MILLET_NO_RESTRICT_APP` (`5/5` GMS & Vị trí) qua `ScreenReceiver` như cũ.
-              2. **Vivo / iQOO (OriginOS) & OPPO / OnePlus / Realme (ColorOS / Realme UI):** Không ép đọc/ghi hay báo lỗi `MILLET_NO_RESTRICT_APP`, hiển thị đúng trạng thái theo ROM (`OriginOS • PEM/Keep-Alive`, `ColorOS • Athena/Keep-Alive`).
-            - **Khắc phục xin quyền lần đầu trên Vivo/iQOO OriginOS:** Tự động mở `ACTION_MANAGE_WRITE_SETTINGS` một lần duy nhất (không lặp vô hạn) khi chưa cấp quyền sửa hệ thống, có fallback an toàn sang Chi tiết ứng dụng.
-            - **Lối tắt Tự khởi chạy & Pin nền theo từng ROM:** Cập nhật danh sách Intent ưu tiên cho OriginOS (`BgStartUpManagerActivity`, `AddWhiteListActivity`) và ColorOS (`StartupAppListActivity`, `com.oplus.battery`) kèm fallback an toàn.
-            - **Giữ nguyên 100% giao diện Liquid Glass v1.2.21:** Thanh điều hướng thấu kính giọt nước mượt mà `60Hz–144Hz`, bảo vệ VPN ngoài đang kết nối, `targetSdk = 22` và trình cài đặt OTA không chặn.
-          files: FCM-xTer-v1.2.22.apk
+            ### Có gì mới trong FCM xTer v1.2.23:
+            - **Đăng nhập Google & Đồng bộ Cloud (`fcm-xter-cloud`):**
+              1. Xác thực Google bắt buộc qua Jetpack Credential Manager (kèm fallback Play Services Auth) với màn hình Liquid Glass trước khi vào app.
+              2. Đồng bộ duy nhất theo `deviceId` (không trùng lặp khi đổi tài khoản trên cùng một máy) cùng đầy đủ thông số phần cứng & màn hình chuẩn DevCheck (`SoC`, `RAM`, `Storage`, `Hz`, `Pin`).
+            - **Cổng phê duyệt thiết bị & Cấm từ xa (`access_control/{deviceId}`):** Hỗ trợ trạng thái `approved`, `pending_approval`, `banned`, và `deleted` kèm nút kiểm tra lại trạng thái & đăng xuất.
+            - **Cập nhật bắt buộc từ xa (`app_config/update`):** Kiểm tra `minSupportedVersionCode` an toàn trên mọi định dạng số/chuỗi, hiển thị hộp thoại bắt buộc không thể bỏ qua và cài APK qua trình OTA không chặn.
+            - **Tab mới `Hồ sơ` (thay thế vị trí tab thứ 4):** Hiển thị thẻ tài khoản Google, thông số thiết bị DevCheck, khu vực Ủng hộ nguyên bản (`qr_bank.png`), thông tin phần mềm (`xTer-Inc`), và Chính sách & Pháp lý.
+            - **Giữ nguyên 100% lõi v1.2.22:** Thấu kính giọt nước Liquid Glass, `MILLET_NO_RESTRICT_APP` (Xiaomi), tối ưu đa ROM (`HyperOS`, `OriginOS`, `ColorOS`), bảo vệ VPN ngoài và `targetSdk = 22`.
+          files: FCM-xTer-v1.2.23.apk

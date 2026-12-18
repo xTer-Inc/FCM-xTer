@@ -40,13 +40,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.VolunteerActivism
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -370,13 +370,13 @@ fun LiquidGlassBottomBar(
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     val primaryColor = MaterialTheme.colorScheme.primary
-    val tabs = remember(showDonateTab) {
-        buildList {
-            add(MainTab.Home)
-            add(MainTab.SetEdit)
-            add(MainTab.Device)
-            if (showDonateTab) add(MainTab.Donate)
-        }
+    val tabs = remember {
+        listOf(
+            MainTab.Home,
+            MainTab.SetEdit,
+            MainTab.Device,
+            MainTab.Profile
+        )
     }
 
     val agslShader = remember {
@@ -664,10 +664,10 @@ fun LiquidGlassBottomBar(
                                 strings.tabDevice,
                                 "nav_tab_device"
                             )
-                            MainTab.Donate -> Triple(
-                                if (isPreviewHighlighted) Icons.Filled.VolunteerActivism else Icons.Outlined.VolunteerActivism,
-                                strings.tabDonate,
-                                "nav_tab_donate"
+                            MainTab.Profile -> Triple(
+                                if (isPreviewHighlighted) Icons.Filled.Person else Icons.Outlined.Person,
+                                strings.tabProfile,
+                                "nav_tab_profile"
                             )
                         }
 
