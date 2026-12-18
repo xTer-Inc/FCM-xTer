@@ -7,6 +7,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.xter.fcmxter.cloud.ProtectionFreezeManager
 import com.xter.fcmxter.data.PreferencesRepository
 import com.xter.fcmxter.system.SystemProtectionHelper
 import kotlinx.coroutines.flow.first
@@ -21,6 +22,10 @@ class ProtectionSyncWorker(
         private const val WORK_NAME = "fcm_xter_12h_guard"
 
         fun schedule(context: Context) {
+            if (PreferencesRepository.isAccessBlockedSync(context)) {
+                cancel(context)
+                return
+            }
             val constraints = Constraints.Builder()
                 .setRequiresBatteryNotLow(true)
                 .build()
@@ -42,6 +47,10 @@ class ProtectionSyncWorker(
     }
 
     override suspend fun doWork(): Result {
+        if (PreferencesRepository.isAccessBlockedSync(applicationContext)) {
+            ProtectionFreezeManager.freezeAll(applicationContext)
+            return Result.success()
+        }
         val prefs = PreferencesRepository(applicationContext).preferencesFlow.first()
         val canAutoMaintain = SystemProtectionHelper.isBatteryOptimizationIgnored(applicationContext) &&
             SystemProtectionHelper.hasWriteSettings(applicationContext)

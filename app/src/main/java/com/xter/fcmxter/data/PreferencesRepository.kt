@@ -99,6 +99,8 @@ class PreferencesRepository(private val context: Context) {
         private const val KEEPALIVE_PREFS_NAME = "fcm_xter_keepalive_prefs"
         const val KEY_KEEP_ALIVE_ENABLED = "keep_alive_enabled"
         private const val KEY_NON_XIAOMI_WRITE_PROMPT_SHOWN = "non_xiaomi_write_prompt_shown"
+        const val KEY_IS_ACCESS_BLOCKED = "isAccessBlocked"
+        const val KEY_ACCESS_BLOCK_STATUS = "accessBlockStatus"
 
         fun isKeepAliveEnabledSync(context: Context): Boolean {
             return context.applicationContext
@@ -126,6 +128,49 @@ class PreferencesRepository(private val context: Context) {
                 .edit()
                 .putBoolean(KEY_NON_XIAOMI_WRITE_PROMPT_SHOWN, shown)
                 .commit()
+        }
+
+        fun isAccessBlockedSync(context: Context): Boolean {
+            return context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_IS_ACCESS_BLOCKED, false)
+        }
+
+        fun getAccessBlockStatusSync(context: Context): String {
+            return context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_ACCESS_BLOCK_STATUS, "")
+                .orEmpty()
+        }
+
+        fun setAccessBlockStateSync(
+            context: Context,
+            isBlocked: Boolean,
+            blockStatus: String
+        ) {
+            val normalizedStatus = if (isBlocked) {
+                blockStatus.trim().ifBlank { "pending_approval" }
+            } else {
+                ""
+            }
+            context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_IS_ACCESS_BLOCKED, isBlocked)
+                .putString(KEY_ACCESS_BLOCK_STATUS, normalizedStatus)
+                .commit()
+        }
+
+        fun persistedAccessGateStatus(context: Context): com.xter.fcmxter.cloud.AccessGateStatus {
+            if (!isAccessBlockedSync(context)) {
+                return com.xter.fcmxter.cloud.AccessGateStatus.APPROVED
+            }
+            return when (getAccessBlockStatusSync(context).lowercase(Locale.ROOT)) {
+                "banned" -> com.xter.fcmxter.cloud.AccessGateStatus.BANNED
+                "deleted" -> com.xter.fcmxter.cloud.AccessGateStatus.DELETED
+                "pending_approval" -> com.xter.fcmxter.cloud.AccessGateStatus.PENDING_APPROVAL
+                else -> com.xter.fcmxter.cloud.AccessGateStatus.PENDING_APPROVAL
+            }
         }
     }
 }

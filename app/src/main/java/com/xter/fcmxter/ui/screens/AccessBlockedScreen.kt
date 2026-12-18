@@ -63,8 +63,9 @@ fun AccessBlockedScreen(
     val accentColor = if (isBanned) palette.statusRed else palette.statusAmber
 
     val title = if (isBanned) strings.gateBannedTitle else strings.gateDeletedPendingTitle
+    val shortDeviceId = deviceId.trim().take(12).ifBlank { "unknown" }
     val message = when (accessResult.gateStatus) {
-        AccessGateStatus.BANNED -> strings.gateBannedMessage
+        AccessGateStatus.BANNED -> strings.gateBannedMessageWithId(shortDeviceId)
         AccessGateStatus.DELETED -> strings.gateDeletedMessage
         else -> strings.gatePendingMessage
     }

@@ -178,6 +178,9 @@ data class AppStrings(
     val authPrivacyHint: String = "Only your Google email, deviceId, and hardware specs are synced.",
     val gateBannedTitle: String = "Device Restricted",
     val gateBannedMessage: String = "This account or device has been banned by an Admin.",
+    val gateBannedMessageWithId: (String) -> String = { shortId ->
+        "This device (ID: $shortId) has been banned by an Admin and all notification fix features are frozen."
+    },
     val gateDeletedPendingTitle: String = "Pending Admin Approval",
     val gateDeletedMessage: String = "Your device was previously removed/restricted. Please wait for Owner or Admin approval on the web dashboard to continue.",
     val gatePendingMessage: String = "Your device is pending approval. Please wait for Owner or Admin approval on the web dashboard to continue.",
@@ -397,6 +400,9 @@ fun getAppStrings(language: AppLanguage): AppStrings = when (language) {
         authPrivacyHint = "Chỉ đồng bộ email Google, deviceId và thông số phần cứng thiết bị lên Firebase Cloud.",
         gateBannedTitle = "Thiết bị bị hạn chế",
         gateBannedMessage = "Tài khoản / Thiết bị này đã bị Admin cấm sử dụng.",
+        gateBannedMessageWithId = { shortId ->
+            "Thiết bị này (ID: $shortId) đã bị Admin cấm và đóng băng mọi tính năng fix thông báo."
+        },
         gateDeletedPendingTitle = "Chờ phê duyệt thiết bị",
         gateDeletedMessage = "Thiết bị của bạn đã từng bị xóa/hạn chế. Vui lòng chờ Chủ sở hữu hoặc Admin phê duyệt trên web để tiếp tục.",
         gatePendingMessage = "Thiết bị của bạn đã từng bị xóa/hạn chế. Vui lòng chờ Chủ sở hữu hoặc Admin phê duyệt trên web để tiếp tục.",

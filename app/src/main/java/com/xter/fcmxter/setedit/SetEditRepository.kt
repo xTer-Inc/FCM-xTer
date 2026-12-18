@@ -3,6 +3,7 @@ package com.xter.fcmxter.setedit
 import android.content.Context
 import android.net.Uri
 import android.provider.Settings
+import com.xter.fcmxter.data.PreferencesRepository
 import com.xter.fcmxter.system.SystemProtectionHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -116,6 +117,7 @@ object SetEditRepository {
 
     fun putSetting(context: Context, table: SettingTable, name: String, value: String): Boolean {
         if (name.isBlank()) return false
+        if (PreferencesRepository.isAccessBlockedSync(context)) return false
         val cr = context.contentResolver
         return when (table) {
             SettingTable.SYSTEM -> {
@@ -136,6 +138,7 @@ object SetEditRepository {
 
     fun deleteSetting(context: Context, table: SettingTable, name: String): Boolean {
         if (name.isBlank()) return false
+        if (PreferencesRepository.isAccessBlockedSync(context)) return false
         val cr = context.contentResolver
         val uri = when (table) {
             SettingTable.SYSTEM -> SYSTEM_URI

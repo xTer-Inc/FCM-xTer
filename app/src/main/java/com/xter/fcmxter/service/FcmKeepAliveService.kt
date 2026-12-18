@@ -23,6 +23,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.xter.fcmxter.MainActivity
 import com.xter.fcmxter.R
+import com.xter.fcmxter.cloud.ProtectionFreezeManager
 import com.xter.fcmxter.data.PreferencesRepository
 import com.xter.fcmxter.receiver.BootAndProtectionReceiver
 import com.xter.fcmxter.system.SystemProtectionHelper
@@ -52,8 +53,13 @@ class FcmKeepAliveService : Service() {
             private set
 
         fun start(context: Context) {
-            PreferencesRepository.setKeepAliveEnabledSync(context, true)
-            val intent = Intent(context, FcmKeepAliveService::class.java).apply {
+            val appCtx = context.applicationContext ?: context
+            if (PreferencesRepository.isAccessBlockedSync(appCtx)) {
+                ProtectionFreezeManager.freezeAll(appCtx)
+                return
+            }
+            PreferencesRepository.setKeepAliveEnabledSync(appCtx, true)
+            val intent = Intent(appCtx, FcmKeepAliveService::class.java).apply {
                 action = ACTION_START
             }
             try {
@@ -102,6 +108,17 @@ class FcmKeepAliveService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (PreferencesRepository.isAccessBlockedSync(applicationContext)) {
+            PreferencesRepository.setKeepAliveEnabledSync(applicationContext, false)
+            isRunning = false
+            heartbeatJob?.cancel()
+            heartbeatJob = null
+            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+            runCatching { stopSelf() }
+            ProtectionFreezeManager.freezeAll(applicationContext)
+            return START_NOT_STICKY
+        }
+
         if (intent?.action == ACTION_STOP) {
             PreferencesRepository.setKeepAliveEnabledSync(applicationContext, false)
             isRunning = false
@@ -137,13 +154,16 @@ class FcmKeepAliveService : Service() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
-        if (PreferencesRepository.isKeepAliveEnabledSync(applicationContext)) {
+        if (!PreferencesRepository.isAccessBlockedSync(applicationContext) &&
+            PreferencesRepository.isKeepAliveEnabledSync(applicationContext)
+        ) {
             scheduleImmediateRestart()
         }
     }
 
     override fun onDestroy() {
-        val shouldRestart = PreferencesRepository.isKeepAliveEnabledSync(applicationContext)
+        val shouldRestart = !PreferencesRepository.isAccessBlockedSync(applicationContext) &&
+            PreferencesRepository.isKeepAliveEnabledSync(applicationContext)
         isRunning = false
         heartbeatJob?.cancel()
         heartbeatJob = null
@@ -198,6 +218,10 @@ class FcmKeepAliveService : Service() {
     private fun registerScreenUnlockReceiver() {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
+                if (PreferencesRepository.isAccessBlockedSync(applicationContext)) {
+                    ProtectionFreezeManager.freezeAll(applicationContext)
+                    return
+                }
                 if (intent?.action == Intent.ACTION_USER_PRESENT) {
                     serviceScope.launch {
                         enforceProtectionAndWake()
@@ -222,6 +246,10 @@ class FcmKeepAliveService : Service() {
             override fun onChange(selfChange: Boolean, uri: Uri?) {
                 super.onChange(selfChange, uri)
                 if (SystemProtectionHelper.isWritingMillet) return
+                if (PreferencesRepository.isAccessBlockedSync(applicationContext)) {
+                    ProtectionFreezeManager.freezeAll(applicationContext)
+                    return
+                }
                 serviceScope.launch {
                     val prefs = preferencesRepository.preferencesFlow.first()
                     if (SystemProtectionHelper.hasWriteSettings(applicationContext) &&
@@ -253,6 +281,10 @@ class FcmKeepAliveService : Service() {
     }
 
     private suspend fun enforceProtectionAndWake() {
+        if (PreferencesRepository.isAccessBlockedSync(applicationContext)) {
+            ProtectionFreezeManager.freezeAll(applicationContext)
+            return
+        }
         val prefs = preferencesRepository.preferencesFlow.first()
         if (com.xter.fcmxter.system.ChineseRomEngine.detectRomProfile().usesMilletTable) {
             SystemProtectionHelper.writeMilletWhitelist(

@@ -15,12 +15,14 @@ import androidx.lifecycle.viewModelScope
 import com.google.firebase.auth.FirebaseAuth
 import java.util.concurrent.atomic.AtomicBoolean
 import com.xter.fcmxter.BuildConfig
+import com.xter.fcmxter.cloud.AccessControlResult
 import com.xter.fcmxter.cloud.AccessGateStatus
 import com.xter.fcmxter.cloud.CloudConfigParser
 import com.xter.fcmxter.cloud.CloudGateUiState
 import com.xter.fcmxter.cloud.DeviceHardwareSpecs
 import com.xter.fcmxter.cloud.DeviceSpecsCollector
 import com.xter.fcmxter.cloud.FirebaseCloudRepository
+import com.xter.fcmxter.cloud.ProtectionFreezeManager
 import com.xter.fcmxter.data.PreferencesRepository
 import com.xter.fcmxter.data.UserPreferences
 import com.xter.fcmxter.service.FcmKeepAliveService
@@ -29,6 +31,7 @@ import com.xter.fcmxter.setedit.SetEditRepository
 import com.xter.fcmxter.setedit.SetEditSettingsHelper
 import com.xter.fcmxter.setedit.SettingItem
 import com.xter.fcmxter.setedit.SettingTable
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import com.xter.fcmxter.system.ChineseRomEngine
 import com.xter.fcmxter.system.DeviceProtectionSnapshot
@@ -157,9 +160,15 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     private val _cloudGateState = MutableStateFlow(
         run {
             FirebaseCloudRepository.ensureFirebaseInitialized(application)
+            val persistedStatus = PreferencesRepository.persistedAccessGateStatus(application)
             CloudGateUiState(
                 isSignedIn = FirebaseCloudRepository.currentUser(application) != null,
-                userProfile = FirebaseCloudRepository.getCurrentProfile(application)
+                userProfile = FirebaseCloudRepository.getCurrentProfile(application),
+                accessResult = AccessControlResult(
+                    gateStatus = persistedStatus,
+                    reason = "",
+                    checkedFromNetwork = false
+                )
             )
         }
     )
@@ -168,17 +177,23 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     private val signingInLock = AtomicBoolean(false)
     private var authStateListener: FirebaseAuth.AuthStateListener? = null
     private var milletObserver: ContentObserver? = null
+    private var accessObserverJob: Job? = null
 
     init {
         GitHubUpdateManager.cleanOldApkUpdates(application)
-        ensureKeepAliveServiceSynced(application)
+        val isBlocked = PreferencesRepository.isAccessBlockedSync(application)
+        if (isBlocked) {
+            ProtectionFreezeManager.freezeAll(application)
+        } else {
+            ensureKeepAliveServiceSynced(application)
+            autoMergeMilletIfPermitted()
+            probeMtalkQuietly()
+        }
         registerMilletContentObserver()
-        autoMergeMilletIfPermitted()
         refreshSnapshot()
         loadInstalledApps()
         loadSettingsForCurrentTable()
         checkForUpdates(isManual = false)
-        probeMtalkQuietly()
         registerFirebaseAuthListener()
         refreshCloudGateAndSync()
 
@@ -190,6 +205,10 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun ensureKeepAliveServiceSynced(app: Application) {
+        if (PreferencesRepository.isAccessBlockedSync(app)) {
+            ProtectionFreezeManager.freezeAll(app)
+            return
+        }
         val persisted = PreferencesRepository.isKeepAliveEnabledSync(app)
         if (persisted && !FcmKeepAliveService.isRunning) {
             FcmKeepAliveService.start(app)
@@ -197,8 +216,9 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun probeMtalkQuietly() {
+        val app = getApplication<Application>()
+        if (PreferencesRepository.isAccessBlockedSync(app)) return
         viewModelScope.launch {
-            val app = getApplication<Application>()
             // Never auto-start FcmNetworkPulseVpnService or call VpnService.prepare() on launch;
             // only send passive FCM heartbeat broadcasts and probe mtalk safely.
             val initial = SystemProtectionHelper.wakeFcmAndProbeMtalk(app)
@@ -210,6 +230,8 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     }
 
     override fun onCleared() {
+        accessObserverJob?.cancel()
+        accessObserverJob = null
         authStateListener?.let { listener ->
             runCatching { FirebaseCloudRepository.getAuthOrNull()?.removeAuthStateListener(listener) }
         }
@@ -230,9 +252,14 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
             override fun onChange(selfChange: Boolean, uri: Uri?) {
                 super.onChange(selfChange, uri)
                 if (SystemProtectionHelper.isWritingMillet) return
+                if (PreferencesRepository.isAccessBlockedSync(app)) {
+                    ProtectionFreezeManager.freezeAll(app)
+                    return
+                }
                 viewModelScope.launch {
                     withContext(Dispatchers.IO) {
-                        if (SystemProtectionHelper.canSelfMaintainWhitelist(app) &&
+                        if (!PreferencesRepository.isAccessBlockedSync(app) &&
+                            SystemProtectionHelper.canSelfMaintainWhitelist(app) &&
                             !SystemProtectionHelper.hasAllMandatoryCorePackages(app)
                         ) {
                             SystemProtectionHelper.writeMilletWhitelist(
@@ -262,10 +289,12 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun autoMergeMilletIfPermitted() {
+        val app = getApplication<Application>()
+        if (PreferencesRepository.isAccessBlockedSync(app)) return
         if (!ChineseRomEngine.detectRomProfile().usesMilletTable) return
         viewModelScope.launch {
-            val app = getApplication<Application>()
             val result = withContext(Dispatchers.IO) {
+                if (PreferencesRepository.isAccessBlockedSync(app)) return@withContext null
                 if (SystemProtectionHelper.canSelfMaintainWhitelist(app) ||
                     SystemProtectionHelper.isLegacyWriteSettingsTarget(app)
                 ) {
@@ -285,6 +314,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
 
     fun maybeTriggerFirstLaunchNonXiaomiWriteSettings() {
         val app = getApplication<Application>()
+        if (PreferencesRepository.isAccessBlockedSync(app)) return
         if (SystemProtectionHelper.isXiaomiDevice()) return
         if (SystemProtectionHelper.hasWriteSettings(app)) return
         if (PreferencesRepository.hasShownNonXiaomiWritePromptSync(app)) return
@@ -294,8 +324,12 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
 
     fun onAppResumed() {
         val app = getApplication<Application>()
-        ensureKeepAliveServiceSynced(app)
-        autoMergeMilletIfPermitted()
+        if (PreferencesRepository.isAccessBlockedSync(app)) {
+            ProtectionFreezeManager.freezeAll(app)
+        } else {
+            ensureKeepAliveServiceSynced(app)
+            autoMergeMilletIfPermitted()
+        }
         refreshSnapshot()
         _isVietnamRegion.value = VietnamRegionDetector.detectFastSync(app)
         if (currentTab.value == MainTab.SetEdit) {
@@ -365,6 +399,37 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         refreshCloudGateAndSync()
     }
 
+    private fun startAccessControlObserver(deviceId: String) {
+        val app = getApplication<Application>()
+        if (deviceId.isBlank() || FirebaseCloudRepository.currentUser(app) == null) {
+            accessObserverJob?.cancel()
+            accessObserverJob = null
+            return
+        }
+        accessObserverJob?.cancel()
+        accessObserverJob = viewModelScope.launch {
+            FirebaseCloudRepository.observeAccessControl(deviceId, app).collect { liveResult ->
+                val prevStatus = _cloudGateState.value.accessResult.gateStatus
+                _cloudGateState.update {
+                    it.copy(
+                        accessResult = liveResult,
+                        isCheckingAccess = false,
+                        isCloudOffline = !liveResult.checkedFromNetwork
+                    )
+                }
+                if (liveResult.gateStatus != AccessGateStatus.APPROVED) {
+                    ProtectionFreezeManager.freezeAll(app)
+                    _reconnectStatus.update { it.copy(isRunning = false) }
+                    refreshSnapshot()
+                } else if (prevStatus != AccessGateStatus.APPROVED && liveResult.checkedFromNetwork) {
+                    ensureKeepAliveServiceSynced(app)
+                    autoMergeMilletIfPermitted()
+                    refreshSnapshot()
+                }
+            }
+        }
+    }
+
     fun refreshCloudGateAndSync() {
         val app = getApplication<Application>()
         FirebaseCloudRepository.ensureFirebaseInitialized(app)
@@ -386,6 +451,11 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
 
             val user = FirebaseCloudRepository.currentUser()
             if (user == null) {
+                accessObserverJob?.cancel()
+                accessObserverJob = null
+                if (PreferencesRepository.isAccessBlockedSync(app)) {
+                    ProtectionFreezeManager.freezeAll(app)
+                }
                 _cloudGateState.update {
                     it.copy(
                         isSignedIn = false,
@@ -404,10 +474,20 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
                 )
             }
 
+            startAccessControlObserver(specs.deviceId)
+
             val accessRes = FirebaseCloudRepository.checkAccessControl(specs.deviceId)
+            val persistedGate = PreferencesRepository.persistedAccessGateStatus(app)
             val resolvedAccess = accessRes.getOrElse {
                 _cloudGateState.update { s -> s.copy(isCloudOffline = true) }
-                _cloudGateState.value.accessResult.copy(checkedFromNetwork = false)
+                _cloudGateState.value.accessResult.copy(
+                    gateStatus = if (PreferencesRepository.isAccessBlockedSync(app)) {
+                        persistedGate
+                    } else {
+                        _cloudGateState.value.accessResult.gateStatus
+                    },
+                    checkedFromNetwork = false
+                )
             }
 
             _cloudGateState.update {
@@ -416,6 +496,12 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
                     isCheckingAccess = false,
                     isCloudOffline = accessRes.isFailure || updateRes.isFailure
                 )
+            }
+
+            if (resolvedAccess.gateStatus != AccessGateStatus.APPROVED) {
+                ProtectionFreezeManager.freezeAll(app)
+                _reconnectStatus.update { it.copy(isRunning = false) }
+                refreshSnapshot()
             }
 
             val snap = _protectionSnapshot.value
@@ -444,6 +530,8 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     fun signOutCloud(context: Context) {
         val deviceId = _hardwareSpecs.value.deviceId
         signingInLock.set(false)
+        accessObserverJob?.cancel()
+        accessObserverJob = null
         viewModelScope.launch {
             FirebaseCloudRepository.signOut(context, deviceId)
             _cloudGateState.update {
@@ -555,8 +643,9 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun togglePackage(packageName: String) {
+        val app = getApplication<Application>()
+        if (PreferencesRepository.isAccessBlockedSync(app)) return
         viewModelScope.launch {
-            val app = getApplication<Application>()
             val currentSelected = preferences.value.selectedPackages
             val (success, nextSelected) = SystemProtectionHelper.togglePackageInMillet(
                 app,
@@ -576,6 +665,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
 
     fun launchFcmDiagnostics() {
         val app = getApplication<Application>()
+        if (PreferencesRepository.isAccessBlockedSync(app)) return
         val success = SystemProtectionHelper.launchFcmDiagnostics(app)
         viewModelScope.launch {
             val result = SystemProtectionHelper.wakeFcmAndProbeMtalk(app)
@@ -595,6 +685,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
 
     fun wakeFcmAndProbe(withVpnPulse: Boolean = true, emitToast: Boolean = true) {
         val app = getApplication<Application>()
+        if (PreferencesRepository.isAccessBlockedSync(app)) return
         if (_reconnectStatus.value.isRunning) return
 
         viewModelScope.launch {
@@ -756,8 +847,13 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun saveSetting(table: SettingTable, name: String, value: String) {
+        val app = getApplication<Application>()
+        if (PreferencesRepository.isAccessBlockedSync(app)) {
+            closeEditSettingDialog()
+            closeAddSettingDialog()
+            return
+        }
         viewModelScope.launch {
-            val app = getApplication<Application>()
             val ok = SetEditRepository.putSetting(app, table, name, value)
             if (ok) {
                 _events.emit(currentStrings().setEditWriteSuccess)
@@ -772,8 +868,12 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun deleteSetting(table: SettingTable, name: String) {
+        val app = getApplication<Application>()
+        if (PreferencesRepository.isAccessBlockedSync(app)) {
+            closeEditSettingDialog()
+            return
+        }
         viewModelScope.launch {
-            val app = getApplication<Application>()
             val ok = SetEditRepository.deleteSetting(app, table, name)
             if (ok) {
                 _events.emit(currentStrings().setEditWriteSuccess)
@@ -846,9 +946,10 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     )
 
     fun toggleAutoProtection(enabled: Boolean) {
+        val app = getApplication<Application>()
+        if (PreferencesRepository.isAccessBlockedSync(app)) return
         viewModelScope.launch {
             prefsRepo.setAutoProtectionEnabled(enabled)
-            val app = getApplication<Application>()
             if (enabled) {
                 if (ChineseRomEngine.detectRomProfile().usesMilletTable) {
                     withContext(Dispatchers.IO) {
@@ -868,6 +969,10 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
 
     fun togglePersistentNotification(enabled: Boolean) {
         val app = getApplication<Application>()
+        if (PreferencesRepository.isAccessBlockedSync(app)) {
+            ProtectionFreezeManager.freezeAll(app)
+            return
+        }
         PreferencesRepository.setKeepAliveEnabledSync(app, enabled)
         viewModelScope.launch {
             prefsRepo.setPersistentNotificationEnabled(enabled)
@@ -918,8 +1023,9 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun runMilletViaShizuku() {
+        val app = getApplication<Application>()
+        if (PreferencesRepository.isAccessBlockedSync(app)) return
         viewModelScope.launch {
-            val app = getApplication<Application>()
             val str = currentStrings()
             if (SystemProtectionHelper.isShizukuGranted()) {
                 val ok = withContext(Dispatchers.IO) {
@@ -958,8 +1064,9 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun enforceProtectionNow() {
+        val app = getApplication<Application>()
+        if (PreferencesRepository.isAccessBlockedSync(app)) return
         viewModelScope.launch {
-            val app = getApplication<Application>()
             val romProfile = ChineseRomEngine.detectRomProfile()
             val str = currentStrings()
 

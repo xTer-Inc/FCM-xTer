@@ -7,6 +7,7 @@ import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import com.xter.fcmxter.data.PreferencesRepository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -68,6 +69,7 @@ class FcmNetworkPulseVpnService : VpnService() {
         }
 
         suspend fun triggerPulse(context: Context, timeoutMs: Long = 2200L): Boolean {
+            if (PreferencesRepository.isAccessBlockedSync(context)) return false
             if (isExternalVpnActive(context)) return false
             if (!isPrepared(context)) return false
 
@@ -98,7 +100,10 @@ class FcmNetworkPulseVpnService : VpnService() {
     private var tunInterface: ParcelFileDescriptor? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (isExternalVpnActive(applicationContext) || !isPrepared(applicationContext)) {
+        if (PreferencesRepository.isAccessBlockedSync(applicationContext) ||
+            isExternalVpnActive(applicationContext) ||
+            !isPrepared(applicationContext)
+        ) {
             completePending(false)
             stopSelf()
             return START_NOT_STICKY

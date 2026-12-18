@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
+import com.xter.fcmxter.data.PreferencesRepository
 import com.xter.fcmxter.service.FcmNetworkPulseVpnService
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -477,6 +478,9 @@ object SystemProtectionHelper {
         pkg: String,
         currentSelection: Set<String>
     ): Pair<Boolean, Set<String>> {
+        if (PreferencesRepository.isAccessBlockedSync(context)) {
+            return false to currentSelection
+        }
         val currentMillet = parseMilletPackages(readMilletNoRestrict(context)).toSet()
         val wasChecked = currentSelection.contains(pkg) || currentMillet.contains(pkg)
         val nextSelection = if (wasChecked) {
@@ -603,6 +607,7 @@ object SystemProtectionHelper {
     }
 
     fun wakeFcmNow(context: Context): Int {
+        if (PreferencesRepository.isAccessBlockedSync(context)) return 0
         var sentCount = 0
         val explicitTargets = listOf(GMS_PACKAGE, GSF_PACKAGE)
         val priorityActions = listOf(
@@ -645,6 +650,7 @@ object SystemProtectionHelper {
      * and brief bindService attempts (safely wrapped for non-exported/restricted components).
      */
     suspend fun pokeGmsServices(context: Context): Int = withContext(Dispatchers.IO) {
+        if (PreferencesRepository.isAccessBlockedSync(context)) return@withContext 0
         val gmsServiceComponents = listOf(
             ComponentName(GMS_PACKAGE, "com.google.android.gms.gcm.GcmService"),
             ComponentName(GMS_PACKAGE, "com.google.android.gms.gcm.McsService"),
@@ -722,6 +728,15 @@ object SystemProtectionHelper {
         FcmNetworkPulseVpnService.isExternalVpnActive(context)
 
     suspend fun wakeFcmAndProbeMtalk(context: Context): FcmWakeResult = withContext(Dispatchers.IO) {
+        if (PreferencesRepository.isAccessBlockedSync(context)) {
+            return@withContext FcmWakeResult(
+                broadcastsSent = 0,
+                networkConnected = false,
+                mtalkReachable = false,
+                latencyMs = 0L,
+                errorMessage = "Blocked"
+            )
+        }
         val externalVpn = isExternalVpnActive(context)
         val broadcastsSent = wakeFcmNow(context)
         val (networkConnected, mtalkReachable, latencyMs, errorMessage) = checkNetworkAndProbeMtalk(context)
@@ -741,6 +756,15 @@ object SystemProtectionHelper {
         allowVpnPulse: Boolean,
         onStageUpdate: suspend (ReconnectPipelineStage) -> Unit = {}
     ): FcmWakeResult = withContext(Dispatchers.IO) {
+        if (PreferencesRepository.isAccessBlockedSync(context)) {
+            return@withContext FcmWakeResult(
+                broadcastsSent = 0,
+                networkConnected = false,
+                mtalkReachable = false,
+                latencyMs = 0L,
+                errorMessage = "Blocked"
+            )
+        }
         val externalVpn = isExternalVpnActive(context)
         var vpnPulseExecuted = false
         if (allowVpnPulse && !externalVpn && FcmNetworkPulseVpnService.isPrepared(context)) {
@@ -914,6 +938,7 @@ object SystemProtectionHelper {
     }
 
     fun launchFcmDiagnostics(context: Context): Boolean {
+        if (PreferencesRepository.isAccessBlockedSync(context)) return false
         // Fire heartbeats first safely
         wakeFcmNow(context)
 
@@ -984,16 +1009,19 @@ object SystemProtectionHelper {
     }
 
     fun openOemAutostartSettings(context: Context): Boolean {
+        if (PreferencesRepository.isAccessBlockedSync(context)) return false
         val romType = ChineseRomEngine.detectRomProfile().romType
         return ChineseRomEngine.openOemAutostartSettings(context, romType)
     }
 
     fun openOemBackgroundPowerSettings(context: Context): Boolean {
+        if (PreferencesRepository.isAccessBlockedSync(context)) return false
         val romType = ChineseRomEngine.detectRomProfile().romType
         return ChineseRomEngine.openOemBackgroundPowerSettings(context, romType)
     }
 
     fun openMiuiAutostartSettings(context: Context) {
+        if (PreferencesRepository.isAccessBlockedSync(context)) return
         ChineseRomEngine.openOemAutostartSettings(context, ChineseRomEngine.detectRomProfile().romType)
     }
 }

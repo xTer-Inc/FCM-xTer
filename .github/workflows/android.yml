@@ -45,18 +45,18 @@ jobs:
         run: ./gradlew assembleDebug
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-xTer-v1.2.24.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-xTer-v1.2.25.apk
 
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.24.${{ github.run_number }}
-          name: FCM xTer v1.2.24 (Build ${{ github.run_number }})
+          tag_name: v1.2.25.${{ github.run_number }}
+          name: FCM xTer v1.2.25 (Build ${{ github.run_number }})
           body: |
-            ### Có gì mới trong FCM xTer v1.2.24:
-            - **Sửa triệt để lỗi vòng lặp & văng ngầm Đăng nhập Google (`FCMxTerAuth`):**
-              1. Chỉ kích hoạt Credential Manager / Google Sign-In khi người dùng bấm nút **"Đăng nhập bằng Google"** — loại bỏ hoàn toàn tự động kích hoạt trong `LaunchedEffect`, `onResume` hoặc callback lỗi.
-              2. Khóa chống bấm đúp / tái nhập (`AtomicBoolean` + trạng thái loading) và reset sạch sẽ ở mọi nhánh thoát (thành công, hủy, ngoại lệ).
-              3. Dừng ngay lập tức khi có lỗi hoặc hủy (`10` / `DEVELOPER_ERROR`, `12500`, `12501`, `GetCredentialException`) và hiển thị nguyên văn mã lỗi + thông báo trong thẻ Liquid Glass (kèm gợi ý `"Lỗi SHA-1 chưa được thêm vào Firebase Console"` nếu là mã `10`) cùng log chi tiết dưới tag `FCMxTerAuth`.
-            - **Giữ nguyên 100% tính năng v1.2.23:** Thấu kính giọt nước Liquid Glass, `Hồ sơ` & DevCheck, cổng kiểm soát `access_control`, `app_config/update`, `MILLET_NO_RESTRICT_APP` (Xiaomi), tối ưu đa ROM (`HyperOS`, `OriginOS`, `ColorOS`), bảo vệ VPN ngoài và `targetSdk = 22`.
-          files: FCM-xTer-v1.2.24.apk
+            ### Có gì mới trong FCM xTer v1.2.25:
+            - **Cơ chế Cấm theo `deviceId` & Đóng băng toàn bộ ứng dụng (`access_control/{deviceId}`):**
+              1. Khóa cứng theo mã phần cứng `deviceId` (không thể lách bằng cách đổi tài khoản Google, đăng xuất/đăng nhập lại hay dùng ngoại tuyến khi đã bị cấm/chờ duyệt).
+              2. Khi bị chặn (`banned`, `deleted`, `pending_approval`), ứng dụng lập tức dừng `FcmKeepAliveService`, `FcmNetworkPulseVpnService`, hủy toàn bộ `WorkManager` / `AlarmManager`, gỡ thông báo chạy ngầm và khóa mọi thao tác ghi `SetEdit` / `MILLET_NO_RESTRICT_APP` / đánh thức FCM (kể cả khi khởi động lại máy hoặc mở khóa màn hình).
+              3. Lắng nghe trạng thái `access_control/{deviceId}` theo thời gian thực qua Firestore snapshot listener để đóng băng ngay lập tức khi Admin bấm **Cấm (Ban)** trên web.
+            - **Giữ nguyên 100% tính năng v1.2.24:** Giao diện & thấu kính giọt nước iOS Liquid Glass, Đăng nhập Google ổn định (`FCMxTerAuth`), tab `Hồ sơ` & DevCheck, `MILLET_NO_RESTRICT_APP` (Xiaomi), tối ưu đa ROM (`HyperOS`, `OriginOS`, `ColorOS`), bảo vệ VPN ngoài và `targetSdk = 22`.
+          files: FCM-xTer-v1.2.25.apk

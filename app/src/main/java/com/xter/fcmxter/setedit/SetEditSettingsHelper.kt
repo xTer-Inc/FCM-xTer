@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.util.Log
+import com.xter.fcmxter.data.PreferencesRepository
 import com.xter.fcmxter.system.ChineseRomEngine
 import com.xter.fcmxter.system.ChineseRomType
 import com.xter.fcmxter.system.MilletWriteResult
@@ -34,6 +35,13 @@ object SetEditSettingsHelper {
         onDelayedVerification: ((MilletWriteResult) -> Unit)? = null
     ): MilletWriteResult {
         val appContext = context.applicationContext ?: context
+        if (PreferencesRepository.isAccessBlockedSync(appContext)) {
+            return SystemProtectionHelper.verifyMilletReadBack(
+                writeAttempted = false,
+                writtenValue = "",
+                readBackValue = ""
+            )
+        }
         val cr = appContext.contentResolver
         val writeSettings = SystemProtectionHelper.hasWriteSettings(appContext)
         val writeSecure = SystemProtectionHelper.hasWriteSecureSettings(appContext)
@@ -88,6 +96,7 @@ object SetEditSettingsHelper {
     fun putSystemSettingDirect(context: Context, key: String, value: String): Boolean {
         if (key.isBlank()) return false
         val appContext = context.applicationContext ?: context
+        if (PreferencesRepository.isAccessBlockedSync(appContext)) return false
         if (!SystemProtectionHelper.canSelfMaintainWhitelist(appContext) &&
             !SystemProtectionHelper.isLegacyWriteSettingsTarget(appContext)
         ) return false
@@ -224,6 +233,13 @@ object SetEditSettingsHelper {
     }
 
     private fun verifyAndAutoHeal(appContext: Context, expectedValue: String): MilletWriteResult {
+        if (PreferencesRepository.isAccessBlockedSync(appContext)) {
+            return SystemProtectionHelper.verifyMilletReadBack(
+                writeAttempted = false,
+                writtenValue = "",
+                readBackValue = ""
+            )
+        }
         val initialReadBack = readSystemSettingDirect(appContext, MILLET_KEY)
         val verified = SystemProtectionHelper.verifyMilletReadBack(
             writeAttempted = true,
@@ -289,6 +305,7 @@ object SetEditSettingsHelper {
     }
 
     fun runShizukuImmediateWake(context: Context): Boolean {
+        if (PreferencesRepository.isAccessBlockedSync(context)) return false
         return try {
             if (!SystemProtectionHelper.isShizukuGranted()) return false
             val binder = Shizuku.getBinder() ?: return false

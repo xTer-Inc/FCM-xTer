@@ -32,9 +32,13 @@ import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
 import com.xter.fcmxter.BuildConfig
 import com.xter.fcmxter.R
+import com.xter.fcmxter.data.PreferencesRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -473,6 +477,35 @@ object FirebaseCloudRepository {
         }
     }
 
+    private fun persistAccessState(
+        context: Context?,
+        result: AccessControlResult,
+        isFromCache: Boolean
+    ) {
+        val ctx = (context ?: cachedAppContext)?.applicationContext ?: return
+        val status = result.gateStatus
+        if (status != AccessGateStatus.APPROVED) {
+            val blockStatusString = when (status) {
+                AccessGateStatus.BANNED -> "banned"
+                AccessGateStatus.DELETED -> "deleted"
+                AccessGateStatus.PENDING_APPROVAL -> "pending_approval"
+                AccessGateStatus.APPROVED -> ""
+            }
+            PreferencesRepository.setAccessBlockStateSync(
+                context = ctx,
+                isBlocked = true,
+                blockStatus = blockStatusString
+            )
+            ProtectionFreezeManager.freezeAll(ctx)
+        } else if (!isFromCache) {
+            PreferencesRepository.setAccessBlockStateSync(
+                context = ctx,
+                isBlocked = false,
+                blockStatus = ""
+            )
+        }
+    }
+
     suspend fun checkAccessControl(deviceId: String): Result<AccessControlResult> {
         val user = currentUser()
             ?: return Result.failure(IllegalStateException("User not signed in"))
@@ -490,13 +523,13 @@ object FirebaseCloudRepository {
                 .awaitResult()
 
             if (!doc.exists()) {
-                Result.success(
-                    AccessControlResult(
-                        gateStatus = AccessGateStatus.APPROVED,
-                        reason = "",
-                        checkedFromNetwork = true
-                    )
+                val approvedResult = AccessControlResult(
+                    gateStatus = AccessGateStatus.APPROVED,
+                    reason = "",
+                    checkedFromNetwork = true
                 )
+                persistAccessState(cachedAppContext, approvedResult, isFromCache = false)
+                Result.success(approvedResult)
             } else {
                 val rawStatus = doc.getString("status")
                 val reason = doc.getString("reason").orEmpty()
@@ -524,19 +557,68 @@ object FirebaseCloudRepository {
                     }
                 }
 
-                Result.success(
-                    AccessControlResult(
-                        gateStatus = parsedStatus,
-                        reason = reason,
-                        checkedFromNetwork = true
-                    )
+                val accessResult = AccessControlResult(
+                    gateStatus = parsedStatus,
+                    reason = reason,
+                    checkedFromNetwork = true
                 )
+                persistAccessState(cachedAppContext, accessResult, isFromCache = false)
+                Result.success(accessResult)
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.GET, path)
             Result.failure(e)
+        }
+    }
+
+    fun observeAccessControl(
+        deviceId: String,
+        context: Context? = cachedAppContext
+    ): Flow<AccessControlResult> = callbackFlow {
+        val appCtx = (context ?: cachedAppContext)?.applicationContext
+        val user = currentUser(appCtx)
+        val db = getDbOrNull(appCtx)
+        if (user == null || user.uid.isBlank() || deviceId.isBlank() || db == null) {
+            close()
+            return@callbackFlow
+        }
+
+        val path = "$COLLECTION_ACCESS_CONTROL/$deviceId"
+        val registration = db.collection(COLLECTION_ACCESS_CONTROL)
+            .document(deviceId)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    handleFirestoreError(error, OperationType.GET, path)
+                    return@addSnapshotListener
+                }
+                if (snapshot == null) return@addSnapshotListener
+
+                val isFromCache = snapshot.metadata.isFromCache
+                val result = if (!snapshot.exists()) {
+                    AccessControlResult(
+                        gateStatus = AccessGateStatus.APPROVED,
+                        reason = "",
+                        checkedFromNetwork = !isFromCache
+                    )
+                } else {
+                    val rawStatus = snapshot.getString("status")
+                    val reason = snapshot.getString("reason").orEmpty()
+                    val parsedStatus = CloudConfigParser.parseAccessControlStatus(rawStatus)
+                    AccessControlResult(
+                        gateStatus = parsedStatus,
+                        reason = reason,
+                        checkedFromNetwork = !isFromCache
+                    )
+                }
+
+                persistAccessState(appCtx, result, isFromCache = isFromCache)
+                trySend(result)
+            }
+
+        awaitClose {
+            runCatching { registration.remove() }
         }
     }
 

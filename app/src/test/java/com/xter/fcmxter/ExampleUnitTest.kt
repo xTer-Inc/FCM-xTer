@@ -222,6 +222,7 @@ class ExampleUnitTest {
 
     @Test
     fun `github ota semver comparator detects newer releases and ignores same build suffixes`() {
+        assertTrue(GitHubUpdateManager.isNewerVersion("v1.2.25.1", "1.2.24"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.2.24.1", "1.2.23"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.2.23.1", "1.2.22"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.2.22.1", "1.2.21"))
@@ -236,9 +237,9 @@ class ExampleUnitTest {
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.0.27", "1.0.26"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.0.3", "1.0.2"))
         assertTrue(GitHubUpdateManager.isNewerVersion("2.0.0", "1.0.2"))
-        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.24", "1.2.24"))
-        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.24.42", "1.2.24"))
-        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.23", "1.2.24"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.25", "1.2.25"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.25.42", "1.2.25"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.24", "1.2.25"))
         assertEquals(FontFamily.SansSerif, com.xter.fcmxter.ui.theme.AppTypography.bodyMedium.fontFamily)
         assertEquals(FontFamily.SansSerif, com.xter.fcmxter.ui.theme.AppTypography.titleLarge.fontFamily)
         assertEquals(6, SystemProtectionHelper.MANDATORY_CORE_MILLET_PACKAGES.size)
@@ -411,5 +412,11 @@ class ExampleUnitTest {
         )
         assertTrue(errCred.contains("NoCredentialException"))
         assertTrue(errCred.contains("No credentials available"))
+
+        val viStrings = getAppStrings(AppLanguage.VI)
+        assertEquals(
+            "Thiết bị này (ID: abc123def456) đã bị Admin cấm và đóng băng mọi tính năng fix thông báo.",
+            viStrings.gateBannedMessageWithId("abc123def456")
+        )
     }
 }
