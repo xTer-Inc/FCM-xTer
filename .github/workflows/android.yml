@@ -41,22 +41,25 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug
+      - name: Build Debug APKs (Legacy & Android 14+ Compat)
+        run: ./gradlew assembleLegacyDebug assembleAndroid14Debug
 
-      - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-xTer-v1.2.25.apk
+      - name: Rename APKs
+        run: |
+          cp app/build/outputs/apk/legacy/debug/app-legacy-debug.apk FCM-xTer-v1.2.26.apk
+          cp app/build/outputs/apk/android14/debug/app-android14-debug.apk FCM-xTer-v1.2.26-android14-compat.apk
 
-      - name: Create GitHub Release with APK
+      - name: Create GitHub Release with APKs
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.25.${{ github.run_number }}
-          name: FCM xTer v1.2.25 (Build ${{ github.run_number }})
+          tag_name: v1.2.26.${{ github.run_number }}
+          name: FCM xTer v1.2.26 (Build ${{ github.run_number }})
           body: |
-            ### Có gì mới trong FCM xTer v1.2.25:
-            - **Cơ chế Cấm theo `deviceId` & Đóng băng toàn bộ ứng dụng (`access_control/{deviceId}`):**
-              1. Khóa cứng theo mã phần cứng `deviceId` (không thể lách bằng cách đổi tài khoản Google, đăng xuất/đăng nhập lại hay dùng ngoại tuyến khi đã bị cấm/chờ duyệt).
-              2. Khi bị chặn (`banned`, `deleted`, `pending_approval`), ứng dụng lập tức dừng `FcmKeepAliveService`, `FcmNetworkPulseVpnService`, hủy toàn bộ `WorkManager` / `AlarmManager`, gỡ thông báo chạy ngầm và khóa mọi thao tác ghi `SetEdit` / `MILLET_NO_RESTRICT_APP` / đánh thức FCM (kể cả khi khởi động lại máy hoặc mở khóa màn hình).
-              3. Lắng nghe trạng thái `access_control/{deviceId}` theo thời gian thực qua Firestore snapshot listener để đóng băng ngay lập tức khi Admin bấm **Cấm (Ban)** trên web.
-            - **Giữ nguyên 100% tính năng v1.2.24:** Giao diện & thấu kính giọt nước iOS Liquid Glass, Đăng nhập Google ổn định (`FCMxTerAuth`), tab `Hồ sơ` & DevCheck, `MILLET_NO_RESTRICT_APP` (Xiaomi), tối ưu đa ROM (`HyperOS`, `OriginOS`, `ColorOS`), bảo vệ VPN ngoài và `targetSdk = 22`.
-          files: FCM-xTer-v1.2.25.apk
+            ### Có gì mới trong FCM xTer v1.2.26:
+            - **Khắc phục lỗi cài đặt trên Android 14+ / HyperOS 1 (`"App not installed as app isn't compatible with your phone"`):**
+              1. Bổ sung flavor **`android14`** (`FCM-xTer-v1.2.26-android14-compat.apk`, `targetSdk = 24`) dành riêng cho các thiết bị Android 14+ / HyperOS 1 (như Redmi Note 13 Pro) chặn cài app `targetSdk < 23`.
+              2. Giữ nguyên bản mặc định **`legacy`** (`FCM-xTer-v1.2.26.apk`, `targetSdk = 22`) cho Xiaomi 15 Pro và các thiết bị đang dùng ổn định, dùng chung hoàn toàn `com.xter.fcmxter`, chữ ký keystore và toàn bộ tính năng.
+            - **Giữ nguyên 100% tính năng v1.2.25:** Cơ chế cấm & đóng băng theo `deviceId` (`access_control/{deviceId}`) thời gian thực, giao diện & thấu kính giọt nước iOS Liquid Glass, Đăng nhập Google ổn định (`FCMxTerAuth`), tab `Hồ sơ` & DevCheck, `MILLET_NO_RESTRICT_APP` (Xiaomi), tối ưu đa ROM (`HyperOS`, `OriginOS`, `ColorOS`) và bảo vệ VPN ngoài.
+          files: |
+            FCM-xTer-v1.2.26.apk
+            FCM-xTer-v1.2.26-android14-compat.apk

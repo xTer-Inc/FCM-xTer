@@ -17,8 +17,8 @@ android {
     minSdk = 24
     //noinspection ExpiredTargetSdkVersion
     targetSdk = 22
-    versionCode = 1225
-    versionName = "1.2.25"
+    versionCode = 1226
+    versionName = "1.2.26"
 
     if (!layout.projectDirectory.file("google-services.json").asFile.exists()) {
       resValue(
@@ -67,6 +67,20 @@ android {
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11
     targetCompatibility = JavaVersion.VERSION_11
+  }
+  flavorDimensions += "compat"
+  productFlavors {
+    create("legacy") {
+      dimension = "compat"
+      isDefault = true
+      //noinspection ExpiredTargetSdkVersion
+      targetSdk = 22
+    }
+    create("android14") {
+      dimension = "compat"
+      //noinspection ExpiredTargetSdkVersion
+      targetSdk = 24
+    }
   }
   buildFeatures {
     compose = true
