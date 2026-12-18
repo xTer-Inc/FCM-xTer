@@ -45,20 +45,18 @@ jobs:
         run: ./gradlew assembleDebug
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-xTer-v1.2.23.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk FCM-xTer-v1.2.24.apk
 
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.23.${{ github.run_number }}
-          name: FCM xTer v1.2.23 (Build ${{ github.run_number }})
+          tag_name: v1.2.24.${{ github.run_number }}
+          name: FCM xTer v1.2.24 (Build ${{ github.run_number }})
           body: |
-            ### Có gì mới trong FCM xTer v1.2.23:
-            - **Đăng nhập Google & Đồng bộ Cloud (`fcm-xter-cloud`):**
-              1. Xác thực Google bắt buộc qua Jetpack Credential Manager (kèm fallback Play Services Auth) với màn hình Liquid Glass trước khi vào app.
-              2. Đồng bộ duy nhất theo `deviceId` (không trùng lặp khi đổi tài khoản trên cùng một máy) cùng đầy đủ thông số phần cứng & màn hình chuẩn DevCheck (`SoC`, `RAM`, `Storage`, `Hz`, `Pin`).
-            - **Cổng phê duyệt thiết bị & Cấm từ xa (`access_control/{deviceId}`):** Hỗ trợ trạng thái `approved`, `pending_approval`, `banned`, và `deleted` kèm nút kiểm tra lại trạng thái & đăng xuất.
-            - **Cập nhật bắt buộc từ xa (`app_config/update`):** Kiểm tra `minSupportedVersionCode` an toàn trên mọi định dạng số/chuỗi, hiển thị hộp thoại bắt buộc không thể bỏ qua và cài APK qua trình OTA không chặn.
-            - **Tab mới `Hồ sơ` (thay thế vị trí tab thứ 4):** Hiển thị thẻ tài khoản Google, thông số thiết bị DevCheck, khu vực Ủng hộ nguyên bản (`qr_bank.png`), thông tin phần mềm (`xTer-Inc`), và Chính sách & Pháp lý.
-            - **Giữ nguyên 100% lõi v1.2.22:** Thấu kính giọt nước Liquid Glass, `MILLET_NO_RESTRICT_APP` (Xiaomi), tối ưu đa ROM (`HyperOS`, `OriginOS`, `ColorOS`), bảo vệ VPN ngoài và `targetSdk = 22`.
-          files: FCM-xTer-v1.2.23.apk
+            ### Có gì mới trong FCM xTer v1.2.24:
+            - **Sửa triệt để lỗi vòng lặp & văng ngầm Đăng nhập Google (`FCMxTerAuth`):**
+              1. Chỉ kích hoạt Credential Manager / Google Sign-In khi người dùng bấm nút **"Đăng nhập bằng Google"** — loại bỏ hoàn toàn tự động kích hoạt trong `LaunchedEffect`, `onResume` hoặc callback lỗi.
+              2. Khóa chống bấm đúp / tái nhập (`AtomicBoolean` + trạng thái loading) và reset sạch sẽ ở mọi nhánh thoát (thành công, hủy, ngoại lệ).
+              3. Dừng ngay lập tức khi có lỗi hoặc hủy (`10` / `DEVELOPER_ERROR`, `12500`, `12501`, `GetCredentialException`) và hiển thị nguyên văn mã lỗi + thông báo trong thẻ Liquid Glass (kèm gợi ý `"Lỗi SHA-1 chưa được thêm vào Firebase Console"` nếu là mã `10`) cùng log chi tiết dưới tag `FCMxTerAuth`.
+            - **Giữ nguyên 100% tính năng v1.2.23:** Thấu kính giọt nước Liquid Glass, `Hồ sơ` & DevCheck, cổng kiểm soát `access_control`, `app_config/update`, `MILLET_NO_RESTRICT_APP` (Xiaomi), tối ưu đa ROM (`HyperOS`, `OriginOS`, `ColorOS`), bảo vệ VPN ngoài và `targetSdk = 22`.
+          files: FCM-xTer-v1.2.24.apk

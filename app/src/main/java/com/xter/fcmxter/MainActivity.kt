@@ -3,6 +3,7 @@ package com.xter.fcmxter
 import android.app.Activity
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -48,6 +49,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.CommonStatusCodes
 import com.xter.fcmxter.cloud.AccessGateStatus
 import com.xter.fcmxter.cloud.CloudConfigParser
 import com.xter.fcmxter.cloud.FirebaseCloudRepository
@@ -70,6 +72,7 @@ import com.xter.fcmxter.ui.screens.HomeScreen
 import com.xter.fcmxter.ui.screens.ProfileScreen
 import com.xter.fcmxter.ui.screens.SetEditScreen
 import com.xter.fcmxter.ui.theme.FCMZeroTheme
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -78,6 +81,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        FirebaseCloudRepository.ensureFirebaseInitialized(applicationContext)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(
                 android.graphics.Color.TRANSPARENT,
@@ -132,60 +136,125 @@ fun FcmZeroApp(
     val coroutineScope = rememberCoroutineScope()
     var showLanguagePicker by remember { mutableStateOf(false) }
 
+    @Suppress("DEPRECATION")
     val legacySignInLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
         coroutineScope.launch {
-            @Suppress("DEPRECATION")
-            val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
+            Log.i(
+                FirebaseCloudRepository.TAG_AUTH,
+                "[LegacyGoogleSignInResult] resultCode=${result.resultCode}, hasData=${result.data != null}"
+            )
+            val intentData = result.data
+            if (intentData == null) {
+                val fallbackCode = if (result.resultCode == Activity.RESULT_CANCELED) {
+                    12501
+                } else {
+                    CommonStatusCodes.ERROR
+                }
+                val errMsg = FirebaseCloudRepository.formatGoogleSignInError(
+                    statusCode = fallbackCode,
+                    exceptionClass = "ActivityResult",
+                    rawMessage = "resultCode=${result.resultCode} (no Intent data returned)"
+                )
+                Log.w(FirebaseCloudRepository.TAG_AUTH, "[LegacyGoogleSignInEmpty] $errMsg")
+                viewModel.setAuthError(errMsg)
+                return@launch
+            }
+
+            val task = GoogleSignIn.getSignedInAccountFromIntent(intentData)
             val idToken = try {
                 task.getResult(ApiException::class.java)?.idToken
+            } catch (e: CancellationException) {
+                viewModel.setAuthLoading(false)
+                throw e
             } catch (e: ApiException) {
-                if (e.statusCode == 12501 || e.statusCode == 16) {
-                    viewModel.setAuthLoading(false)
-                    return@launch
-                }
-                viewModel.setAuthError(e.localizedMessage ?: "Google Sign-In error (${e.statusCode})")
+                FirebaseCloudRepository.logAuthError("LegacyGoogleSignInApiException", e, e.statusCode)
+                viewModel.setAuthError(
+                    FirebaseCloudRepository.formatGoogleSignInError(
+                        statusCode = e.statusCode,
+                        exceptionClass = e.javaClass.simpleName,
+                        rawMessage = e.localizedMessage ?: e.status.statusMessage
+                    )
+                )
                 return@launch
             } catch (e: Exception) {
-                viewModel.setAuthError(e.localizedMessage ?: "Google Sign-In failed")
+                FirebaseCloudRepository.logAuthError("LegacyGoogleSignIn", e)
+                viewModel.setAuthError(
+                    FirebaseCloudRepository.formatGoogleSignInError(
+                        exceptionClass = e.javaClass.simpleName,
+                        rawMessage = e.localizedMessage ?: e.message
+                    )
+                )
                 return@launch
             }
+
             if (idToken.isNullOrBlank()) {
-                viewModel.setAuthError("Missing Google ID token. Check SHA-1 fingerprint in Firebase Console.")
+                val msg = FirebaseCloudRepository.formatGoogleSignInError(
+                    statusCode = CommonStatusCodes.DEVELOPER_ERROR,
+                    exceptionClass = "MissingIdToken",
+                    rawMessage = "Google Play Services returned null/empty idToken (resultCode=${result.resultCode})"
+                )
+                Log.e(FirebaseCloudRepository.TAG_AUTH, "[LegacyGoogleSignInNoToken] $msg")
+                viewModel.setAuthError(msg)
                 return@launch
             }
-            FirebaseCloudRepository.signInFirebaseWithGoogleIdToken(idToken)
+
+            FirebaseCloudRepository.signInFirebaseWithGoogleIdToken(idToken, context)
                 .onSuccess { viewModel.onGoogleAuthCompleted() }
-                .onFailure { err -> viewModel.setAuthError(err.localizedMessage ?: "Firebase Auth failed") }
+                .onFailure { err ->
+                    FirebaseCloudRepository.logAuthError("FirebaseSignInWithCredential", err)
+                    viewModel.setAuthError(
+                        FirebaseCloudRepository.formatGoogleSignInError(
+                            exceptionClass = err.javaClass.simpleName,
+                            rawMessage = err.localizedMessage ?: err.message
+                        )
+                    )
+                }
         }
     }
 
-    val launchInteractiveGoogleSignIn: () -> Unit = {
-        viewModel.setAuthLoading(true)
+    val launchInteractiveGoogleSignIn: () -> Unit = launch@{
+        if (!viewModel.tryBeginInteractiveSignIn()) return@launch
         coroutineScope.launch {
-            when (val outcome = FirebaseCloudRepository.signInInteractiveWithCredentialManager(context)) {
-                is FirebaseCloudRepository.CredentialSignInOutcome.Success -> {
-                    viewModel.onGoogleAuthCompleted()
-                }
-                is FirebaseCloudRepository.CredentialSignInOutcome.Cancelled -> {
-                    viewModel.setAuthLoading(false)
-                }
-                is FirebaseCloudRepository.CredentialSignInOutcome.NeedsLegacyFallback -> {
-                    val client = FirebaseCloudRepository.buildLegacyGoogleSignInClient(context)
-                    if (client != null) {
+            try {
+                when (val outcome = FirebaseCloudRepository.signInInteractiveWithCredentialManager(context)) {
+                    is FirebaseCloudRepository.CredentialSignInOutcome.Success -> {
+                        viewModel.onGoogleAuthCompleted()
+                    }
+                    is FirebaseCloudRepository.CredentialSignInOutcome.NeedsLegacyFallback -> {
+                        val client = FirebaseCloudRepository.buildLegacyGoogleSignInClient(context)
+                        Log.i(
+                            FirebaseCloudRepository.TAG_AUTH,
+                            "[LegacyGoogleSignIn] Launching one-shot GoogleSignInClient fallback"
+                        )
                         runCatching {
                             legacySignInLauncher.launch(client.signInIntent)
                         }.onFailure { err ->
-                            viewModel.setAuthError(err.localizedMessage ?: outcome.cause.localizedMessage ?: "Sign-In failed")
+                            FirebaseCloudRepository.logAuthError("LegacyLauncher", err)
+                            viewModel.setAuthError(
+                                FirebaseCloudRepository.formatGoogleSignInError(
+                                    exceptionClass = err.javaClass.simpleName,
+                                    rawMessage = err.localizedMessage ?: outcome.cause.localizedMessage
+                                )
+                            )
                         }
-                    } else {
-                        viewModel.setAuthError(outcome.cause.localizedMessage ?: "Google Sign-In unavailable")
+                    }
+                    is FirebaseCloudRepository.CredentialSignInOutcome.Error -> {
+                        viewModel.setAuthError(outcome.message)
                     }
                 }
-                is FirebaseCloudRepository.CredentialSignInOutcome.Error -> {
-                    viewModel.setAuthError(outcome.message)
-                }
+            } catch (e: CancellationException) {
+                viewModel.setAuthLoading(false)
+                throw e
+            } catch (e: Exception) {
+                FirebaseCloudRepository.logAuthError("InteractiveSignInUnexpected", e)
+                viewModel.setAuthError(
+                    FirebaseCloudRepository.formatGoogleSignInError(
+                        exceptionClass = e.javaClass.simpleName,
+                        rawMessage = e.localizedMessage ?: e.message
+                    )
+                )
             }
         }
     }
@@ -222,10 +291,6 @@ fun FcmZeroApp(
     }
 
     LaunchedEffect(Unit) {
-        if (!cloudGate.isSignedIn) {
-            FirebaseCloudRepository.attemptSilentGoogleSignIn(context)
-                .onSuccess { viewModel.onGoogleAuthCompleted() }
-        }
         viewModel.events.collect { message ->
             snackbarHostState.showSnackbar(message)
         }

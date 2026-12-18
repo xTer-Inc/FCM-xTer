@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.CircularProgressIndicator
@@ -248,22 +249,50 @@ fun AuthScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(palette.statusRed.copy(alpha = 0.14f))
-                                .border(
-                                    1.dp,
-                                    palette.statusRed.copy(alpha = 0.40f),
-                                    RoundedCornerShape(14.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(
+                                            palette.statusRed.copy(alpha = 0.18f),
+                                            palette.statusRed.copy(alpha = 0.09f)
+                                        )
+                                    )
                                 )
-                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                .border(
+                                    width = 1.dp,
+                                    brush = Brush.linearGradient(
+                                        listOf(
+                                            palette.statusRed.copy(alpha = 0.55f),
+                                            Color.White.copy(alpha = if (palette.isDark) 0.20f else 0.45f),
+                                            palette.statusRed.copy(alpha = 0.35f)
+                                        )
+                                    ),
+                                    shape = RoundedCornerShape(16.dp)
+                                )
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                                .testTag("auth_error_card")
                         ) {
-                            Text(
-                                text = errorMessage,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.statusRed,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.ErrorOutline,
+                                    contentDescription = null,
+                                    tint = palette.statusRed,
+                                    modifier = Modifier
+                                        .padding(top = 2.dp)
+                                        .size(18.dp)
+                                )
+                                Text(
+                                    text = errorMessage,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.statusRed,
+                                    textAlign = TextAlign.Start,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                         }
                     }
 

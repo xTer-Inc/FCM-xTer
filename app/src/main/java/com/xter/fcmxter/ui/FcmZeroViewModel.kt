@@ -9,9 +9,11 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.firebase.auth.FirebaseAuth
+import java.util.concurrent.atomic.AtomicBoolean
 import com.xter.fcmxter.BuildConfig
 import com.xter.fcmxter.cloud.AccessGateStatus
 import com.xter.fcmxter.cloud.CloudConfigParser
@@ -153,13 +155,17 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     val hardwareSpecs: StateFlow<DeviceHardwareSpecs> = _hardwareSpecs.asStateFlow()
 
     private val _cloudGateState = MutableStateFlow(
-        CloudGateUiState(
-            isSignedIn = FirebaseCloudRepository.currentUser() != null,
-            userProfile = FirebaseCloudRepository.getCurrentProfile()
-        )
+        run {
+            FirebaseCloudRepository.ensureFirebaseInitialized(application)
+            CloudGateUiState(
+                isSignedIn = FirebaseCloudRepository.currentUser(application) != null,
+                userProfile = FirebaseCloudRepository.getCurrentProfile(application)
+            )
+        }
     )
     val cloudGateState: StateFlow<CloudGateUiState> = _cloudGateState.asStateFlow()
 
+    private val signingInLock = AtomicBoolean(false)
     private var authStateListener: FirebaseAuth.AuthStateListener? = null
     private var milletObserver: ContentObserver? = null
 
@@ -299,15 +305,19 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun registerFirebaseAuthListener() {
-        val auth = FirebaseCloudRepository.getAuthOrNull() ?: return
+        val app = getApplication<Application>()
+        val auth = FirebaseCloudRepository.getAuthOrNull(app) ?: return
         val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
             val user = firebaseAuth.currentUser
-            val profile = FirebaseCloudRepository.getCurrentProfile()
+            val profile = FirebaseCloudRepository.getCurrentProfile(app)
             val prevSignedIn = _cloudGateState.value.isSignedIn
+            if (user != null) {
+                signingInLock.set(false)
+            }
             _cloudGateState.update { state ->
                 state.copy(
                     isSignedIn = user != null,
-                    isAuthChecking = false,
+                    isAuthChecking = if (user != null) false else signingInLock.get(),
                     userProfile = profile,
                     authError = if (user != null) null else state.authError
                 )
@@ -320,21 +330,36 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         runCatching { auth.addAuthStateListener(listener) }
     }
 
+    fun tryBeginInteractiveSignIn(): Boolean {
+        if (!signingInLock.compareAndSet(false, true)) {
+            Log.w(FirebaseCloudRepository.TAG_AUTH, "Interactive Google Sign-In already in progress; ignoring duplicate click")
+            return false
+        }
+        _cloudGateState.update { it.copy(isAuthChecking = true, authError = null) }
+        return true
+    }
+
     fun setAuthLoading(loading: Boolean) {
+        if (!loading) {
+            signingInLock.set(false)
+        }
         _cloudGateState.update { it.copy(isAuthChecking = loading, authError = if (loading) null else it.authError) }
     }
 
     fun setAuthError(message: String?) {
+        signingInLock.set(false)
         _cloudGateState.update { it.copy(isAuthChecking = false, authError = message) }
     }
 
     fun onGoogleAuthCompleted() {
+        val app = getApplication<Application>()
+        signingInLock.set(false)
         _cloudGateState.update {
             it.copy(
-                isSignedIn = FirebaseCloudRepository.currentUser() != null,
+                isSignedIn = FirebaseCloudRepository.currentUser(app) != null,
                 isAuthChecking = false,
                 authError = null,
-                userProfile = FirebaseCloudRepository.getCurrentProfile()
+                userProfile = FirebaseCloudRepository.getCurrentProfile(app)
             )
         }
         refreshCloudGateAndSync()
@@ -342,6 +367,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
 
     fun refreshCloudGateAndSync() {
         val app = getApplication<Application>()
+        FirebaseCloudRepository.ensureFirebaseInitialized(app)
         viewModelScope.launch {
             val specs = DeviceSpecsCollector.collect(app)
             _hardwareSpecs.value = specs
@@ -417,6 +443,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
 
     fun signOutCloud(context: Context) {
         val deviceId = _hardwareSpecs.value.deviceId
+        signingInLock.set(false)
         viewModelScope.launch {
             FirebaseCloudRepository.signOut(context, deviceId)
             _cloudGateState.update {

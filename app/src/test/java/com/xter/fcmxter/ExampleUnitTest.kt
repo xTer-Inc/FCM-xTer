@@ -222,6 +222,7 @@ class ExampleUnitTest {
 
     @Test
     fun `github ota semver comparator detects newer releases and ignores same build suffixes`() {
+        assertTrue(GitHubUpdateManager.isNewerVersion("v1.2.24.1", "1.2.23"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.2.23.1", "1.2.22"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.2.22.1", "1.2.21"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.2.21.1", "1.2.20"))
@@ -235,9 +236,9 @@ class ExampleUnitTest {
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.0.27", "1.0.26"))
         assertTrue(GitHubUpdateManager.isNewerVersion("v1.0.3", "1.0.2"))
         assertTrue(GitHubUpdateManager.isNewerVersion("2.0.0", "1.0.2"))
-        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.23", "1.2.23"))
-        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.23.42", "1.2.23"))
-        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.22", "1.2.23"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.24", "1.2.24"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.24.42", "1.2.24"))
+        assertFalse(GitHubUpdateManager.isNewerVersion("v1.2.23", "1.2.24"))
         assertEquals(FontFamily.SansSerif, com.xter.fcmxter.ui.theme.AppTypography.bodyMedium.fontFamily)
         assertEquals(FontFamily.SansSerif, com.xter.fcmxter.ui.theme.AppTypography.titleLarge.fontFamily)
         assertEquals(6, SystemProtectionHelper.MANDATORY_CORE_MILLET_PACKAGES.size)
@@ -368,12 +369,47 @@ class ExampleUnitTest {
 
         val mustUpdate = RemoteForceUpdateConfig(
             forceUpdate = true,
-            minSupportedVersionCode = 1224L,
-            latestVersionCode = 1225L,
-            latestVersionName = "1.2.25"
+            minSupportedVersionCode = 1225L,
+            latestVersionCode = 1226L,
+            latestVersionName = "1.2.26"
         )
-        assertTrue(CloudConfigParser.shouldForceUpdate(mustUpdate, 1223L))
-        assertFalse(CloudConfigParser.shouldForceUpdate(mustUpdate, 1224L))
+        assertTrue(CloudConfigParser.shouldForceUpdate(mustUpdate, 1224L))
+        assertFalse(CloudConfigParser.shouldForceUpdate(mustUpdate, 1225L))
         assertFalse(CloudConfigParser.shouldForceUpdate(mustUpdate.copy(forceUpdate = false), 1220L))
+    }
+
+    @Test
+    fun `google sign in error formatter includes status codes messages and sha1 hint`() {
+        assertEquals("FCMxTerAuth", com.xter.fcmxter.cloud.FirebaseCloudRepository.TAG_AUTH)
+        assertEquals(
+            "745049869859-kidc8d0qmhks9ivs2j67gq5o0qi5jml0.apps.googleusercontent.com",
+            com.xter.fcmxter.cloud.FirebaseCloudRepository.FALLBACK_WEB_CLIENT_ID
+        )
+
+        val err10 = com.xter.fcmxter.cloud.FirebaseCloudRepository.formatGoogleSignInError(
+            statusCode = 10,
+            exceptionClass = "ApiException",
+            rawMessage = "10: DEVELOPER_ERROR"
+        )
+        assertTrue(err10.contains("10"))
+        assertTrue(err10.contains("DEVELOPER_ERROR"))
+        assertTrue(err10.contains("Lỗi SHA-1 chưa được thêm vào Firebase Console"))
+
+        val err12501 = com.xter.fcmxter.cloud.FirebaseCloudRepository.formatGoogleSignInError(
+            statusCode = 12501,
+            exceptionClass = "GetCredentialCancellationException",
+            exceptionType = "android.credentials.GetCredentialException.TYPE_USER_CANCELED",
+            rawMessage = "Cancelled by user"
+        )
+        assertTrue(err12501.contains("12501"))
+        assertTrue(err12501.contains("Cancelled by user"))
+
+        val errCred = com.xter.fcmxter.cloud.FirebaseCloudRepository.formatGoogleSignInError(
+            exceptionClass = "NoCredentialException",
+            exceptionType = "android.credentials.GetCredentialException.TYPE_NO_CREDENTIAL",
+            rawMessage = "No credentials available"
+        )
+        assertTrue(errCred.contains("NoCredentialException"))
+        assertTrue(errCred.contains("No credentials available"))
     }
 }
