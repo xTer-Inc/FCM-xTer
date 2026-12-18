@@ -567,6 +567,7 @@ fun FcmZeroApp(
                 unreadAnnouncementsCount = cloudGate.unreadAnnouncementsCount,
                 unreadDeviceMessagesCount = cloudGate.unreadDeviceMessagesCount,
                 isSendingMessage = cloudGate.isSendingInboxMessage,
+                isDarkTheme = prefs.isDarkTheme,
                 initialTabIndex = notificationsInitialTab,
                 onMarkAnnouncementsRead = viewModel::markAnnouncementsRead,
                 onMarkDeviceMessagesRead = viewModel::markDeviceMessagesRead,

@@ -46,24 +46,18 @@ jobs:
 
       - name: Rename APKs
         run: |
-          cp app/build/outputs/apk/legacy/debug/app-legacy-debug.apk FCM-xTer-v1.2.27.apk
-          cp app/build/outputs/apk/android14/debug/app-android14-debug.apk FCM-xTer-v1.2.27-android14-compat.apk
+          cp app/build/outputs/apk/legacy/debug/app-legacy-debug.apk FCM-xTer-v1.2.273.apk
+          cp app/build/outputs/apk/android14/debug/app-android14-debug.apk FCM-xTer-v1.2.273-android14-compat.apk
 
       - name: Create GitHub Release with APKs
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.27.${{ github.run_number }}
-          name: FCM xTer v1.2.27 (Build ${{ github.run_number }})
+          tag_name: v1.2.273.${{ github.run_number }}
+          name: FCM xTer v1.2.273 (Build ${{ github.run_number }})
           body: |
-            ### Có gì mới trong FCM xTer v1.2.27:
-            - **Phê duyệt thiết bị mới & Hòm thư Admin trực tiếp (`access_control/{deviceId}`):** Thiết bị mới tự đăng ký trạng thái chờ duyệt kèm model vùng (`Xiaomi 15 Pro (China)` / `Global`), hiển thị thẻ **Hòm thư Admin** ngay trên màn hình chờ để nhắn tin xin duyệt và tự động mở khóa theo thời gian thực ngay khi Admin bấm Duyệt.
-            - **Chuông Thông báo 2 Tab (cạnh nút đổi ngôn ngữ):** Bổ sung biểu tượng chuông kèm chấm đỏ chưa đọc cho **Thông báo chung** (`announcements_app`) và **Thông báo của tôi** (`device_messages/{deviceId}/messages`), dùng nút quay lại tròn iOS 27 Liquid Glass ở góc trên bên trái.
-            - **Thông số chính xác hơn (SoC, HyperOS, Vị trí):** Nhận diện tên thương mại SoC (`Snapdragon 8s Gen 3`, `8 Elite`...), phiên bản ROM đầy đủ (`HyperOS 4.0.5.0`) và xin quyền Vị trí (`Geocoder`) đồng bộ lên Firebase & DevCheck.
-            - **Tái cấu trúc giao diện gọn gàng & OTA theo flavor:**
-              - `Trang chủ`: Chỉ hiển thị thông tin hướng dẫn & lưu ý sử dụng.
-              - `SetEdit`: Gom mục **Ứng dụng đã tích Auto-Start** lên đầu trang thành nút mở trang riêng.
-              - `Thiết bị`: Hợp nhất Chẩn đoán FCM & Thiết lập lần đầu, loại bỏ nút Heartbeat và thẻ Cập nhật trùng lặp.
-              - `Hồ sơ`: Gọn gàng với các mục mở trang con toàn màn hình (DevCheck chuẩn 100% tiếng Việt/Anh, Tài khoản & Phê duyệt, Cập nhật OTA hỗ trợ `apkUrlLegacy`/`apkUrlAndroid14`, Ủng hộ & Pháp lý).
+            ### Có gì mới trong FCM xTer v1.2.273:
+            - **Khắc phục triệt để độ tương phản Dark/Light trong màn hình `Thông báo`:** Đồng bộ màu chữ, biểu tượng nút quay lại iOS 27 Liquid Glass, tab `Thông báo chung` / `Thông báo của tôi`, thẻ thông báo, bong bóng chat (`Bạn` & Admin) và ô nhập tin nhắn theo đúng chủ đề Sáng/Tối.
+            - **Giữ nguyên 100% tính năng v1.2.27:** Phê duyệt thiết bị & Hòm thư Admin trực tiếp, Chuông thông báo 2 tab, nhận diện model vùng (`Xiaomi 15 Pro (China)` / `Global`), SoC/HyperOS/Vị trí, cấu trúc UI gọn gàng, OTA theo flavor (`legacy` & `android14`), `MILLET_NO_RESTRICT_APP` (Xiaomi) và thanh điều hướng giọt nước iOS Liquid Glass.
           files: |
-            FCM-xTer-v1.2.27.apk
-            FCM-xTer-v1.2.27-android14-compat.apk
+            FCM-xTer-v1.2.273.apk
+            FCM-xTer-v1.2.273-android14-compat.apk

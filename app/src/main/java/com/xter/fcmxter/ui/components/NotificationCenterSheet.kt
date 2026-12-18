@@ -34,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -57,6 +58,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.xter.fcmxter.cloud.AppAnnouncement
 import com.xter.fcmxter.cloud.DeviceInboxMessage
 import com.xter.fcmxter.ui.AppStrings
+import com.xter.fcmxter.ui.theme.FCMZeroTheme
 import com.xter.fcmxter.ui.theme.LocalLiquidPalette
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -70,13 +72,13 @@ fun NotificationCenterSheet(
     unreadAnnouncementsCount: Int,
     unreadDeviceMessagesCount: Int,
     isSendingMessage: Boolean,
+    isDarkTheme: Boolean = LocalLiquidPalette.current.isDark,
     initialTabIndex: Int = 0,
     onMarkAnnouncementsRead: () -> Unit,
     onMarkDeviceMessagesRead: () -> Unit,
     onSendDeviceMessage: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val palette = LocalLiquidPalette.current
     var selectedTab by remember { mutableIntStateOf(initialTabIndex.coerceIn(0, 1)) }
     var draftText by remember { mutableStateOf("") }
 
@@ -95,175 +97,195 @@ fun NotificationCenterSheet(
             decorFitsSystemWindows = false
         )
     ) {
-        BackHandler(onBack = onDismiss)
+        FCMZeroTheme(darkTheme = isDarkTheme) {
+            val palette = LocalLiquidPalette.current
+            val primaryTextColor = if (palette.isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
+            val secondaryTextColor = if (palette.isDark) Color(0xFFCBD5E1) else Color(0xFF334155)
+            val placeholderColor = if (palette.isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
 
-        LiquidMeshBackground {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .imePadding()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
+            BackHandler(onBack = onDismiss)
+
+            LiquidMeshBackground {
                 Column(
                     modifier = Modifier
-                        .widthIn(max = 640.dp)
                         .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.safeDrawing)
+                        .imePadding()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    // Header with iOS 27 Liquid Glass Circular Back Button at top-left
-                    Row(
+                    Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .widthIn(max = 640.dp)
+                            .fillMaxSize()
                     ) {
-                        LiquidGlassCircleBackButton(
-                            onClick = onDismiss,
-                            contentDescription = strings.backLabel,
-                            testTag = "notifications_back_button"
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = strings.notificationsTitle,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-
-                    // Two-tab Liquid Glass Switcher
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(palette.glassFill)
-                            .border(1.dp, palette.glassBorderMid.copy(alpha = 0.45f), RoundedCornerShape(22.dp))
-                            .padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        NotificationTabPill(
-                            label = strings.notificationsTabGlobal,
-                            unreadCount = unreadAnnouncementsCount,
-                            selected = selectedTab == 0,
-                            onClick = { selectedTab = 0 },
+                        // Header with iOS 27 Liquid Glass Circular Back Button at top-left
+                        Row(
                             modifier = Modifier
-                                .weight(1f)
-                                .testTag("notifications_tab_general")
-                        )
-                        NotificationTabPill(
-                            label = strings.notificationsTabMine,
-                            unreadCount = unreadDeviceMessagesCount,
-                            selected = selectedTab == 1,
-                            onClick = { selectedTab = 1 },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("notifications_tab_mine")
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    if (selectedTab == 0) {
-                        if (announcements.isEmpty()) {
-                            EmptyNotificationPlaceholder(
-                                icon = Icons.Filled.Campaign,
-                                message = strings.notificationsEmptyGlobal,
+                                .fillMaxWidth()
+                                .padding(bottom = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            LiquidGlassCircleBackButton(
+                                onClick = onDismiss,
+                                contentDescription = strings.backLabel,
+                                testTag = "notifications_back_button"
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = strings.notificationsTitle,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = primaryTextColor,
                                 modifier = Modifier.weight(1f)
                             )
-                        } else {
-                            LazyColumn(
+                        }
+
+                        // Two-tab Liquid Glass Switcher
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(palette.glassFill)
+                                .border(1.dp, palette.glassBorderMid.copy(alpha = 0.45f), RoundedCornerShape(22.dp))
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            NotificationTabPill(
+                                label = strings.notificationsTabGlobal,
+                                unreadCount = unreadAnnouncementsCount,
+                                selected = selectedTab == 0,
+                                onClick = { selectedTab = 0 },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .fillMaxWidth(),
-                                contentPadding = PaddingValues(bottom = 16.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                items(announcements, key = { it.id }) { item ->
-                                    AnnouncementCard(item = item)
-                                }
-                            }
-                        }
-                    } else {
-                        val canReply = deviceMessages.lastOrNull()?.canReply ?: true
-
-                        if (deviceMessages.isEmpty()) {
-                            EmptyNotificationPlaceholder(
-                                icon = Icons.Filled.ChatBubbleOutline,
-                                message = strings.notificationsEmptyMine,
-                                modifier = Modifier.weight(1f)
+                                    .testTag("notifications_tab_general")
                             )
-                        } else {
-                            LazyColumn(
+                            NotificationTabPill(
+                                label = strings.notificationsTabMine,
+                                unreadCount = unreadDeviceMessagesCount,
+                                selected = selectedTab == 1,
+                                onClick = { selectedTab = 1 },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .fillMaxWidth(),
-                                contentPadding = PaddingValues(bottom = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                items(deviceMessages, key = { it.id }) { msg ->
-                                    InboxBubble(strings = strings, message = msg)
-                                }
-                            }
+                                    .testTag("notifications_tab_mine")
+                            )
                         }
 
-                        if (canReply) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            LiquidGlassCard(
-                                cornerRadius = 22.dp,
-                                elevated = true,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        if (selectedTab == 0) {
+                            if (announcements.isEmpty()) {
+                                EmptyNotificationPlaceholder(
+                                    icon = Icons.Filled.Campaign,
+                                    message = strings.notificationsEmptyGlobal,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            } else {
+                                LazyColumn(
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                        .weight(1f)
+                                        .fillMaxWidth(),
+                                    contentPadding = PaddingValues(bottom = 16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    OutlinedTextField(
-                                        value = draftText,
-                                        onValueChange = { draftText = it },
-                                        placeholder = {
-                                            Text(
-                                                text = strings.inboxMessageHint,
-                                                style = MaterialTheme.typography.bodySmall
-                                            )
-                                        },
-                                        maxLines = 3,
-                                        shape = RoundedCornerShape(16.dp),
+                                    items(announcements, key = { it.id }) { item ->
+                                        AnnouncementCard(item = item)
+                                    }
+                                }
+                            }
+                        } else {
+                            val canReply = deviceMessages.lastOrNull()?.canReply ?: true
+
+                            if (deviceMessages.isEmpty()) {
+                                EmptyNotificationPlaceholder(
+                                    icon = Icons.Filled.ChatBubbleOutline,
+                                    message = strings.notificationsEmptyMine,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            } else {
+                                LazyColumn(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth(),
+                                    contentPadding = PaddingValues(bottom = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    items(deviceMessages, key = { it.id }) { msg ->
+                                        InboxBubble(strings = strings, message = msg)
+                                    }
+                                }
+                            }
+
+                            if (canReply) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                LiquidGlassCard(
+                                    cornerRadius = 22.dp,
+                                    elevated = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
                                         modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("inbox_reply_input")
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    IconButton(
-                                        onClick = {
-                                            val clean = draftText.trim()
-                                            if (clean.isNotEmpty() && !isSendingMessage) {
-                                                onSendDeviceMessage(clean)
-                                                draftText = ""
-                                            }
-                                        },
-                                        enabled = draftText.isNotBlank() && !isSendingMessage,
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .clip(CircleShape)
-                                            .background(palette.accentCyan.copy(alpha = 0.20f))
-                                            .testTag("inbox_reply_send_button")
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        if (isSendingMessage) {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(18.dp),
-                                                strokeWidth = 2.dp,
-                                                color = palette.accentCyan
-                                            )
-                                        } else {
-                                            Icon(
-                                                imageVector = Icons.AutoMirrored.Filled.Send,
-                                                contentDescription = strings.inboxSendButton,
-                                                tint = palette.accentCyan
-                                            )
+                                        OutlinedTextField(
+                                            value = draftText,
+                                            onValueChange = { draftText = it },
+                                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = primaryTextColor),
+                                            placeholder = {
+                                                Text(
+                                                    text = strings.inboxMessageHint,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = placeholderColor
+                                                )
+                                            },
+                                            colors = OutlinedTextFieldDefaults.colors(
+                                                focusedTextColor = primaryTextColor,
+                                                unfocusedTextColor = primaryTextColor,
+                                                cursorColor = palette.accentCyan,
+                                                focusedPlaceholderColor = placeholderColor,
+                                                unfocusedPlaceholderColor = placeholderColor,
+                                                focusedBorderColor = palette.accentCyan,
+                                                unfocusedBorderColor = secondaryTextColor.copy(alpha = 0.35f),
+                                                focusedContainerColor = if (palette.isDark) Color(0x330B132B) else Color(0xB3FFFFFF),
+                                                unfocusedContainerColor = if (palette.isDark) Color(0x260B132B) else Color(0x88FFFFFF)
+                                            ),
+                                            maxLines = 3,
+                                            shape = RoundedCornerShape(16.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("inbox_reply_input")
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        IconButton(
+                                            onClick = {
+                                                val clean = draftText.trim()
+                                                if (clean.isNotEmpty() && !isSendingMessage) {
+                                                    onSendDeviceMessage(clean)
+                                                    draftText = ""
+                                                }
+                                            },
+                                            enabled = draftText.isNotBlank() && !isSendingMessage,
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .clip(CircleShape)
+                                                .background(palette.accentCyan.copy(alpha = 0.20f))
+                                                .testTag("inbox_reply_send_button")
+                                        ) {
+                                            if (isSendingMessage) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(18.dp),
+                                                    strokeWidth = 2.dp,
+                                                    color = palette.accentCyan
+                                                )
+                                            } else {
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Filled.Send,
+                                                    contentDescription = strings.inboxSendButton,
+                                                    tint = palette.accentCyan
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -285,11 +307,13 @@ private fun NotificationTabPill(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLiquidPalette.current
+    val activeTextColor = if (palette.isDark) Color(0xFFFFFFFF) else Color(0xFF0F172A)
+    val inactiveTextColor = if (palette.isDark) Color(0xFFCBD5E1) else Color(0xFF334155)
     val bgBrush = if (selected) {
         Brush.horizontalGradient(
             listOf(
-                palette.accentCyan.copy(alpha = 0.30f),
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
+                palette.accentCyan.copy(alpha = if (palette.isDark) 0.34f else 0.22f),
+                MaterialTheme.colorScheme.primary.copy(alpha = if (palette.isDark) 0.26f else 0.16f)
             )
         )
     } else {
@@ -324,7 +348,7 @@ private fun NotificationTabPill(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = if (selected) MaterialTheme.colorScheme.onSurface else palette.subtleText,
+                color = if (selected) activeTextColor else inactiveTextColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -348,6 +372,7 @@ private fun EmptyNotificationPlaceholder(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLiquidPalette.current
+    val secondaryTextColor = if (palette.isDark) Color(0xFFCBD5E1) else Color(0xFF334155)
     Box(
         modifier = modifier.fillMaxWidth(),
         contentAlignment = Alignment.Center
@@ -369,7 +394,7 @@ private fun EmptyNotificationPlaceholder(
                 Text(
                     text = message,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = palette.subtleText,
+                    color = secondaryTextColor,
                     textAlign = TextAlign.Center
                 )
             }
@@ -380,6 +405,9 @@ private fun EmptyNotificationPlaceholder(
 @Composable
 private fun AnnouncementCard(item: AppAnnouncement) {
     val palette = LocalLiquidPalette.current
+    val titleColor = if (palette.isDark) Color(0xFFFFFFFF) else Color(0xFF0F172A)
+    val bodyColor = if (palette.isDark) Color(0xFFF1F5F9) else Color(0xFF1E293B)
+    val timestampColor = if (palette.isDark) Color(0xFFCBD5E1) else Color(0xFF475569)
     val timeLabel = remember(item.createdAtMs) {
         formatShortTimestamp(item.createdAtMs)
     }
@@ -415,7 +443,7 @@ private fun AnnouncementCard(item: AppAnnouncement) {
                         text = item.title.ifBlank { item.senderName },
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = titleColor
                     )
                 }
                 if (timeLabel.isNotBlank()) {
@@ -423,7 +451,7 @@ private fun AnnouncementCard(item: AppAnnouncement) {
                     Text(
                         text = timeLabel,
                         style = MaterialTheme.typography.labelSmall,
-                        color = palette.subtleText
+                        color = timestampColor
                     )
                 }
             }
@@ -431,7 +459,7 @@ private fun AnnouncementCard(item: AppAnnouncement) {
                 Text(
                     text = item.body,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f)
+                    color = bodyColor
                 )
             }
             if (item.senderName.isNotBlank()) {
@@ -452,6 +480,18 @@ fun InboxBubble(
 ) {
     val palette = LocalLiquidPalette.current
     val isFromAdmin = message.isFromAdmin
+    val messageBodyColor = if (palette.isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
+    val timestampColor = if (palette.isDark) Color(0xFFCBD5E1) else Color(0xFF475569)
+    val bubbleSurface = if (isFromAdmin) {
+        if (palette.isDark) Color(0xCC18234C) else Color(0xEBFFFFFF)
+    } else {
+        if (palette.isDark) Color(0xCC0D3558) else Color(0xE6E0F2FE)
+    }
+    val bubbleBorder = if (isFromAdmin) {
+        palette.glassBorderMid.copy(alpha = if (palette.isDark) 0.55f else 0.70f)
+    } else {
+        palette.accentCyan.copy(alpha = if (palette.isDark) 0.60f else 0.55f)
+    }
     val timeLabel = remember(message.createdAtMs) {
         formatShortTimestamp(message.createdAtMs)
     }
@@ -464,20 +504,10 @@ fun InboxBubble(
             modifier = Modifier
                 .widthIn(max = 320.dp)
                 .clip(RoundedCornerShape(18.dp))
-                .background(
-                    if (isFromAdmin) {
-                        palette.glassFillElevated
-                    } else {
-                        palette.accentCyan.copy(alpha = if (palette.isDark) 0.22f else 0.16f)
-                    }
-                )
+                .background(bubbleSurface)
                 .border(
                     width = 1.dp,
-                    color = if (isFromAdmin) {
-                        palette.glassBorderMid.copy(alpha = 0.55f)
-                    } else {
-                        palette.accentCyan.copy(alpha = 0.45f)
-                    },
+                    color = bubbleBorder,
                     shape = RoundedCornerShape(18.dp)
                 )
                 .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -501,14 +531,14 @@ fun InboxBubble(
                     Text(
                         text = timeLabel,
                         style = MaterialTheme.typography.labelSmall,
-                        color = palette.subtleText
+                        color = timestampColor
                     )
                 }
             }
             Text(
                 text = message.text,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface
+                color = messageBodyColor
             )
         }
     }
