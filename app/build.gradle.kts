@@ -20,6 +20,14 @@ android {
     versionCode = 1223
     versionName = "1.2.23"
 
+    if (!layout.projectDirectory.file("google-services.json").asFile.exists()) {
+      resValue(
+        "string",
+        "default_web_client_id",
+        "745049869859-kidc8d0qmhks9ivs2j67gq5o0qi5jml0.apps.googleusercontent.com"
+      )
+    }
+
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
