@@ -203,5 +203,87 @@ class PreferencesRepository(private val context: Context) {
                 .putLong(KEY_LAST_READ_DEVICE_MESSAGES_MS, timestampMs)
                 .apply()
         }
+
+        private const val KEY_LAST_NOTIFIED_UPDATE_VERSION_CODE = "last_notified_update_version_code"
+        private const val KEY_NOTIFIED_ANNOUNCEMENT_IDS = "notified_announcement_ids"
+        private const val KEY_NOTIFIED_ADMIN_MESSAGE_IDS = "notified_admin_message_ids"
+        private const val KEY_HAS_REQUESTED_POST_NOTIFICATIONS = "has_requested_post_notifications"
+        private const val MAX_TRACKED_NOTIFICATION_IDS = 200
+
+        fun getLastNotifiedUpdateVersionCodeSync(context: Context): Long {
+            return context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .getLong(KEY_LAST_NOTIFIED_UPDATE_VERSION_CODE, 0L)
+        }
+
+        fun setLastNotifiedUpdateVersionCodeSync(context: Context, versionCode: Long) {
+            context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putLong(KEY_LAST_NOTIFIED_UPDATE_VERSION_CODE, versionCode)
+                .apply()
+        }
+
+        fun getNotifiedAnnouncementIdsSync(context: Context): Set<String> {
+            return context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .getStringSet(KEY_NOTIFIED_ANNOUNCEMENT_IDS, emptySet())
+                ?.toSet()
+                .orEmpty()
+        }
+
+        fun addNotifiedAnnouncementIdsSync(context: Context, newIds: Collection<String>) {
+            val clean = newIds.filter { it.isNotBlank() }
+            if (clean.isEmpty()) return
+            val prefs = context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+            val merged = LinkedHashSet<String>()
+            prefs.getStringSet(KEY_NOTIFIED_ANNOUNCEMENT_IDS, emptySet())?.let { merged.addAll(it) }
+            merged.addAll(clean)
+            val trimmed = if (merged.size > MAX_TRACKED_NOTIFICATION_IDS) {
+                merged.toList().takeLast(MAX_TRACKED_NOTIFICATION_IDS).toSet()
+            } else {
+                merged
+            }
+            prefs.edit().putStringSet(KEY_NOTIFIED_ANNOUNCEMENT_IDS, trimmed).apply()
+        }
+
+        fun getNotifiedAdminMessageIdsSync(context: Context): Set<String> {
+            return context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .getStringSet(KEY_NOTIFIED_ADMIN_MESSAGE_IDS, emptySet())
+                ?.toSet()
+                .orEmpty()
+        }
+
+        fun addNotifiedAdminMessageIdsSync(context: Context, newIds: Collection<String>) {
+            val clean = newIds.filter { it.isNotBlank() }
+            if (clean.isEmpty()) return
+            val prefs = context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+            val merged = LinkedHashSet<String>()
+            prefs.getStringSet(KEY_NOTIFIED_ADMIN_MESSAGE_IDS, emptySet())?.let { merged.addAll(it) }
+            merged.addAll(clean)
+            val trimmed = if (merged.size > MAX_TRACKED_NOTIFICATION_IDS) {
+                merged.toList().takeLast(MAX_TRACKED_NOTIFICATION_IDS).toSet()
+            } else {
+                merged
+            }
+            prefs.edit().putStringSet(KEY_NOTIFIED_ADMIN_MESSAGE_IDS, trimmed).apply()
+        }
+
+        fun hasRequestedPostNotificationsSync(context: Context): Boolean {
+            return context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_HAS_REQUESTED_POST_NOTIFICATIONS, false)
+        }
+
+        fun setRequestedPostNotificationsSync(context: Context, requested: Boolean) {
+            context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_HAS_REQUESTED_POST_NOTIFICATIONS, requested)
+                .apply()
+        }
     }
 }

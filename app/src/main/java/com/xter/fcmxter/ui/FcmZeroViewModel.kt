@@ -25,6 +25,7 @@ import com.xter.fcmxter.cloud.FirebaseCloudRepository
 import com.xter.fcmxter.cloud.ProtectionFreezeManager
 import com.xter.fcmxter.data.PreferencesRepository
 import com.xter.fcmxter.data.UserPreferences
+import com.xter.fcmxter.notification.LocalAlertNotifier
 import com.xter.fcmxter.service.FcmKeepAliveService
 import com.xter.fcmxter.service.FcmNetworkPulseVpnService
 import com.xter.fcmxter.setedit.SetEditRepository
@@ -181,6 +182,18 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     private var remoteUpdateObserverJob: Job? = null
     private var announcementsObserverJob: Job? = null
     private var deviceMessagesObserverJob: Job? = null
+    @Volatile
+    private var isNotificationsSheetOpen: Boolean = false
+    @Volatile
+    private var activeNotificationsTab: Int = 0
+
+    fun setNotificationsSheetVisibility(isOpen: Boolean, activeTab: Int) {
+        isNotificationsSheetOpen = isOpen
+        activeNotificationsTab = activeTab
+    }
+
+    private fun isVietnameseUi(): Boolean =
+        resolveLanguage(preferences.value.appLanguage) == AppLanguage.VI
 
     init {
         GitHubUpdateManager.cleanOldApkUpdates(application)
@@ -451,6 +464,9 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
                         isCloudOffline = false
                     )
                 }
+                if (remoteCfg != null) {
+                    LocalAlertNotifier.notifyNewAppUpdate(app, remoteCfg, isVietnameseUi())
+                }
             }
         }
     }
@@ -468,14 +484,34 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
             announcementsObserverJob = viewModelScope.launch {
                 FirebaseCloudRepository.observeAnnouncements(app).collect { list ->
                     val lastRead = PreferencesRepository.getLastReadAnnouncementsMsSync(app)
-                    val unread = list.count { item ->
+                    val unreadItems = list.filter { item ->
                         item.createdAtMs > lastRead || (item.createdAtMs == 0L && lastRead == 0L)
                     }
                     _cloudGateState.update {
                         it.copy(
                             announcements = list,
-                            unreadAnnouncementsCount = unread
+                            unreadAnnouncementsCount = unreadItems.size
                         )
+                    }
+                    if (unreadItems.isNotEmpty()) {
+                        val notifiedIds = PreferencesRepository.getNotifiedAnnouncementIdsSync(app)
+                        val freshItems = unreadItems.filter { it.id.isNotBlank() && it.id !in notifiedIds }
+                        if (freshItems.isNotEmpty()) {
+                            val viewingTab = isNotificationsSheetOpen && activeNotificationsTab == 0
+                            if (viewingTab) {
+                                PreferencesRepository.addNotifiedAnnouncementIdsSync(app, freshItems.map { it.id })
+                            } else {
+                                val postedIds = mutableListOf<String>()
+                                freshItems.forEach { item ->
+                                    if (LocalAlertNotifier.notifyNewAnnouncement(app, item, isVietnameseUi())) {
+                                        postedIds.add(item.id)
+                                    }
+                                }
+                                if (postedIds.isNotEmpty()) {
+                                    PreferencesRepository.addNotifiedAnnouncementIdsSync(app, postedIds)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -484,14 +520,34 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         deviceMessagesObserverJob = viewModelScope.launch {
             FirebaseCloudRepository.observeDeviceMessages(deviceId, app).collect { messages ->
                 val lastRead = PreferencesRepository.getLastReadDeviceMessagesMsSync(app)
-                val unread = messages.count { msg ->
+                val unreadAdminMessages = messages.filter { msg ->
                     msg.isFromAdmin && (msg.createdAtMs > lastRead || (msg.createdAtMs == 0L && lastRead == 0L))
                 }
                 _cloudGateState.update {
                     it.copy(
                         deviceMessages = messages,
-                        unreadDeviceMessagesCount = unread
+                        unreadDeviceMessagesCount = unreadAdminMessages.size
                     )
+                }
+                if (unreadAdminMessages.isNotEmpty()) {
+                    val notifiedIds = PreferencesRepository.getNotifiedAdminMessageIdsSync(app)
+                    val freshMessages = unreadAdminMessages.filter { it.id.isNotBlank() && it.id !in notifiedIds }
+                    if (freshMessages.isNotEmpty()) {
+                        val viewingTab = isNotificationsSheetOpen && activeNotificationsTab == 1
+                        if (viewingTab) {
+                            PreferencesRepository.addNotifiedAdminMessageIdsSync(app, freshMessages.map { it.id })
+                        } else {
+                            val postedIds = mutableListOf<String>()
+                            freshMessages.forEach { msg ->
+                                if (LocalAlertNotifier.notifyNewAdminMessage(app, msg, isVietnameseUi())) {
+                                    postedIds.add(msg.id)
+                                }
+                            }
+                            if (postedIds.isNotEmpty()) {
+                                PreferencesRepository.addNotifiedAdminMessageIdsSync(app, postedIds)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -499,17 +555,24 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
 
     fun markAnnouncementsRead() {
         val app = getApplication<Application>()
-        val latestMs = _cloudGateState.value.announcements.maxOfOrNull { it.createdAtMs } ?: 0L
+        val items = _cloudGateState.value.announcements
+        val latestMs = items.maxOfOrNull { it.createdAtMs } ?: 0L
         val markTs = maxOf(System.currentTimeMillis(), latestMs)
         PreferencesRepository.setLastReadAnnouncementsMsSync(app, markTs)
+        PreferencesRepository.addNotifiedAnnouncementIdsSync(app, items.map { it.id })
         _cloudGateState.update { it.copy(unreadAnnouncementsCount = 0) }
     }
 
     fun markDeviceMessagesRead() {
         val app = getApplication<Application>()
-        val latestMs = _cloudGateState.value.deviceMessages.maxOfOrNull { it.createdAtMs } ?: 0L
+        val messages = _cloudGateState.value.deviceMessages
+        val latestMs = messages.maxOfOrNull { it.createdAtMs } ?: 0L
         val markTs = maxOf(System.currentTimeMillis(), latestMs)
         PreferencesRepository.setLastReadDeviceMessagesMsSync(app, markTs)
+        PreferencesRepository.addNotifiedAdminMessageIdsSync(
+            app,
+            messages.filter { it.isFromAdmin }.map { it.id }
+        )
         _cloudGateState.update { it.copy(unreadDeviceMessagesCount = 0) }
     }
 
@@ -579,6 +642,9 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
                         forceUpdateConfig = remoteCfg,
                         isCloudOffline = false
                     )
+                }
+                if (remoteCfg != null) {
+                    LocalAlertNotifier.notifyNewAppUpdate(app, remoteCfg, isVietnameseUi())
                 }
             }.onFailure {
                 _cloudGateState.update { it.copy(isCloudOffline = true) }
@@ -1365,6 +1431,49 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
 
     fun dismissUpdateDialog() {
         _showUpdateDialog.value = false
+    }
+
+    fun openUpdatePromptFromNotification() {
+        val cfg = _cloudGateState.value.forceUpdateConfig
+        val currentState = _otaUpdateState.value
+        if (currentState !is OtaUpdateState.UpdateAvailable &&
+            currentState !is OtaUpdateState.Downloading &&
+            currentState !is OtaUpdateState.ReadyToInstall &&
+            cfg != null &&
+            cfg.latestVersionCode > BuildConfig.VERSION_CODE.toLong()
+        ) {
+            val verName = cfg.latestVersionName
+                .trim()
+                .removePrefix("v")
+                .removePrefix("V")
+                .ifBlank { cfg.latestVersionCode.toString() }
+            val targetUrl = cfg.resolveDownloadUrl(BuildConfig.FLAVOR)
+            val expectedApkName = if (BuildConfig.FLAVOR.equals("android14", ignoreCase = true)) {
+                "FCM-xTer-v$verName-android14-compat.apk"
+            } else {
+                "FCM-xTer-v$verName.apk"
+            }
+            if (targetUrl.isNotBlank()) {
+                _otaUpdateState.value = OtaUpdateState.UpdateAvailable(
+                    GitHubReleaseInfo(
+                        tagName = "v$verName",
+                        normalizedVersion = verName,
+                        releaseName = "FCM xTer v$verName",
+                        changelog = cfg.message,
+                        apkName = expectedApkName,
+                        apkDownloadUrl = targetUrl,
+                        apkSizeBytes = 0L,
+                        htmlUrl = targetUrl
+                    )
+                )
+            }
+        }
+        _showUpdateDialog.value = true
+        if (_otaUpdateState.value !is OtaUpdateState.Downloading &&
+            _otaUpdateState.value !is OtaUpdateState.ReadyToInstall
+        ) {
+            checkForUpdates(isManual = true)
+        }
     }
 
     fun downloadAndInstallUpdate() {

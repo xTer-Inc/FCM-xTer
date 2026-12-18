@@ -46,18 +46,20 @@ jobs:
 
       - name: Rename APKs
         run: |
-          cp app/build/outputs/apk/legacy/debug/app-legacy-debug.apk FCM-xTer-v1.2.273.apk
-          cp app/build/outputs/apk/android14/debug/app-android14-debug.apk FCM-xTer-v1.2.273-android14-compat.apk
+          cp app/build/outputs/apk/legacy/debug/app-legacy-debug.apk FCM-xTer-v1.2.275.apk
+          cp app/build/outputs/apk/android14/debug/app-android14-debug.apk FCM-xTer-v1.2.275-android14-compat.apk
 
       - name: Create GitHub Release with APKs
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.273.${{ github.run_number }}
-          name: FCM xTer v1.2.273 (Build ${{ github.run_number }})
+          tag_name: v1.2.275.${{ github.run_number }}
+          name: FCM xTer v1.2.275 (Build ${{ github.run_number }})
           body: |
-            ### Có gì mới trong FCM xTer v1.2.273:
-            - **Khắc phục triệt để độ tương phản Dark/Light trong màn hình `Thông báo`:** Đồng bộ màu chữ, biểu tượng nút quay lại iOS 27 Liquid Glass, tab `Thông báo chung` / `Thông báo của tôi`, thẻ thông báo, bong bóng chat (`Bạn` & Admin) và ô nhập tin nhắn theo đúng chủ đề Sáng/Tối.
-            - **Giữ nguyên 100% tính năng v1.2.27:** Phê duyệt thiết bị & Hòm thư Admin trực tiếp, Chuông thông báo 2 tab, nhận diện model vùng (`Xiaomi 15 Pro (China)` / `Global`), SoC/HyperOS/Vị trí, cấu trúc UI gọn gàng, OTA theo flavor (`legacy` & `android14`), `MILLET_NO_RESTRICT_APP` (Xiaomi) và thanh điều hướng giọt nước iOS Liquid Glass.
+            ### Có gì mới trong FCM xTer v1.2.275:
+            - **Khắc phục khoảng trống giữa ô nhập tin nhắn và bàn phím (`Thông báo của tôi`):** Gỡ bỏ `Dialog` và inset IME bị cộng đôi (`safeDrawing` + `imePadding`), áp dụng `WindowInsets.ime.union(WindowInsets.navigationBars)` duy nhất một lần và `statusBars` + `displayCutout` ở tiêu đề để ô nhập sát mép bàn phím (`6dp`) trên mọi bàn phím & ROM (Gboard, Samsung Keyboard, Laban Key, HyperOS/ColorOS/OriginOS).
+            - **Tự động cuộn mượt xuống tin nhắn mới nhất:** Tự động cuộn khi gửi/nhận tin nhắn real-time hoặc khi mở bàn phím để luôn thấy tin nhắn cuối cùng ngay trên ô nhập.
+            - **Thông báo đẩy cục bộ trên điện thoại (`fcm_xter_alerts`):** Bổ sung kênh thông báo hệ thống (xử lý quyền `POST_NOTIFICATIONS` trên Android 13+) báo cập nhật mới (`app_config/update`), thông báo chung và tin nhắn Admin mới (không lặp spam, nhấn mở thẳng màn hình tương ứng).
+            - **Giữ nguyên 100% tính năng v1.2.273:** Độ tương phản Dark/Light trong `Thông báo`, Phê duyệt thiết bị & Hòm thư Admin, OTA theo flavor (`legacy` & `android14`), `MILLET_NO_RESTRICT_APP` (Xiaomi) và thanh điều hướng iOS Liquid Glass.
           files: |
-            FCM-xTer-v1.2.273.apk
-            FCM-xTer-v1.2.273-android14-compat.apk
+            FCM-xTer-v1.2.275.apk
+            FCM-xTer-v1.2.275-android14-compat.apk

@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,18 +12,24 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -37,6 +44,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -48,18 +56,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.xter.fcmxter.cloud.AppAnnouncement
 import com.xter.fcmxter.cloud.DeviceInboxMessage
 import com.xter.fcmxter.ui.AppStrings
 import com.xter.fcmxter.ui.theme.FCMZeroTheme
 import com.xter.fcmxter.ui.theme.LocalLiquidPalette
+import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -77,10 +86,25 @@ fun NotificationCenterSheet(
     onMarkAnnouncementsRead: () -> Unit,
     onMarkDeviceMessagesRead: () -> Unit,
     onSendDeviceMessage: (String) -> Unit,
+    onVisibleTabChanged: (isOpen: Boolean, activeTab: Int) -> Unit = { _, _ -> },
     onDismiss: () -> Unit
 ) {
-    var selectedTab by remember { mutableIntStateOf(initialTabIndex.coerceIn(0, 1)) }
+    var selectedTab by remember(initialTabIndex) { mutableIntStateOf(initialTabIndex.coerceIn(0, 1)) }
     var draftText by remember { mutableStateOf("") }
+    val messagesListState = rememberLazyListState()
+    val density = LocalDensity.current
+    val imeBottomPx = WindowInsets.ime.getBottom(density)
+    val lastMessageId = deviceMessages.lastOrNull()?.id
+
+    LaunchedEffect(selectedTab) {
+        onVisibleTabChanged(true, selectedTab)
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            onVisibleTabChanged(false, selectedTab)
+        }
+    }
 
     LaunchedEffect(selectedTab, announcements.size, deviceMessages.size) {
         if (selectedTab == 0) {
@@ -90,134 +114,177 @@ fun NotificationCenterSheet(
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
-    ) {
-        FCMZeroTheme(darkTheme = isDarkTheme) {
-            val palette = LocalLiquidPalette.current
-            val primaryTextColor = if (palette.isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
-            val secondaryTextColor = if (palette.isDark) Color(0xFFCBD5E1) else Color(0xFF334155)
-            val placeholderColor = if (palette.isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
+    // Smooth auto-scroll to newest message on send, receive, or switching to private inbox tab
+    LaunchedEffect(selectedTab, deviceMessages.size, lastMessageId) {
+        if (selectedTab == 1 && deviceMessages.isNotEmpty()) {
+            messagesListState.animateScrollToItem(deviceMessages.lastIndex)
+        }
+    }
 
-            BackHandler(onBack = onDismiss)
+    // Debounced auto-scroll when the software keyboard finishes opening so the latest message stays visible
+    LaunchedEffect(selectedTab, imeBottomPx) {
+        if (selectedTab == 1 && imeBottomPx > 0 && deviceMessages.isNotEmpty()) {
+            delay(80L)
+            messagesListState.animateScrollToItem(deviceMessages.lastIndex)
+        }
+    }
 
-            LiquidMeshBackground {
+    FCMZeroTheme(darkTheme = isDarkTheme) {
+        val palette = LocalLiquidPalette.current
+        val primaryTextColor = if (palette.isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
+        val secondaryTextColor = if (palette.isDark) Color(0xFFCBD5E1) else Color(0xFF334155)
+        val placeholderColor = if (palette.isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
+
+        val topInsets = WindowInsets.statusBars
+            .union(WindowInsets.displayCutout)
+            .only(WindowInsetsSides.Top)
+        val horizontalInsets = WindowInsets.displayCutout
+            .union(WindowInsets.navigationBars)
+            .only(WindowInsetsSides.Horizontal)
+        // Applied exactly ONCE at the bottom to prevent double IME gap across all ROMs & keyboards
+        val bottomInsets = WindowInsets.ime
+            .union(WindowInsets.navigationBars)
+            .only(WindowInsetsSides.Bottom)
+
+        BackHandler(onBack = onDismiss)
+
+        // Render directly inside MainActivity's edge-to-edge window (no Dialog softInputMode conflicts)
+        LiquidMeshBackground(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    detectTapGestures {}
+                }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(topInsets)
+                    .windowInsetsPadding(horizontalInsets)
+                    .padding(horizontal = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
                 Column(
                     modifier = Modifier
+                        .widthIn(max = 640.dp)
                         .fillMaxSize()
-                        .windowInsetsPadding(WindowInsets.safeDrawing)
-                        .imePadding()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Column(
+                    // Header with iOS 27 Liquid Glass Circular Back Button at top-left
+                    Row(
                         modifier = Modifier
-                            .widthIn(max = 640.dp)
-                            .fillMaxSize()
+                            .fillMaxWidth()
+                            .padding(top = 10.dp, bottom = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Header with iOS 27 Liquid Glass Circular Back Button at top-left
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            LiquidGlassCircleBackButton(
-                                onClick = onDismiss,
-                                contentDescription = strings.backLabel,
-                                testTag = "notifications_back_button"
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                text = strings.notificationsTitle,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = primaryTextColor,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
+                        LiquidGlassCircleBackButton(
+                            onClick = onDismiss,
+                            contentDescription = strings.backLabel,
+                            testTag = "notifications_back_button"
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = strings.notificationsTitle,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = primaryTextColor,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
 
-                        // Two-tab Liquid Glass Switcher
-                        Row(
+                    // Two-tab Liquid Glass Switcher
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(palette.glassFill)
+                            .border(1.dp, palette.glassBorderMid.copy(alpha = 0.45f), RoundedCornerShape(22.dp))
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        NotificationTabPill(
+                            label = strings.notificationsTabGlobal,
+                            unreadCount = unreadAnnouncementsCount,
+                            selected = selectedTab == 0,
+                            onClick = { selectedTab = 0 },
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(22.dp))
-                                .background(palette.glassFill)
-                                .border(1.dp, palette.glassBorderMid.copy(alpha = 0.45f), RoundedCornerShape(22.dp))
-                                .padding(4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            NotificationTabPill(
-                                label = strings.notificationsTabGlobal,
-                                unreadCount = unreadAnnouncementsCount,
-                                selected = selectedTab == 0,
-                                onClick = { selectedTab = 0 },
+                                .weight(1f)
+                                .testTag("notifications_tab_general")
+                        )
+                        NotificationTabPill(
+                            label = strings.notificationsTabMine,
+                            unreadCount = unreadDeviceMessagesCount,
+                            selected = selectedTab == 1,
+                            onClick = { selectedTab = 1 },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("notifications_tab_mine")
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    if (selectedTab == 0) {
+                        if (announcements.isEmpty()) {
+                            EmptyNotificationPlaceholder(
+                                icon = Icons.Filled.Campaign,
+                                message = strings.notificationsEmptyGlobal,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .testTag("notifications_tab_general")
+                                    .windowInsetsPadding(bottomInsets)
+                                    .padding(bottom = 12.dp)
                             )
-                            NotificationTabPill(
-                                label = strings.notificationsTabMine,
-                                unreadCount = unreadDeviceMessagesCount,
-                                selected = selectedTab == 1,
-                                onClick = { selectedTab = 1 },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("notifications_tab_mine")
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        if (selectedTab == 0) {
-                            if (announcements.isEmpty()) {
-                                EmptyNotificationPlaceholder(
-                                    icon = Icons.Filled.Campaign,
-                                    message = strings.notificationsEmptyGlobal,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            } else {
-                                LazyColumn(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxWidth(),
-                                    contentPadding = PaddingValues(bottom = 16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    items(announcements, key = { it.id }) { item ->
-                                        AnnouncementCard(item = item)
-                                    }
-                                }
-                            }
                         } else {
-                            val canReply = deviceMessages.lastOrNull()?.canReply ?: true
-
-                            if (deviceMessages.isEmpty()) {
-                                EmptyNotificationPlaceholder(
-                                    icon = Icons.Filled.ChatBubbleOutline,
-                                    message = strings.notificationsEmptyMine,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            } else {
-                                LazyColumn(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxWidth(),
-                                    contentPadding = PaddingValues(bottom = 12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    items(deviceMessages, key = { it.id }) { msg ->
-                                        InboxBubble(strings = strings, message = msg)
-                                    }
+                            LazyColumn(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .windowInsetsPadding(bottomInsets),
+                                contentPadding = PaddingValues(bottom = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                items(announcements, key = { it.id }) { item ->
+                                    AnnouncementCard(item = item)
                                 }
                             }
+                        }
+                    } else {
+                        val canReply = deviceMessages.lastOrNull()?.canReply ?: true
 
-                            if (canReply) {
-                                Spacer(modifier = Modifier.height(8.dp))
+                        if (deviceMessages.isEmpty()) {
+                            EmptyNotificationPlaceholder(
+                                icon = Icons.Filled.ChatBubbleOutline,
+                                message = strings.notificationsEmptyMine,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .then(
+                                        if (!canReply) Modifier.windowInsetsPadding(bottomInsets) else Modifier
+                                    )
+                            )
+                        } else {
+                            LazyColumn(
+                                state = messagesListState,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .then(
+                                        if (!canReply) Modifier.windowInsetsPadding(bottomInsets) else Modifier
+                                    ),
+                                contentPadding = PaddingValues(bottom = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                items(deviceMessages, key = { it.id }) { msg ->
+                                    InboxBubble(strings = strings, message = msg)
+                                }
+                            }
+                        }
+
+                        if (canReply) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .windowInsetsPadding(bottomInsets)
+                                    .padding(top = 6.dp, bottom = 6.dp)
+                            ) {
                                 LiquidGlassCard(
                                     cornerRadius = 22.dp,
                                     elevated = true,

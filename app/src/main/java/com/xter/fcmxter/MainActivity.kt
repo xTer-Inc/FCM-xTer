@@ -2,10 +2,13 @@ package com.xter.fcmxter
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.view.WindowManager
+import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -75,17 +78,25 @@ import com.xter.fcmxter.ui.screens.DeviceScreen
 import com.xter.fcmxter.ui.screens.HomeScreen
 import com.xter.fcmxter.ui.screens.ProfileScreen
 import com.xter.fcmxter.ui.screens.SetEditScreen
+import com.xter.fcmxter.data.PreferencesRepository
+import com.xter.fcmxter.notification.LocalAlertNotifier
 import com.xter.fcmxter.ui.theme.FCMZeroTheme
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
     private val viewModel: FcmZeroViewModel by viewModels()
+    private val pendingNotificationAction = MutableStateFlow<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         FirebaseCloudRepository.ensureFirebaseInitialized(applicationContext)
+        LocalAlertNotifier.ensureChannel(applicationContext)
+        captureNotificationAction(intent)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(
                 android.graphics.Color.TRANSPARENT,
@@ -104,7 +115,25 @@ class MainActivity : ComponentActivity() {
             }
         }
         setContent {
-            FcmZeroApp(viewModel = viewModel)
+            FcmZeroApp(
+                viewModel = viewModel,
+                pendingNotificationActionFlow = pendingNotificationAction.asStateFlow(),
+                onNotificationActionConsumed = { pendingNotificationAction.value = null }
+            )
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureNotificationAction(intent)
+    }
+
+    private fun captureNotificationAction(intent: Intent?) {
+        val action = intent?.getStringExtra(LocalAlertNotifier.EXTRA_NOTIFICATION_ACTION)
+        if (!action.isNullOrBlank()) {
+            pendingNotificationAction.value = action
+            intent.removeExtra(LocalAlertNotifier.EXTRA_NOTIFICATION_ACTION)
         }
     }
 
@@ -116,7 +145,9 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun FcmZeroApp(
-    viewModel: FcmZeroViewModel
+    viewModel: FcmZeroViewModel,
+    pendingNotificationActionFlow: StateFlow<String?> = MutableStateFlow(null),
+    onNotificationActionConsumed: () -> Unit = {}
 ) {
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
     val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
@@ -142,11 +173,35 @@ fun FcmZeroApp(
     var showNotificationsSheet by remember { mutableStateOf(false) }
     var notificationsInitialTab by remember { mutableIntStateOf(0) }
     var locationRequestedThisSession by remember { mutableStateOf(false) }
+    var notificationPermissionRequestedThisSession by remember { mutableStateOf(false) }
+    val pendingNotificationAction by pendingNotificationActionFlow.collectAsStateWithLifecycle()
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {
+        PreferencesRepository.setRequestedPostNotificationsSync(context, true)
+    }
+
+    val maybeRequestPostNotifications: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !notificationPermissionRequestedThisSession &&
+            !PreferencesRepository.hasRequestedPostNotificationsSync(context) &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionRequestedThisSession = true
+            PreferencesRepository.setRequestedPostNotificationsSync(context, true)
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) {
         viewModel.refreshLocationAndHardwareSpecs()
+        maybeRequestPostNotifications()
     }
 
     @Suppress("DEPRECATION")
@@ -330,8 +385,28 @@ fun FcmZeroApp(
                 )
             } else {
                 viewModel.refreshLocationAndHardwareSpecs()
+                maybeRequestPostNotifications()
             }
         }
+    }
+
+    LaunchedEffect(pendingNotificationAction, isMainAppUnlocked) {
+        val action = pendingNotificationAction ?: return@LaunchedEffect
+        if (!isMainAppUnlocked) return@LaunchedEffect
+        when (action) {
+            LocalAlertNotifier.ACTION_OPEN_UPDATE -> {
+                viewModel.openUpdatePromptFromNotification()
+            }
+            LocalAlertNotifier.ACTION_OPEN_ANNOUNCEMENTS -> {
+                notificationsInitialTab = 0
+                showNotificationsSheet = true
+            }
+            LocalAlertNotifier.ACTION_OPEN_INBOX -> {
+                notificationsInitialTab = 1
+                showNotificationsSheet = true
+            }
+        }
+        onNotificationActionConsumed()
     }
 
     BackHandler(enabled = isMainAppUnlocked && currentTab != MainTab.Home && !showNotificationsSheet) {
@@ -572,6 +647,7 @@ fun FcmZeroApp(
                 onMarkAnnouncementsRead = viewModel::markAnnouncementsRead,
                 onMarkDeviceMessagesRead = viewModel::markDeviceMessagesRead,
                 onSendDeviceMessage = viewModel::sendDeviceMessage,
+                onVisibleTabChanged = viewModel::setNotificationsSheetVisibility,
                 onDismiss = { showNotificationsSheet = false }
             )
         }
