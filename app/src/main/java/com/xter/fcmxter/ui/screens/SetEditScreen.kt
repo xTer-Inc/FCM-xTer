@@ -167,8 +167,22 @@ fun SetEditScreen(
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
+                                val milletSet = remember(snapshot.rawMilletNoRestrict) {
+                                    com.xter.fcmxter.system.SystemProtectionHelper
+                                        .parseMilletPackages(snapshot.rawMilletNoRestrict)
+                                        .toSet()
+                                }
+                                val effectiveSelectedCount = remember(homeState.apps, selectedPackages, milletSet) {
+                                    if (homeState.apps.isNotEmpty()) {
+                                        homeState.apps.count { app ->
+                                            selectedPackages.contains(app.packageName) || milletSet.contains(app.packageName)
+                                        }
+                                    } else {
+                                        (selectedPackages + milletSet).size
+                                    }
+                                }
                                 Text(
-                                    text = strings.autoStartSummarySubtitle(selectedPackages.size),
+                                    text = strings.autoStartSummarySubtitle(effectiveSelectedCount),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = palette.accentCyan
                                 )

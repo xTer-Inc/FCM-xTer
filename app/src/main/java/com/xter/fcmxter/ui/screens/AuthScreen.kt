@@ -182,7 +182,9 @@ fun AuthScreen(
                                 text = "v${BuildConfig.VERSION_NAME}",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
-                                color = palette.accentCyan
+                                color = palette.accentCyan,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }

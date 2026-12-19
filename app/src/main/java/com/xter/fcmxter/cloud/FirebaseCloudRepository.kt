@@ -600,6 +600,7 @@ object FirebaseCloudRepository {
                                     "email" to user.email.orEmpty(),
                                     "displayName" to user.displayName.orEmpty(),
                                     "photoUrl" to (user.photoUrl?.toString().orEmpty()),
+                                    "deviceDisplayName" to specs.deviceDisplayName,
                                     "deviceRegionModel" to specs.deviceRegionModel,
                                     "isActive" to true,
                                     "lastSeenAt" to FieldValue.serverTimestamp(),

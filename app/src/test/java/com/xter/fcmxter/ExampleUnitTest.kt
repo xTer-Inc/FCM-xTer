@@ -482,4 +482,40 @@ class ExampleUnitTest {
         assertEquals("General", en.notificationsTabGlobal)
         assertEquals("My Messages", en.notificationsTabMine)
     }
+
+    @Test
+    fun testDeviceModelMapperResolvesMarketingNamesWithRegion() {
+        val iqoo = ChineseRomEngine.resolveDeviceDisplayAndRegion(
+            manufacturer = "vivo",
+            brand = "vivo",
+            model = "V2352A",
+            codeName = "PD2352",
+            vivoOverseasProp = "no",
+            marketNameProp = "V2352A"
+        )
+        assertEquals("iQOO Z9 Turbo", iqoo.first)
+        assertEquals("iQOO Z9 Turbo (China)", iqoo.second)
+
+        val redmi = ChineseRomEngine.resolveDeviceDisplayAndRegion(
+            manufacturer = "Xiaomi",
+            brand = "Redmi",
+            model = "2312DRAABC",
+            codeName = "emerald",
+            hwcProp = "CN",
+            buildIncrementalProp = "OS2.0.2.0.VNFCNXM"
+        )
+        assertEquals("Redmi Note 13 Pro 5G", redmi.first)
+        assertEquals("Redmi Note 13 Pro 5G (China)", redmi.second)
+
+        val xm15Pro = ChineseRomEngine.resolveDeviceDisplayAndRegion(
+            manufacturer = "Xiaomi",
+            brand = "Xiaomi",
+            model = "2410DPN6CC",
+            codeName = "haotian",
+            hwcProp = "CN",
+            buildIncrementalProp = "OS2.0.105.0.VOBCNXM"
+        )
+        assertEquals("Xiaomi 15 Pro", xm15Pro.first)
+        assertEquals("Xiaomi 15 Pro (China)", xm15Pro.second)
+    }
 }

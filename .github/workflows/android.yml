@@ -46,20 +46,20 @@ jobs:
 
       - name: Rename APKs
         run: |
-          cp app/build/outputs/apk/legacy/debug/app-legacy-debug.apk FCM-xTer-v1.2.275.apk
-          cp app/build/outputs/apk/android14/debug/app-android14-debug.apk FCM-xTer-v1.2.275-android14-compat.apk
+          cp app/build/outputs/apk/legacy/debug/app-legacy-debug.apk FCM-xTer-v1.2.277.apk
+          cp app/build/outputs/apk/android14/debug/app-android14-debug.apk FCM-xTer-v1.2.277-android14-compat.apk
 
       - name: Create GitHub Release with APKs
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.275.${{ github.run_number }}
-          name: FCM xTer v1.2.275 (Build ${{ github.run_number }})
+          tag_name: v1.2.277.${{ github.run_number }}
+          name: FCM xTer v1.2.277 (Build ${{ github.run_number }})
           body: |
-            ### Có gì mới trong FCM xTer v1.2.275:
-            - **Khắc phục khoảng trống giữa ô nhập tin nhắn và bàn phím (`Thông báo của tôi`):** Gỡ bỏ `Dialog` và inset IME bị cộng đôi (`safeDrawing` + `imePadding`), áp dụng `WindowInsets.ime.union(WindowInsets.navigationBars)` duy nhất một lần và `statusBars` + `displayCutout` ở tiêu đề để ô nhập sát mép bàn phím (`6dp`) trên mọi bàn phím & ROM (Gboard, Samsung Keyboard, Laban Key, HyperOS/ColorOS/OriginOS).
-            - **Tự động cuộn mượt xuống tin nhắn mới nhất:** Tự động cuộn khi gửi/nhận tin nhắn real-time hoặc khi mở bàn phím để luôn thấy tin nhắn cuối cùng ngay trên ô nhập.
-            - **Thông báo đẩy cục bộ trên điện thoại (`fcm_xter_alerts`):** Bổ sung kênh thông báo hệ thống (xử lý quyền `POST_NOTIFICATIONS` trên Android 13+) báo cập nhật mới (`app_config/update`), thông báo chung và tin nhắn Admin mới (không lặp spam, nhấn mở thẳng màn hình tương ứng).
-            - **Giữ nguyên 100% tính năng v1.2.273:** Độ tương phản Dark/Light trong `Thông báo`, Phê duyệt thiết bị & Hòm thư Admin, OTA theo flavor (`legacy` & `android14`), `MILLET_NO_RESTRICT_APP` (Xiaomi) và thanh điều hướng iOS Liquid Glass.
+            ### Có gì mới trong FCM xTer v1.2.277:
+            - **Khắc phục lỗi đếm sai `0 app được chọn` trong Auto-Start:** Đồng bộ bộ đếm trực tiếp theo tổng số ứng dụng đang được tick (cả danh sách lưu trong DataStore lẫn `MILLET_NO_RESTRICT_APP` hiện có như `Gemini`).
+            - **Khắc phục cắt chữ ở tiêu đề & badge phiên bản:** Cân đối bố cục `LiquidGlassTopBar` trên mọi kích thước màn hình (`360dp–430dp`), giữ badge `v1.2.277` (`wrapContentWidth`, `softWrap = false`) và dòng phụ đề hiển thị trọn vẹn không cắt cụt.
+            - **Tự động chuyển mã model sang tên thương mại (`DeviceModelMapper`):** Tự động ánh xạ `V2352A` → `iQOO Z9 Turbo (China)`, `2312DRAABC` → `Redmi Note 13 Pro 5G`, `2410DPN6CC` → `Xiaomi 15 Pro` cùng hàng loạt máy Xiaomi/Redmi/POCO, Vivo/iQOO, OPPO/OnePlus/Realme cả trong ứng dụng lẫn đồng bộ Firestore.
+            - **Giữ nguyên 100% tính năng v1.2.275:** Thanh nhập tin nhắn sát mép bàn phím, tự cuộn tin nhắn mới nhất, thông báo đẩy cục bộ (`fcm_xter_alerts`), dual flavor (`legacy` & `android14`), đa ROM và thanh điều hướng iOS Liquid Glass.
           files: |
-            FCM-xTer-v1.2.275.apk
-            FCM-xTer-v1.2.275-android14-compat.apk
+            FCM-xTer-v1.2.277.apk
+            FCM-xTer-v1.2.277-android14-compat.apk

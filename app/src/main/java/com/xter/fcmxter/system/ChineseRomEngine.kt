@@ -206,62 +206,6 @@ object ChineseRomEngine {
         )
     }
 
-    private val MARKETING_MODEL_TABLE: Map<String, String> = mapOf(
-        // Xiaomi 15 Series
-        "2410DPN6CC" to "Xiaomi 15 Pro",
-        "2410DPN6CG" to "Xiaomi 15 Pro",
-        "HAOTIAN" to "Xiaomi 15 Pro",
-        "24129PN74C" to "Xiaomi 15",
-        "24129PN74G" to "Xiaomi 15",
-        "DADA" to "Xiaomi 15",
-        "25010PN30C" to "Xiaomi 15 Ultra",
-        "25010PN30G" to "Xiaomi 15 Ultra",
-        "XUANYUAN" to "Xiaomi 15 Ultra",
-        "25042PN24C" to "Xiaomi 15S Pro",
-        // Xiaomi 14 Series
-        "23127PN0CC" to "Xiaomi 14",
-        "23127PN0CG" to "Xiaomi 14",
-        "HOUJI" to "Xiaomi 14",
-        "23116PN5BC" to "Xiaomi 14 Pro",
-        "23116PN5BG" to "Xiaomi 14 Pro",
-        "SHENNONG" to "Xiaomi 14 Pro",
-        "24030PN60C" to "Xiaomi 14 Ultra",
-        "24030PN60G" to "Xiaomi 14 Ultra",
-        "AURORA" to "Xiaomi 14 Ultra",
-        "24053PY09C" to "Xiaomi 14 Civi",
-        // Xiaomi 13 Series
-        "2211133C" to "Xiaomi 13",
-        "2211133G" to "Xiaomi 13",
-        "FUXI" to "Xiaomi 13",
-        "2210132C" to "Xiaomi 13 Pro",
-        "2210132G" to "Xiaomi 13 Pro",
-        "NUWA" to "Xiaomi 13 Pro",
-        "2304FPN6DC" to "Xiaomi 13 Ultra",
-        "2304FPN6DG" to "Xiaomi 13 Ultra",
-        // Redmi K / Turbo / Note Series
-        "24122RKC7C" to "Redmi K80",
-        "24117RK2CC" to "Redmi K80 Pro",
-        "23113RKC6C" to "Redmi K70",
-        "23117RK66C" to "Redmi K70 Pro",
-        "2311DRK48C" to "Redmi K70E",
-        "24069RA21C" to "Redmi Turbo 3",
-        "2312CRAD3C" to "Redmi Note 13 Pro",
-        "2312DRA50C" to "Redmi Note 13 Pro",
-        "2312DRA50G" to "Redmi Note 13 Pro",
-        "23090RA98C" to "Redmi Note 13 Pro+",
-        "23090RA98G" to "Redmi Note 13 Pro+",
-        "24094RAD4C" to "Redmi Note 14 Pro",
-        "24115RA8EC" to "Redmi Note 14 Pro+",
-        // Vivo / iQOO / OPPO / OnePlus common CN/Global models
-        "V2408A" to "vivo X200 Pro",
-        "V2415A" to "vivo X200",
-        "V2429A" to "iQOO 13",
-        "V2425A" to "iQOO Neo 10 Pro",
-        "PKB110" to "OPPO Find X8",
-        "PKC110" to "OPPO Find X8 Pro",
-        "PJZ110" to "OnePlus 13"
-    )
-
     fun resolveDeviceDisplayAndRegion(
         context: Context? = null,
         manufacturer: String = Build.MANUFACTURER.orEmpty(),
@@ -280,21 +224,13 @@ object ChineseRomEngine {
             .ifBlank { getSystemProperty("ro.product.vendor.marketname") }
     ): Pair<String, String> {
         val normModel = model.trim().uppercase(Locale.ROOT)
-        val normCode = codeName.trim().uppercase(Locale.ROOT)
-
-        val friendlyBase = MARKETING_MODEL_TABLE[normModel]
-            ?: MARKETING_MODEL_TABLE[normCode]
-            ?: marketNameProp.trim().takeIf { it.isNotBlank() }
-            ?: run {
-                val m = model.trim()
-                val b = brand.trim().ifBlank { manufacturer.trim() }
-                when {
-                    m.isBlank() -> b.ifBlank { "Android Device" }
-                    b.isNotBlank() && !m.contains(b, ignoreCase = true) ->
-                        "${b.replaceFirstChar { it.titlecase(Locale.ROOT) }} $m"
-                    else -> m
-                }
-            }
+        val friendlyBase = DeviceModelMapper.formatDisplayName(
+            manufacturer = manufacturer,
+            brand = brand,
+            model = model,
+            codeName = codeName,
+            marketNameProp = marketNameProp
+        )
 
         val modLower = modDeviceProp.trim().lowercase(Locale.ROOT)
         val incUpper = buildIncrementalProp.trim().uppercase(Locale.ROOT)
@@ -342,7 +278,7 @@ object ChineseRomEngine {
             else -> "Global"
         }
 
-        val regionModel = "$friendlyBase ($regionLabel)"
+        val regionModel = DeviceModelMapper.formatWithRegion(friendlyBase, regionLabel)
         return friendlyBase to regionModel
     }
 

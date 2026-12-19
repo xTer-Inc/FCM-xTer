@@ -75,6 +75,15 @@ fun AutoStartAppsSubScreen(
     val milletPackages = remember(snapshot.rawMilletNoRestrict) {
         SystemProtectionHelper.parseMilletPackages(snapshot.rawMilletNoRestrict).toSet()
     }
+    val effectiveSelectedCount = remember(homeState.apps, selectedPackages, milletPackages) {
+        if (homeState.apps.isNotEmpty()) {
+            homeState.apps.count { app ->
+                selectedPackages.contains(app.packageName) || milletPackages.contains(app.packageName)
+            }
+        } else {
+            (selectedPackages + milletPackages).size
+        }
+    }
     val filteredApps = remember(
         homeState.apps,
         homeState.searchQuery,
@@ -136,7 +145,7 @@ fun AutoStartAppsSubScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = strings.selectedAppsCount(selectedPackages.size),
+                                text = strings.selectedAppsCount(effectiveSelectedCount),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = palette.accentCyan
                             )
@@ -212,7 +221,7 @@ fun AutoStartAppsSubScreen(
                                             )
 
                                             Text(
-                                                text = strings.selectedAppsCount(selectedPackages.size),
+                                                text = strings.selectedAppsCount(effectiveSelectedCount),
                                                 style = MaterialTheme.typography.labelLarge,
                                                 color = palette.accentCyan
                                             )
