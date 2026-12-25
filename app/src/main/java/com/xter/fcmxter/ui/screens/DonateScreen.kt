@@ -71,6 +71,7 @@ import com.xter.fcmxter.R
 import com.xter.fcmxter.ui.AppStrings
 import com.xter.fcmxter.ui.components.GlowingPillButton
 import com.xter.fcmxter.ui.components.LiquidGlassCard
+import com.xter.fcmxter.ui.components.LiquidModalDefaults
 import com.xter.fcmxter.ui.theme.LocalLiquidPalette
 import java.io.File
 import java.io.FileOutputStream
@@ -319,7 +320,9 @@ fun DonateSupportCard(
         ModalBottomSheet(
             onDismissRequest = { showBankSheet = false },
             sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = LiquidModalDefaults.surfaceColor(palette.isDark),
+            contentColor = palette.otaTitleColor,
+            scrimColor = LiquidModalDefaults.scrimColor(palette.isDark)
         ) {
             Column(
                 modifier = Modifier
@@ -346,15 +349,23 @@ fun DonateSupportCard(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(TRANSFER_APP_OPTIONS, key = { it.displayName }) { appOpt ->
-                        LiquidGlassCard(
-                            cornerRadius = 16.dp,
-                            onClick = {
-                                showBankSheet = false
-                                val qrUri = saveQrToCacheAndGetUri(context)
-                                if (qrUri == null) {
-                                    onShowMessage(strings.openBankAppErrorToast)
-                                    return@LiquidGlassCard
-                                }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(LiquidModalDefaults.innerSurfaceColor(palette.isDark))
+                                .border(
+                                    1.dp,
+                                    LiquidModalDefaults.innerBorderColor(palette.isDark),
+                                    RoundedCornerShape(16.dp)
+                                )
+                                .clickable {
+                                    showBankSheet = false
+                                    val qrUri = saveQrToCacheAndGetUri(context)
+                                    if (qrUri == null) {
+                                        onShowMessage(strings.openBankAppErrorToast)
+                                        return@clickable
+                                    }
                                 val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                     type = "image/png"
                                     putExtra(Intent.EXTRA_STREAM, qrUri)
@@ -393,10 +404,9 @@ fun DonateSupportCard(
                                 if (!launched) {
                                     onShowMessage(strings.openBankAppErrorToast)
                                 }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("transfer_app_${appOpt.displayName}")
+                            }
+                                .testTag("transfer_app_${appOpt.displayName}"),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(
                                 modifier = Modifier

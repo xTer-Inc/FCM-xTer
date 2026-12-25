@@ -15,7 +15,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
@@ -40,8 +43,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xter.fcmxter.service.AdbPairingService
 import com.xter.fcmxter.system.ShizukuShellHelper
@@ -85,14 +87,11 @@ fun WirelessAdbPairingDialog(
         ShizukuShellHelper.buildAdbSelfGrantCommand(context.packageName)
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        LiquidGlassCard(
-            elevated = true,
+    LiquidGlassModalDialog(onDismissRequest = onDismiss) {
+        LiquidGlassModalCard(
             cornerRadius = 24.dp,
             modifier = Modifier
+                .widthIn(max = 460.dp)
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 20.dp)
                 .testTag("wireless_adb_pairing_dialog")
@@ -100,6 +99,7 @@ fun WirelessAdbPairingDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -108,7 +108,10 @@ fun WirelessAdbPairingDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
                         Icon(
                             imageVector = Icons.Filled.Wifi,
                             contentDescription = null,
@@ -120,7 +123,7 @@ fun WirelessAdbPairingDialog(
                             text = if (isVietnamese) "Ghép nối Wireless ADB" else "Wireless ADB Pairing",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = palette.otaTitleColor
                         )
                     }
                     IconButton(onClick = onDismiss) {
@@ -139,16 +142,16 @@ fun WirelessAdbPairingDialog(
                         "Open Developer Options → Wireless Debugging → Pair with pairing code. FCM xTer auto-discovers the local mDNS endpoint for fast pairing or Shizuku setup."
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = palette.subtleText
+                    color = palette.otaSubtitleColor
                 )
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(palette.accentCyan.copy(alpha = 0.12f))
-                        .border(1.dp, palette.accentCyan.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .background(LiquidModalDefaults.innerSurfaceColor(palette.isDark))
+                        .border(1.dp, palette.accentCyan.copy(alpha = 0.42f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
@@ -160,6 +163,7 @@ fun WirelessAdbPairingDialog(
                     )
                 }
 
+                val fieldColors = LiquidModalDefaults.textFieldColors(palette)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -169,6 +173,8 @@ fun WirelessAdbPairingDialog(
                         onValueChange = { portInput = it.filter { ch -> ch.isDigit() }.take(5) },
                         label = { Text(if (isVietnamese) "Cổng ghép nối" else "Pairing Port") },
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = fieldColors,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("wireless_adb_port_input")
@@ -178,6 +184,8 @@ fun WirelessAdbPairingDialog(
                         onValueChange = { codeInput = it.filter { ch -> ch.isDigit() }.take(6) },
                         label = { Text(if (isVietnamese) "Mã 6 số" else "6-digit Code") },
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = fieldColors,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("wireless_adb_code_input")
@@ -188,19 +196,24 @@ fun WirelessAdbPairingDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                        .padding(10.dp),
+                        .background(LiquidModalDefaults.innerSurfaceColor(palette.isDark))
+                        .border(
+                            1.dp,
+                            LiquidModalDefaults.innerBorderColor(palette.isDark),
+                            RoundedCornerShape(12.dp)
+                        )
+                        .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
                         text = pairCommand,
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = palette.otaTitleColor
                     )
                     Text(
                         text = grantCommand,
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
-                        color = palette.subtleText
+                        color = palette.otaSubtitleColor
                     )
                 }
 
@@ -216,10 +229,13 @@ fun WirelessAdbPairingDialog(
                             onCopyToast(if (isVietnamese) "Đã sao chép lệnh adb pair" else "Copied adb pair command")
                         },
                         leadingIcon = Icons.Filled.ContentCopy,
+                        iconSize = 16.dp,
                         tintColor = palette.accentCyan,
                         cornerRadius = 14.dp,
-                        minHeight = 48.dp,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                        minHeight = 52.dp,
+                        fontSize = 12.sp,
+                        maxLines = 2,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                         modifier = Modifier.weight(1f)
                     )
                     LiquidGlassButton(
@@ -230,10 +246,13 @@ fun WirelessAdbPairingDialog(
                             onCopyToast(if (isVietnamese) "Đã sao chép lệnh cấp quyền" else "Copied grant command")
                         },
                         leadingIcon = Icons.Filled.ContentCopy,
+                        iconSize = 16.dp,
                         tintColor = palette.accentMagenta,
                         cornerRadius = 14.dp,
-                        minHeight = 48.dp,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                        minHeight = 52.dp,
+                        fontSize = 12.sp,
+                        maxLines = 2,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -243,13 +262,16 @@ fun WirelessAdbPairingDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     LiquidGlassButton(
-                        text = if (isVietnamese) "Mở Gỡ lỗi không dây" else "Open Wireless Debug",
+                        text = if (isVietnamese) "Gỡ lỗi không dây" else "Wireless Debug",
                         onClick = { ShizukuShellHelper.openWirelessDebuggingSettings(context) },
                         leadingIcon = Icons.Filled.Settings,
+                        iconSize = 16.dp,
                         tintColor = palette.accentCyan,
                         cornerRadius = 14.dp,
-                        minHeight = 48.dp,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                        minHeight = 52.dp,
+                        fontSize = 12.sp,
+                        maxLines = 2,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                         modifier = Modifier.weight(1f)
                     )
                     LiquidGlassButton(
@@ -257,8 +279,10 @@ fun WirelessAdbPairingDialog(
                         onClick = onOpenShizuku,
                         tintColor = palette.statusGreen,
                         cornerRadius = 14.dp,
-                        minHeight = 48.dp,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                        minHeight = 52.dp,
+                        fontSize = 12.sp,
+                        maxLines = 2,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                         modifier = Modifier.weight(1f)
                     )
                 }

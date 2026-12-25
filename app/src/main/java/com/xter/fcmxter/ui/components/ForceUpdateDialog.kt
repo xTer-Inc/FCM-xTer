@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -36,8 +35,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.xter.fcmxter.BuildConfig
 import com.xter.fcmxter.cloud.RemoteForceUpdateConfig
 import com.xter.fcmxter.ui.AppStrings
@@ -65,13 +62,10 @@ fun ForceUpdateDialog(
     val browserUrl = config.resolveDownloadUrl(BuildConfig.FLAVOR)
         .ifBlank { GitHubUpdateManager.RELEASES_PAGE_URL }
 
-    Dialog(
+    LiquidGlassModalDialog(
         onDismissRequest = { /* Mandatory update cannot be dismissed */ },
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            dismissOnBackPress = false,
-            dismissOnClickOutside = false
-        )
+        dismissOnBackPress = false,
+        dismissOnClickOutside = false
     ) {
         Box(
             modifier = Modifier
@@ -79,20 +73,15 @@ fun ForceUpdateDialog(
                 .padding(horizontal = 16.dp),
             contentAlignment = Alignment.Center
         ) {
-            Surface(
-                color = palette.otaModalSurface,
-                shape = RoundedCornerShape(28.dp),
-                shadowElevation = 20.dp,
+            LiquidGlassModalCard(
+                cornerRadius = 28.dp,
+                borderWidth = 1.4.dp,
+                borderBrush = Brush.linearGradient(
+                    colors = listOf(palette.statusAmber, palette.accentCyan, palette.accentMagenta)
+                ),
                 modifier = Modifier
                     .widthIn(max = 440.dp)
                     .fillMaxWidth()
-                    .border(
-                        width = 1.4.dp,
-                        brush = Brush.linearGradient(
-                            colors = listOf(palette.statusAmber, palette.accentCyan, palette.accentMagenta)
-                        ),
-                        shape = RoundedCornerShape(28.dp)
-                    )
                     .testTag("force_update_dialog")
             ) {
                 Column(
@@ -142,8 +131,12 @@ fun ForceUpdateDialog(
                             .fillMaxWidth()
                             .heightIn(min = 56.dp, max = 200.dp)
                             .clip(RoundedCornerShape(16.dp))
-                            .background(palette.otaChangelogSurface)
-                            .border(1.dp, palette.otaModalBorder.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                            .background(LiquidModalDefaults.innerSurfaceColor(palette.isDark))
+                            .border(
+                                1.dp,
+                                LiquidModalDefaults.innerBorderColor(palette.isDark),
+                                RoundedCornerShape(16.dp)
+                            )
                             .verticalScroll(rememberScrollState())
                             .padding(14.dp)
                     ) {

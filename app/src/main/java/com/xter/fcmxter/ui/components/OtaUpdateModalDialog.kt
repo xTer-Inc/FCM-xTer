@@ -29,7 +29,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -52,8 +51,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.xter.fcmxter.BuildConfig
 import com.xter.fcmxter.ui.AppStrings
 import com.xter.fcmxter.ui.theme.LocalLiquidPalette
@@ -286,15 +283,12 @@ fun OtaUpdateModalDialog(
         }
     }
 
-    Dialog(
+    LiquidGlassModalDialog(
         onDismissRequest = {
             if (!isDownloading) onDismiss()
         },
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            dismissOnBackPress = !isDownloading,
-            dismissOnClickOutside = !isDownloading
-        )
+        dismissOnBackPress = !isDownloading,
+        dismissOnClickOutside = !isDownloading
     ) {
         Box(
             modifier = Modifier
@@ -302,18 +296,13 @@ fun OtaUpdateModalDialog(
                 .padding(horizontal = 16.dp),
             contentAlignment = Alignment.Center
         ) {
-            Surface(
-                color = palette.otaModalSurface,
-                shape = RoundedCornerShape(28.dp),
-                shadowElevation = 18.dp,
+            LiquidGlassModalCard(
+                cornerRadius = 28.dp,
+                borderWidth = 1.2.dp,
+                borderBrush = modalBorderBrush,
                 modifier = Modifier
                     .widthIn(max = 420.dp)
                     .fillMaxWidth()
-                    .border(
-                        width = 1.2.dp,
-                        brush = modalBorderBrush,
-                        shape = RoundedCornerShape(28.dp)
-                    )
                     .testTag("ota_update_modal")
             ) {
                 Column(
@@ -341,12 +330,10 @@ fun OtaUpdateModalDialog(
                                         .fillMaxWidth()
                                         .heightIn(min = 60.dp, max = 230.dp)
                                         .clip(RoundedCornerShape(16.dp))
-                                        .background(palette.otaChangelogSurface)
+                                        .background(LiquidModalDefaults.innerSurfaceColor(palette.isDark))
                                         .border(
                                             width = 1.dp,
-                                            color = palette.otaModalBorder.copy(
-                                                alpha = if (palette.isDark) 0.4f else 0.85f
-                                            ),
+                                            color = LiquidModalDefaults.innerBorderColor(palette.isDark),
                                             shape = RoundedCornerShape(16.dp)
                                         )
                                         .verticalScroll(rememberScrollState())

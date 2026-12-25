@@ -38,7 +38,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -70,6 +69,9 @@ import com.xter.fcmxter.ui.AppStrings
 import com.xter.fcmxter.ui.HomeUiState
 import com.xter.fcmxter.ui.SetEditUiState
 import com.xter.fcmxter.ui.components.LiquidGlassCard
+import com.xter.fcmxter.ui.components.LiquidGlassModalCard
+import com.xter.fcmxter.ui.components.LiquidGlassModalDialog
+import com.xter.fcmxter.ui.components.LiquidModalDefaults
 import com.xter.fcmxter.ui.theme.LocalLiquidPalette
 import com.xter.fcmxter.ui.theme.MonoFontFamily
 
@@ -582,76 +584,123 @@ private fun EditSettingDialog(
     onSave: (String) -> Unit,
     onDelete: () -> Unit
 ) {
+    val palette = LocalLiquidPalette.current
     var valueText by remember { mutableStateOf(item.value) }
     var confirmDelete by remember { mutableStateOf(false) }
 
     if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(strings.deleteButton) },
-            text = { Text("${strings.deleteKeyConfirm}\n\n${item.name}") },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        confirmDelete = false
-                        onDelete()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+        LiquidGlassModalDialog(onDismissRequest = { confirmDelete = false }) {
+            LiquidGlassModalCard(
+                cornerRadius = 24.dp,
+                modifier = Modifier
+                    .widthIn(max = 420.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Text(strings.deleteButton)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) {
-                    Text(strings.closeLabel)
-                }
-            }
-        )
-    } else {
-        AlertDialog(
-            onDismissRequest = onDismiss,
-            title = {
-                Column {
-                    Text(strings.editValueTitle, style = MaterialTheme.typography.titleMedium)
-                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "${item.table.title} • ${item.name}",
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
-                        color = MaterialTheme.colorScheme.primary
+                        text = strings.deleteButton,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.otaTitleColor
                     )
-                }
-            },
-            text = {
-                OutlinedTextField(
-                    value = valueText,
-                    onValueChange = { valueText = it },
-                    label = { Text(strings.keyValueLabel) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = { onSave(valueText) },
-                    modifier = Modifier.testTag("save_setting_button")
-                ) {
-                    Text(strings.saveButton)
-                }
-            },
-            dismissButton = {
-                Row {
-                    TextButton(
-                        onClick = { confirmDelete = true },
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                    Text(
+                        text = "${strings.deleteKeyConfirm}\n\n${item.name}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.otaBodyColor
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(strings.deleteButton)
-                    }
-                    Spacer(modifier = Modifier.width(4.dp))
-                    TextButton(onClick = onDismiss) {
-                        Text(strings.closeLabel)
+                        TextButton(onClick = { confirmDelete = false }) {
+                            Text(strings.closeLabel, color = palette.otaSubtitleColor)
+                        }
+                        Button(
+                            onClick = {
+                                confirmDelete = false
+                                onDelete()
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                        ) {
+                            Text(strings.deleteButton)
+                        }
                     }
                 }
             }
-        )
+        }
+    } else {
+        LiquidGlassModalDialog(onDismissRequest = onDismiss) {
+            LiquidGlassModalCard(
+                cornerRadius = 24.dp,
+                modifier = Modifier
+                    .widthIn(max = 440.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Column {
+                        Text(
+                            text = strings.editValueTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.otaTitleColor
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "${item.table.title} • ${item.name}",
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
+                            color = palette.accentCyan
+                        )
+                    }
+                    OutlinedTextField(
+                        value = valueText,
+                        onValueChange = { valueText = it },
+                        label = { Text(strings.keyValueLabel) },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = LiquidModalDefaults.textFieldColors(palette),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(
+                            onClick = { confirmDelete = true },
+                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                        ) {
+                            Text(strings.deleteButton)
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TextButton(onClick = onDismiss) {
+                                Text(strings.closeLabel, color = palette.otaSubtitleColor)
+                            }
+                            Button(
+                                onClick = { onSave(valueText) },
+                                modifier = Modifier.testTag("save_setting_button")
+                            ) {
+                                Text(strings.saveButton)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -662,56 +711,81 @@ private fun AddSettingDialog(
     onDismiss: () -> Unit,
     onAdd: (String, String) -> Unit
 ) {
+    val palette = LocalLiquidPalette.current
     var nameText by remember { mutableStateOf("") }
     var valueText by remember { mutableStateOf("") }
+    val fieldColors = LiquidModalDefaults.textFieldColors(palette)
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Column {
-                Text(strings.addKeyTitle, style = MaterialTheme.typography.titleMedium)
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Bảng ${table.title}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LiquidGlassModalDialog(onDismissRequest = onDismiss) {
+        LiquidGlassModalCard(
+            cornerRadius = 24.dp,
+            modifier = Modifier
+                .widthIn(max = 440.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column {
+                    Text(
+                        text = strings.addKeyTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.otaTitleColor
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Bảng ${table.title}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.accentCyan
+                    )
+                }
                 OutlinedTextField(
                     value = nameText,
                     onValueChange = { nameText = it },
                     label = { Text(strings.keyNameLabel) },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("add_setting_name_input")
+                    shape = RoundedCornerShape(14.dp),
+                    colors = fieldColors,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("add_setting_name_input")
                 )
                 OutlinedTextField(
                     value = valueText,
                     onValueChange = { valueText = it },
                     label = { Text(strings.keyValueLabel) },
-                    modifier = Modifier.fillMaxWidth().testTag("add_setting_value_input")
+                    shape = RoundedCornerShape(14.dp),
+                    colors = fieldColors,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("add_setting_value_input")
                 )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (nameText.isNotBlank()) {
-                        onAdd(nameText.trim(), valueText)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text(strings.closeLabel, color = palette.otaSubtitleColor)
                     }
-                },
-                enabled = nameText.isNotBlank(),
-                modifier = Modifier.testTag("confirm_add_setting_button")
-            ) {
-                Text(strings.saveButton)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(strings.closeLabel)
+                    Button(
+                        onClick = {
+                            if (nameText.isNotBlank()) {
+                                onAdd(nameText.trim(), valueText)
+                            }
+                        },
+                        enabled = nameText.isNotBlank(),
+                        modifier = Modifier.testTag("confirm_add_setting_button")
+                    ) {
+                        Text(strings.saveButton)
+                    }
+                }
             }
         }
-    )
+    }
 }

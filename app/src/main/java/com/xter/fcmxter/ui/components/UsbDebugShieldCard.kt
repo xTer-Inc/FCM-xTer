@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,8 +47,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.xter.fcmxter.system.InstalledAppInfo
 import com.xter.fcmxter.ui.theme.LocalLiquidPalette
 import com.xter.fcmxter.ui.theme.MonoFontFamily
@@ -314,14 +313,11 @@ private fun SensitiveAppsPickerDialog(
             )
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        LiquidGlassCard(
-            elevated = true,
+    LiquidGlassModalDialog(onDismissRequest = onDismiss) {
+        LiquidGlassModalCard(
             cornerRadius = 24.dp,
             modifier = Modifier
+                .widthIn(max = 460.dp)
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 24.dp)
         ) {
@@ -344,7 +340,7 @@ private fun SensitiveAppsPickerDialog(
                         },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = palette.otaTitleColor
                     )
                     IconButton(onClick = onDismiss) {
                         Icon(
@@ -364,6 +360,7 @@ private fun SensitiveAppsPickerDialog(
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
+                    colors = LiquidModalDefaults.textFieldColors(palette),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("usb_debug_picker_search")
@@ -381,7 +378,13 @@ private fun SensitiveAppsPickerDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(palette.glassFill)
+                                .background(LiquidModalDefaults.innerSurfaceColor(palette.isDark))
+                                .border(
+                                    1.dp,
+                                    if (checked) palette.accentCyan.copy(alpha = 0.45f)
+                                    else LiquidModalDefaults.innerBorderColor(palette.isDark),
+                                    RoundedCornerShape(12.dp)
+                                )
                                 .clickable { onTogglePackage(app.packageName) }
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically

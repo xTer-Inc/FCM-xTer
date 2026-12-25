@@ -51,7 +51,6 @@ import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.VerifiedUser
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -95,6 +94,8 @@ import com.xter.fcmxter.ui.components.GlowingPillButton
 import com.xter.fcmxter.ui.components.LiquidGlassButton
 import com.xter.fcmxter.ui.components.LiquidGlassCard
 import com.xter.fcmxter.ui.components.LiquidGlassCircleBackButton
+import com.xter.fcmxter.ui.components.LiquidGlassModalCard
+import com.xter.fcmxter.ui.components.LiquidGlassModalDialog
 import com.xter.fcmxter.ui.components.LiquidMeshBackground
 import com.xter.fcmxter.ui.theme.LocalLiquidPalette
 import com.xter.fcmxter.ui.theme.MonoFontFamily
@@ -732,42 +733,56 @@ fun ProfileScreen(
     }
 
     if (showSignOutConfirm) {
-        AlertDialog(
-            onDismissRequest = { showSignOutConfirm = false },
-            containerColor = palette.otaModalSurface,
-            title = {
-                Text(
-                    text = strings.profileSignOutConfirmTitle,
-                    color = palette.otaTitleColor
-                )
-            },
-            text = {
-                Text(
-                    text = strings.profileSignOutConfirmDesc,
-                    color = palette.otaBodyColor
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showSignOutConfirm = false
-                        activeSubPage = null
-                        onSignOut()
-                    }
+        LiquidGlassModalDialog(onDismissRequest = { showSignOutConfirm = false }) {
+            LiquidGlassModalCard(
+                cornerRadius = 24.dp,
+                modifier = Modifier
+                    .widthIn(max = 420.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Text(
-                        text = strings.gateSignOutButton,
-                        color = palette.statusRed,
-                        fontWeight = FontWeight.Bold
+                        text = strings.profileSignOutConfirmTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.otaTitleColor
                     )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showSignOutConfirm = false }) {
-                    Text(text = strings.updateCancelButton, color = palette.otaSubtitleColor)
+                    Text(
+                        text = strings.profileSignOutConfirmDesc,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.otaBodyColor
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = { showSignOutConfirm = false }) {
+                            Text(text = strings.updateCancelButton, color = palette.otaSubtitleColor)
+                        }
+                        TextButton(
+                            onClick = {
+                                showSignOutConfirm = false
+                                activeSubPage = null
+                                onSignOut()
+                            }
+                        ) {
+                            Text(
+                                text = strings.gateSignOutButton,
+                                color = palette.statusRed,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
                 }
             }
-        )
+        }
     }
 
     activeLegalDialog?.let { legalType ->
@@ -776,31 +791,49 @@ fun ProfileScreen(
             LegalDialogType.TERMS -> strings.profileTermsTitle to strings.profileTermsBody
             LegalDialogType.OPENSOURCE -> strings.profileOssTitle to strings.profileOssBody
         }
-        AlertDialog(
-            onDismissRequest = { activeLegalDialog = null },
-            containerColor = palette.otaModalSurface,
-            title = {
-                Text(
-                    text = dialogTitle,
-                    color = palette.otaTitleColor,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+        LiquidGlassModalDialog(onDismissRequest = { activeLegalDialog = null }) {
+            LiquidGlassModalCard(
+                cornerRadius = 24.dp,
+                modifier = Modifier
+                    .widthIn(max = 460.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 24.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                     Text(
-                        text = dialogBody,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.otaBodyColor
+                        text = dialogTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = palette.otaTitleColor,
+                        fontWeight = FontWeight.Bold
                     )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { activeLegalDialog = null }) {
-                    Text(text = strings.closeLabel, color = palette.accentCyan)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        Text(
+                            text = dialogBody,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.otaBodyColor
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(onClick = { activeLegalDialog = null }) {
+                            Text(text = strings.closeLabel, color = palette.accentCyan)
+                        }
+                    }
                 }
             }
-        )
+        }
     }
 }
 

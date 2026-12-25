@@ -1,6 +1,7 @@
 package com.xter.fcmxter.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -20,7 +22,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,113 +57,131 @@ fun MilletLivePreviewDialog(
         SystemProtectionHelper.MANDATORY_CORE_MILLET_PACKAGES.all { parsedEntries.contains(it) }
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        titleContentColor = MaterialTheme.colorScheme.onSurface,
-        textContentColor = MaterialTheme.colorScheme.onSurface,
-        title = {
-            Text(
-                text = strings.milletLivePreviewTitle,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.testTag("millet_live_preview_title")
-            )
-        },
-        text = {
+    LiquidGlassModalDialog(onDismissRequest = onDismiss) {
+        LiquidGlassModalCard(
+            cornerRadius = 24.dp,
+            modifier = Modifier
+                .widthIn(max = 460.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 20.dp)
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 360.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                SystemProtectionHelper.MANDATORY_CORE_MILLET_PACKAGES.forEach { pkg ->
-                    val present = parsedEntries.contains(pkg)
-                    val color = if (present) palette.statusGreen else palette.statusAmber
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(color.copy(alpha = 0.10f))
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = if (present) Icons.Filled.CheckCircle else Icons.Filled.Warning,
-                            contentDescription = null,
-                            tint = color,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = pkg,
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
+                Text(
+                    text = strings.milletLivePreviewTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.otaTitleColor,
+                    modifier = Modifier.testTag("millet_live_preview_title")
+                )
 
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
-                        .padding(12.dp)
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = rawMilletString.ifBlank { strings.currentWhitelistEmpty },
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
-                        color = if (rawMilletString.isNotBlank()) {
-                            MaterialTheme.colorScheme.onSurface
-                        } else {
-                            palette.subtleText
-                        },
-                        modifier = Modifier.testTag("millet_live_preview_raw_text")
-                    )
-                }
+                    SystemProtectionHelper.MANDATORY_CORE_MILLET_PACKAGES.forEach { pkg ->
+                        val present = parsedEntries.contains(pkg)
+                        val color = if (present) palette.statusGreen else palette.statusAmber
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(LiquidModalDefaults.innerSurfaceColor(palette.isDark))
+                                .border(1.dp, color.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = if (present) Icons.Filled.CheckCircle else Icons.Filled.Warning,
+                                contentDescription = null,
+                                tint = color,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = pkg,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
+                                color = palette.otaTitleColor
+                            )
+                        }
+                    }
 
-                if (!allVerified) {
-                    Button(
-                        onClick = onProtectNow,
-                        shape = RoundedCornerShape(12.dp),
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("millet_preview_sync_now_button")
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(LiquidModalDefaults.innerSurfaceColor(palette.isDark))
+                            .border(
+                                1.dp,
+                                LiquidModalDefaults.innerBorderColor(palette.isDark),
+                                RoundedCornerShape(12.dp)
+                            )
+                            .padding(12.dp)
                     ) {
-                        Text(text = strings.protectNowButton)
+                        Text(
+                            text = rawMilletString.ifBlank { strings.currentWhitelistEmpty },
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
+                            color = if (rawMilletString.isNotBlank()) {
+                                palette.otaTitleColor
+                            } else {
+                                palette.subtleText
+                            },
+                            modifier = Modifier.testTag("millet_live_preview_raw_text")
+                        )
+                    }
+
+                    if (!allVerified) {
+                        Button(
+                            onClick = onProtectNow,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("millet_preview_sync_now_button")
+                        ) {
+                            Text(text = strings.protectNowButton)
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("millet_preview_close_button")
+                    ) {
+                        Text(text = strings.closeLabel, color = palette.otaSubtitleColor)
+                    }
+                    OutlinedButton(
+                        onClick = onCopyWhitelist,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("millet_preview_copy_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ContentCopy,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(text = strings.copyButtonLabel)
                     }
                 }
             }
-        },
-        confirmButton = {
-            OutlinedButton(
-                onClick = onCopyWhitelist,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("millet_preview_copy_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.ContentCopy,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(text = strings.copyButtonLabel)
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("millet_preview_close_button")
-            ) {
-                Text(text = strings.closeLabel)
-            }
         }
-    )
+    }
 }

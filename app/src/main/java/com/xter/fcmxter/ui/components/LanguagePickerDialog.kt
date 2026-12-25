@@ -1,6 +1,8 @@
 package com.xter.fcmxter.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Language
@@ -49,7 +52,9 @@ fun LanguagePickerDialog(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = LiquidModalDefaults.surfaceColor(palette.isDark),
+        contentColor = palette.otaTitleColor,
+        scrimColor = LiquidModalDefaults.scrimColor(palette.isDark)
     ) {
         Column(
             modifier = Modifier
@@ -88,16 +93,23 @@ fun LanguagePickerDialog(
             ) {
                 items(AppLanguage.entries, key = { it.code }) { lang ->
                     val selected = lang.code.equals(currentLanguageCode, ignoreCase = true)
-                    LiquidGlassCard(
-                        cornerRadius = 16.dp,
-                        elevated = selected,
-                        onClick = {
-                            onSelectLanguage(lang)
-                            onDismiss()
-                        },
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .testTag("lang_option_${lang.code}")
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(LiquidModalDefaults.innerSurfaceColor(palette.isDark))
+                            .border(
+                                1.dp,
+                                if (selected) palette.accentCyan.copy(alpha = 0.55f)
+                                else LiquidModalDefaults.innerBorderColor(palette.isDark),
+                                RoundedCornerShape(16.dp)
+                            )
+                            .clickable {
+                                onSelectLanguage(lang)
+                                onDismiss()
+                            }
+                            .testTag("lang_option_${lang.code}"),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
                             modifier = Modifier

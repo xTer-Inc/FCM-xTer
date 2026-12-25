@@ -51,9 +51,12 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -92,15 +95,19 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.xter.fcmxter.BuildConfig
 import com.xter.fcmxter.R
 import com.xter.fcmxter.ui.AppStrings
 import com.xter.fcmxter.ui.MainTab
+import com.xter.fcmxter.ui.theme.LiquidGlassPalette
 import com.xter.fcmxter.ui.theme.LocalLiquidPalette
 import kotlin.math.abs
 import kotlin.math.max
@@ -1215,6 +1222,7 @@ fun LiquidGlassButton(
                 style = MaterialTheme.typography.labelMedium.copy(fontSize = fontSize),
                 fontWeight = FontWeight.SemiBold,
                 color = if (enabled) textColor else palette.subtleText,
+                textAlign = TextAlign.Center,
                 maxLines = maxLines,
                 softWrap = maxLines > 1,
                 overflow = TextOverflow.Ellipsis
@@ -1222,3 +1230,149 @@ fun LiquidGlassButton(
         }
     }
 }
+
+object LiquidModalDefaults {
+    fun scrimColor(isDark: Boolean): Color =
+        if (isDark) Color.Black.copy(alpha = 0.76f) else Color.Black.copy(alpha = 0.45f)
+
+    fun surfaceColor(isDark: Boolean): Color =
+        if (isDark) Color(0xFF141326).copy(alpha = 0.94f) else Color(0xFFF6F7FB).copy(alpha = 0.96f)
+
+    fun borderColor(isDark: Boolean): Color =
+        if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.10f)
+
+    fun innerSurfaceColor(isDark: Boolean): Color =
+        if (isDark) Color(0xFF0B0A18).copy(alpha = 0.90f) else Color(0xFFEAEDF6).copy(alpha = 0.95f)
+
+    fun innerBorderColor(isDark: Boolean): Color =
+        if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
+
+    @Composable
+    fun textFieldColors(palette: LiquidGlassPalette = LocalLiquidPalette.current): TextFieldColors {
+        val innerBg = innerSurfaceColor(palette.isDark)
+        val onSurface = MaterialTheme.colorScheme.onSurface
+        return OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = innerBg,
+            unfocusedContainerColor = innerBg,
+            disabledContainerColor = innerBg.copy(alpha = 0.75f),
+            focusedTextColor = onSurface,
+            unfocusedTextColor = onSurface,
+            focusedLabelColor = palette.accentCyan,
+            unfocusedLabelColor = palette.subtleText,
+            focusedPlaceholderColor = palette.subtleText.copy(alpha = 0.85f),
+            unfocusedPlaceholderColor = palette.subtleText.copy(alpha = 0.75f),
+            focusedBorderColor = palette.accentCyan,
+            unfocusedBorderColor = borderColor(palette.isDark),
+            cursorColor = palette.accentCyan,
+            focusedLeadingIconColor = palette.accentCyan,
+            unfocusedLeadingIconColor = palette.subtleText,
+            focusedTrailingIconColor = palette.accentCyan,
+            unfocusedTrailingIconColor = palette.subtleText
+        )
+    }
+}
+
+@Composable
+fun LiquidGlassModalCard(
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 24.dp,
+    borderBrush: Brush? = null,
+    borderWidth: Dp = 1.dp,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val palette = LocalLiquidPalette.current
+    val shape: Shape = RoundedCornerShape(cornerRadius)
+    val modalFill = LiquidModalDefaults.surfaceColor(palette.isDark)
+    val defaultBorderBrush = Brush.verticalGradient(
+        colors = listOf(
+            LiquidModalDefaults.borderColor(palette.isDark),
+            LiquidModalDefaults.borderColor(palette.isDark).copy(alpha = if (palette.isDark) 0.10f else 0.08f)
+        )
+    )
+    val topHighlight = Brush.verticalGradient(
+        colors = listOf(
+            Color.White.copy(alpha = if (palette.isDark) 0.06f else 0.35f),
+            Color.Transparent
+        )
+    )
+    val interactionSource = remember { MutableInteractionSource() }
+
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                shadowElevation = 24.dp.toPx()
+                this.shape = shape
+                clip = true
+            }
+            .clip(shape)
+            .background(modalFill)
+            .background(topHighlight)
+            .border(
+                width = borderWidth,
+                brush = borderBrush ?: defaultBorderBrush,
+                shape = shape
+            )
+            // Consume taps on the modal surface so they don't trigger backdrop dismiss
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = {}
+            ),
+        content = content
+    )
+}
+
+@Composable
+fun LiquidGlassModalScrim(
+    onDismiss: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val palette = LocalLiquidPalette.current
+    val interactionSource = remember { MutableInteractionSource() }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(LiquidModalDefaults.scrimColor(palette.isDark))
+            .then(
+                if (onDismiss != null) {
+                    Modifier.clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = onDismiss
+                    )
+                } else {
+                    Modifier
+                }
+            )
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .imePadding(),
+        contentAlignment = Alignment.Center,
+        content = content
+    )
+}
+
+@Composable
+fun LiquidGlassModalDialog(
+    onDismissRequest: () -> Unit,
+    dismissOnBackPress: Boolean = true,
+    dismissOnClickOutside: Boolean = true,
+    content: @Composable BoxScope.() -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+            dismissOnBackPress = dismissOnBackPress,
+            dismissOnClickOutside = dismissOnClickOutside
+        )
+    ) {
+        LiquidGlassModalScrim(
+            onDismiss = if (dismissOnClickOutside) onDismissRequest else null,
+            content = content
+        )
+    }
+}
+

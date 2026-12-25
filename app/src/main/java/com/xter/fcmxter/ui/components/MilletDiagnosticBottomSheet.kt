@@ -1,6 +1,7 @@
 package com.xter.fcmxter.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,8 +58,9 @@ fun MilletDiagnosticBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.onSurface
+        containerColor = LiquidModalDefaults.surfaceColor(palette.isDark),
+        contentColor = palette.otaTitleColor,
+        scrimColor = LiquidModalDefaults.scrimColor(palette.isDark)
     ) {
         Column(
             modifier = Modifier
@@ -95,7 +97,12 @@ fun MilletDiagnosticBottomSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+                    .background(LiquidModalDefaults.innerSurfaceColor(palette.isDark))
+                    .border(
+                        1.dp,
+                        LiquidModalDefaults.innerBorderColor(palette.isDark),
+                        RoundedCornerShape(12.dp)
+                    )
                     .padding(12.dp)
             ) {
                 Text(
