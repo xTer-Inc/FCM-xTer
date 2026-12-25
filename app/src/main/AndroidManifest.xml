@@ -26,6 +26,15 @@
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
+    <uses-permission
+        android:name="android.permission.READ_LOGS"
+        tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
 
     <queries>
         <intent>
@@ -52,6 +61,7 @@
         <package android:name="com.google.android.apps.maps" />
         <package android:name="com.miui.securitycenter" />
         <package android:name="com.miui.powerkeeper" />
+        <package android:name="com.miui.voiceassist" />
         <package android:name="com.vivo.abe" />
         <package android:name="com.iqoo.powersaving" />
         <package android:name="com.vivo.permissionmanager" />
@@ -79,6 +89,9 @@
         <meta-data
             android:name="android.max_aspect"
             android:value="3.5" />
+        <meta-data
+            android:name="moe.shizuku.client.V3_SUPPORT"
+            android:value="true" />
 
         <activity
             android:name=".MainActivity"
@@ -102,6 +115,52 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Maintain persistent Google Play Services FCM heartbeat and location connectivity" />
         </service>
+
+        <service
+            android:name=".service.FcmGuardService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keep push notifications and enabled Gemini assistant protections alive" />
+        </service>
+
+        <service
+            android:name=".service.AppHideWatchService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Reversibly hide USB debug settings and manage per-app force dark mode" />
+        </service>
+
+        <service
+            android:name=".service.GeminiOverlayBarService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Corner swipe gesture overlay that launches Gemini" />
+        </service>
+
+        <service
+            android:name=".service.GeminiEventLogService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Watch system event log to redirect power button assistant trigger to Gemini" />
+        </service>
+
+        <service
+            android:name=".service.AdbPairingService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
 
         <receiver
             android:name=".receiver.ScreenReceiver"
@@ -134,6 +193,20 @@
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <service
+            android:name=".service.FcmGuardJobService"
+            android:directBootAware="true"
+            android:enabled="true"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <service
+            android:name=".service.AssistantRebindJobService"
+            android:directBootAware="true"
+            android:enabled="true"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <service
             android:name=".service.KeepAliveTileService"
             android:enabled="true"
             android:exported="true"
@@ -149,8 +222,20 @@
             android:name=".service.GeminiShortcutTileService"
             android:enabled="true"
             android:exported="true"
-            android:icon="@drawable/ic_qs_gemini"
+            android:icon="@drawable/ic_gemini"
             android:label="@string/qs_tile_gemini_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".service.CircleToSearchTileService"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@drawable/ic_search"
+            android:label="@string/qs_tile_circle_label"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

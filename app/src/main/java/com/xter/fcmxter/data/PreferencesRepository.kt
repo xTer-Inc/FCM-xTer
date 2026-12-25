@@ -398,5 +398,141 @@ class PreferencesRepository(private val context: Context) {
                 .putInt(KEY_USB_DEBUG_SAVED_DEV, 0)
                 .commit()
         }
+
+        // --- Optional Per-App Force Dark Mode Tracking ---
+        private const val KEY_FORCE_DARK_PER_APP_ENABLED = "force_dark_per_app_enabled"
+        private const val KEY_FORCE_DARK_ACTIVE = "force_dark_active"
+        private const val KEY_FORCE_DARK_SAVED_VALUE = "force_dark_saved_value"
+
+        fun isForceDarkPerAppEnabledSync(context: Context): Boolean {
+            return context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_FORCE_DARK_PER_APP_ENABLED, false)
+        }
+
+        fun setForceDarkPerAppEnabledSync(context: Context, enabled: Boolean) {
+            context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_FORCE_DARK_PER_APP_ENABLED, enabled)
+                .commit()
+        }
+
+        fun isForceDarkActiveSync(context: Context): Boolean {
+            return context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_FORCE_DARK_ACTIVE, false)
+        }
+
+        fun getSavedForceDarkValueSync(context: Context): String {
+            return context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_FORCE_DARK_SAVED_VALUE, "")
+                .orEmpty()
+        }
+
+        fun saveForceDarkSnapshotSync(context: Context, active: Boolean, savedValue: String) {
+            context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_FORCE_DARK_ACTIVE, active)
+                .putString(KEY_FORCE_DARK_SAVED_VALUE, savedValue)
+                .commit()
+        }
+
+        // --- Gemini & Assistant Customization Flags (Direct Boot safe mirrors) ---
+        private const val KEY_CIRCLE_TO_SEARCH = "gemini_circle_to_search"
+        private const val KEY_CORNER_SWIPE = "gemini_corner_swipe"
+        private const val KEY_CORNER_OVERLAY_BAR = "gemini_corner_overlay_bar"
+        private const val KEY_ASSISTANT_AUTO_REBIND = "gemini_assistant_auto_rebind"
+        private const val KEY_POWER_BUTTON_GEMINI = "gemini_power_button_override"
+
+        fun isCircleToSearchEnabledSync(context: Context): Boolean =
+            context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_CIRCLE_TO_SEARCH, false)
+
+        fun setCircleToSearchEnabledSync(context: Context, enabled: Boolean) {
+            context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_CIRCLE_TO_SEARCH, enabled)
+                .commit()
+        }
+
+        fun isCornerSwipeEnabledSync(context: Context): Boolean =
+            context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_CORNER_SWIPE, false)
+
+        fun setCornerSwipeEnabledSync(context: Context, enabled: Boolean) {
+            context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_CORNER_SWIPE, enabled)
+                .commit()
+        }
+
+        fun isCornerOverlayBarEnabledSync(context: Context): Boolean =
+            context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_CORNER_OVERLAY_BAR, false)
+
+        fun setCornerOverlayBarEnabledSync(context: Context, enabled: Boolean) {
+            runCatching {
+                directBootPrefs(context).edit().putBoolean(KEY_CORNER_OVERLAY_BAR, enabled).commit()
+            }
+            context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_CORNER_OVERLAY_BAR, enabled)
+                .commit()
+        }
+
+        fun isAssistantAutoRebindEnabledSync(context: Context): Boolean =
+            context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_ASSISTANT_AUTO_REBIND, false)
+
+        fun isAssistantAutoRebindDirectBootSafe(context: Context): Boolean =
+            runCatching {
+                directBootPrefs(context).getBoolean(KEY_ASSISTANT_AUTO_REBIND, false)
+            }.getOrDefault(false)
+
+        fun setAssistantAutoRebindEnabledSync(context: Context, enabled: Boolean) {
+            runCatching {
+                directBootPrefs(context).edit().putBoolean(KEY_ASSISTANT_AUTO_REBIND, enabled).commit()
+            }
+            context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_ASSISTANT_AUTO_REBIND, enabled)
+                .commit()
+        }
+
+        fun isPowerButtonGeminiEnabledSync(context: Context): Boolean =
+            context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_POWER_BUTTON_GEMINI, false)
+
+        fun setPowerButtonGeminiEnabledSync(context: Context, enabled: Boolean) {
+            runCatching {
+                directBootPrefs(context).edit().putBoolean(KEY_POWER_BUTTON_GEMINI, enabled).commit()
+            }
+            context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_POWER_BUTTON_GEMINI, enabled)
+                .commit()
+        }
+
+        fun isAnyBackgroundGuardNeededSync(context: Context): Boolean {
+            return isKeepAliveEnabledSync(context) ||
+                isUsbDebugShieldEnabledSync(context) ||
+                isForceDarkPerAppEnabledSync(context) ||
+                isAssistantAutoRebindEnabledSync(context) ||
+                isCornerOverlayBarEnabledSync(context) ||
+                isPowerButtonGeminiEnabledSync(context)
+        }
     }
 }

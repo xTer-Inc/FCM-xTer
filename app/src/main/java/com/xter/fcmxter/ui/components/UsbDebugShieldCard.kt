@@ -54,6 +54,8 @@ import com.xter.fcmxter.ui.theme.MonoFontFamily
 
 data class UsbDebugShieldUiState(
     val enabled: Boolean = false,
+    val forceDarkEnabled: Boolean = false,
+    val forceDarkActive: Boolean = false,
     val selectedPackages: Set<String> = emptySet(),
     val usageStatsGranted: Boolean = false,
     val writeSecureGranted: Boolean = false,
@@ -67,6 +69,7 @@ fun UsbDebugShieldCard(
     uiState: UsbDebugShieldUiState,
     installedApps: List<InstalledAppInfo>,
     onToggleEnabled: (Boolean) -> Unit,
+    onToggleForceDark: (Boolean) -> Unit = {},
     onTogglePackage: (String) -> Unit,
     onOpenUsageAccess: () -> Unit,
     onRestoreNow: () -> Unit,
@@ -184,6 +187,39 @@ fun UsbDebugShieldCard(
                         )
                     }
                 }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isVietnamese) "Force Dark theo từng ứng dụng" else "Per-app Force Dark Mode",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = if (uiState.forceDarkActive) {
+                            if (isVietnamese) "Đang bật Force Dark cho app hiện tại" else "Active for foreground app"
+                        } else {
+                            if (isVietnamese) "Tự khôi phục khi rời app đã chọn (cần Shizuku)" else "Auto-restores on exit (requires Shizuku)"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (uiState.forceDarkActive) palette.statusGreen else palette.subtleText
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Switch(
+                    checked = uiState.forceDarkEnabled,
+                    onCheckedChange = onToggleForceDark,
+                    modifier = Modifier.testTag("force_dark_per_app_switch")
+                )
             }
 
             LiquidGlassButton(

@@ -76,6 +76,7 @@ import com.xter.fcmxter.ui.resolveLanguage
 import com.xter.fcmxter.ui.screens.AccessBlockedScreen
 import com.xter.fcmxter.ui.screens.AuthScreen
 import com.xter.fcmxter.ui.screens.DeviceScreen
+import com.xter.fcmxter.ui.screens.GeminiScreen
 import com.xter.fcmxter.ui.screens.HomeScreen
 import com.xter.fcmxter.ui.screens.ProfileScreen
 import com.xter.fcmxter.ui.screens.SetEditScreen
@@ -164,6 +165,7 @@ fun FcmZeroApp(
     val cloudGate by viewModel.cloudGateState.collectAsStateWithLifecycle()
     val hardwareSpecs by viewModel.hardwareSpecs.collectAsStateWithLifecycle()
     val usbDebugShieldState by viewModel.usbDebugShieldState.collectAsStateWithLifecycle()
+    val geminiHubState by viewModel.geminiHubState.collectAsStateWithLifecycle()
 
     val currentLang = remember(prefs.appLanguage) { resolveLanguage(prefs.appLanguage) }
     val strings = remember(currentLang) { getAppStrings(currentLang) }
@@ -526,6 +528,34 @@ fun FcmZeroApp(
                                                     onRefresh = viewModel::loadSettingsForCurrentTable,
                                                     onRequestWriteSettings = viewModel::openManageWriteSettings
                                                 )
+                                                MainTab.Gemini -> GeminiScreen(
+                                                    isVietnamese = currentLang == AppLanguage.VI,
+                                                    romProfile = snapshot.romProfile,
+                                                    uiState = geminiHubState,
+                                                    onToggleCircleToSearch = viewModel::toggleCircleToSearch,
+                                                    onTriggerCircleToSearch = viewModel::triggerCircleToSearchNow,
+                                                    onToggleCornerSwipe = viewModel::toggleCornerSwipe,
+                                                    onToggleCornerOverlayBar = viewModel::toggleCornerOverlayBar,
+                                                    onOpenOverlayPermission = viewModel::openOverlayPermissionSettings,
+                                                    onOpenOemGestureSettings = viewModel::openOemGestureSettings,
+                                                    onRunAssistantRebindNow = viewModel::runAssistantRebindNow,
+                                                    onToggleAssistantAutoRebind = viewModel::toggleAssistantAutoRebind,
+                                                    onOpenVoiceInputSettings = viewModel::openVoiceInputSettings,
+                                                    onTogglePowerButtonOverride = viewModel::togglePowerButtonOverride,
+                                                    onOpenPowerButtonSettings = viewModel::openOemPowerButtonSettings,
+                                                    onAddGeminiTile = viewModel::requestAddGeminiTile,
+                                                    onAddCircleTile = viewModel::requestAddCircleTile,
+                                                    onAddKeepAliveTile = viewModel::requestAddKeepAliveTile,
+                                                    onRequestShizukuPermission = viewModel::requestShizukuPermission,
+                                                    onGrantAllPermissionsViaShizuku = viewModel::grantAllPermissionsViaShizuku,
+                                                    onOpenShizukuApp = viewModel::openShizukuApp,
+                                                    onOpenDeviceShieldTab = { viewModel.selectTab(MainTab.Device) },
+                                                    onShowMessage = { msg ->
+                                                        coroutineScope.launch {
+                                                            snackbarHostState.showSnackbar(msg)
+                                                        }
+                                                    }
+                                                )
                                                 MainTab.Device -> DeviceScreen(
                                                     strings = strings,
                                                     homeState = homeState,
@@ -547,6 +577,7 @@ fun FcmZeroApp(
                                                     usbDebugShieldState = usbDebugShieldState,
                                                     isVietnamese = currentLang == AppLanguage.VI,
                                                     onToggleUsbDebugShield = viewModel::toggleUsbDebugShield,
+                                                    onToggleForceDarkPerApp = viewModel::toggleForceDarkPerApp,
                                                     onToggleUsbDebugShieldPackage = viewModel::toggleUsbDebugShieldPackage,
                                                     onOpenUsageAccessSettings = viewModel::openUsageAccessSettings,
                                                     onRestoreUsbDebugShieldNow = viewModel::restoreUsbDebugShieldNow

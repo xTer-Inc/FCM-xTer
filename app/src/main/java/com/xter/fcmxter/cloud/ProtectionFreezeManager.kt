@@ -32,7 +32,14 @@ object ProtectionFreezeManager {
         }
 
         runCatching { com.xter.fcmxter.system.UsbDebugShieldManager.restoreIfShielded(appCtx) }
+        runCatching { com.xter.fcmxter.service.FcmGuardService.stop(appCtx) }
+        runCatching { com.xter.fcmxter.service.AppHideWatchService.stop(appCtx) }
+        runCatching { com.xter.fcmxter.service.GeminiOverlayBarService.stop(appCtx) }
+        runCatching { com.xter.fcmxter.service.GeminiEventLogService.stop(appCtx) }
+        runCatching { com.xter.fcmxter.service.AdbPairingService.stopDiscovery(appCtx) }
         runCatching { com.xter.fcmxter.service.WatchdogJobService.cancel(appCtx) }
+        runCatching { com.xter.fcmxter.service.FcmGuardJobService.cancel(appCtx) }
+        runCatching { com.xter.fcmxter.service.AssistantRebindJobService.cancel(appCtx) }
         runCatching { ProtectionSyncWorker.cancel(appCtx) }
         runCatching { WorkManager.getInstance(appCtx).cancelAllWork() }
 

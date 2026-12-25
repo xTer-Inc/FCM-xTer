@@ -46,20 +46,22 @@ jobs:
 
       - name: Rename APKs
         run: |
-          cp app/build/outputs/apk/legacy/debug/app-legacy-debug.apk FCM-xTer-v1.2.278.apk
-          cp app/build/outputs/apk/android14/debug/app-android14-debug.apk FCM-xTer-v1.2.278-android14-compat.apk
+          cp app/build/outputs/apk/legacy/debug/app-legacy-debug.apk FCM-xTer-v1.2.3.apk
+          cp app/build/outputs/apk/android14/debug/app-android14-debug.apk FCM-xTer-v1.2.3-android14-compat.apk
 
       - name: Create GitHub Release with APKs
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.278.${{ github.run_number }}
-          name: FCM xTer v1.2.278 (Build ${{ github.run_number }})
+          tag_name: v1.2.3.${{ github.run_number }}
+          name: FCM xTer v1.2.3 (Build ${{ github.run_number }})
           body: |
-            ### Có gì mới trong FCM xTer v1.2.278:
-            - **Direct Boot & Watchdog tự phục hồi Keep-Alive:** `BootAndProtectionReceiver` bật `directBootAware="true"`, `priority="1000"` và lắng nghe đầy đủ `LOCKED_BOOT_COMPLETED`, `BOOT_COMPLETED`, `MY_PACKAGE_REPLACED` kết hợp `WatchdogJobService` định kỳ giúp tự động khôi phục dịch vụ Keep-Alive ngay sau khi khởi động lại hoặc cập nhật OTA.
-            - **Tùy chọn ẩn USB Debug có thể khôi phục khi mở app nhạy cảm:** Cho phép chọn các ứng dụng ngân hàng/eID, tự tạm tắt `adb_enabled` & Tùy chọn nhà phát triển (khi có `PACKAGE_USAGE_STATS` + `WRITE_SECURE_SETTINGS` / Shizuku) và tự khôi phục nguyên trạng ngay khi thoát.
-            - **Quick Settings Tiles mới:** Thêm ô bật/tắt nhanh **FCM xTer Keep-Alive** (làm mới nhịp tim FCM) và ô mở nhanh **Gemini / Trợ lý**.
-            - **Giữ nguyên 100% tính năng v1.2.277:** Bộ đếm Auto-Start chính xác, tiêu đề & badge `v1.2.278` không cắt chữ, `DeviceModelMapper`, thanh nhập tin nhắn sát bàn phím, thông báo đẩy cục bộ (`fcm_xter_alerts`), dual flavor (`legacy` & `android14`), đa ROM và thanh điều hướng iOS Liquid Glass.
+            ### Có gì mới trong FCM xTer v1.2.3:
+            - **Tab trung tâm Gemini mới (iOS Liquid Glass):** Thêm tab **Gemini** chính giữa thanh điều hướng dưới với biểu tượng lấp lánh, gom trọn **Circle to Search**, **Vuốt góc màn hình gọi Gemini** (kèm lớp phủ ẩn tùy chọn), **Gemini Bối cảnh trên màn hình (`none` → Google/Gemini)**, **Nhấn giữ nút nguồn gọi Gemini** (`READ_LOGS`) và lối tắt thêm **Quick Settings Tiles**.
+            - **Bảo vệ chạy nền đa tầng & Auto-Fix sau khi khởi động lại:** Kết hợp `BootAndProtectionReceiver` (`directBootAware`, `priority="1000"`), `FcmGuardService`, `FcmGuardJobService`, `WatchdogJobService` và `AssistantRebindJobService` giúp FCM Keep-Alive và cấu hình Gemini tự phục hồi sau reboot hoặc OTA trên HyperOS, OriginOS và ColorOS.
+            - **Ẩn USB Debug có thể khôi phục & Force Dark theo app:** `AppHideWatchService` theo dõi app nhạy cảm đã chọn, tự tạm tắt `adb_enabled` / Tùy chọn nhà phát triển và tùy chọn Force Dark theo từng ứng dụng, sau đó tự khôi phục khi thoát.
+            - **Hỗ trợ Shizuku & Wireless ADB Quick-Pair Helper:** Tích hợp thực thi lệnh Shizuku tự cấp quyền nhanh (`WRITE_SECURE_SETTINGS`, `READ_LOGS`, Usage, Overlay) cùng công cụ dò mDNS `AdbPairingService` hỗ trợ ghép nối Gỡ lỗi không dây ngay trên máy.
+            - **Quick Settings Tiles đầy đủ:** Thêm ô **Circle to Search** (`ic_search`), **Gemini** (`ic_gemini`) và **FCM xTer Keep-Alive**.
+            - **Giữ nguyên 100% tính năng nền tảng:** Dual flavor (`legacy` & `android14`), `DeviceModelMapper`, bộ đếm Auto-Start chính xác, thanh chat sát bàn phím, thông báo đẩy cục bộ (`fcm_xter_alerts`) và đồng bộ Firestore.
           files: |
-            FCM-xTer-v1.2.278.apk
-            FCM-xTer-v1.2.278-android14-compat.apk
+            FCM-xTer-v1.2.3.apk
+            FCM-xTer-v1.2.3-android14-compat.apk

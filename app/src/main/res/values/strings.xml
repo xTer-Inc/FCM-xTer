@@ -12,4 +12,16 @@
     <string name="qs_tile_status_locked">Locked</string>
     <string name="qs_tile_gemini_label">Gemini</string>
     <string name="qs_tile_gemini_subtitle">Assistant</string>
+    <string name="qs_tile_circle_label">Circle to Search</string>
+    <string name="qs_tile_circle_subtitle">Screen search</string>
+    <string name="notification_guard_title">FCM xTer Guard Active</string>
+    <string name="notification_guard_text">Keeping push notifications and Gemini fixes ready.</string>
+    <string name="notification_overlay_bar_title">Gemini Corner Gesture Ready</string>
+    <string name="notification_overlay_bar_text">Swipe from the bottom corner to launch Gemini.</string>
+    <string name="notification_event_log_title">Power Button → Gemini Active</string>
+    <string name="notification_event_log_text">Monitoring assistant wake trigger for Gemini redirect.</string>
+    <string name="notification_app_hide_title">Debug Shield Watching</string>
+    <string name="notification_app_hide_text">Temporarily hiding USB Debug for selected apps.</string>
+    <string name="notification_adb_pair_title">Wireless ADB Helper</string>
+    <string name="notification_adb_pair_text">Discovering local wireless debugging service…</string>
 </resources>

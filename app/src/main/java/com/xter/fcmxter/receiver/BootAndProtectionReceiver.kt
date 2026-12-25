@@ -75,14 +75,44 @@ class BootAndProtectionReceiver : BroadcastReceiver() {
                 }
 
                 val keepAliveEnabled = PreferencesRepository.isKeepAliveEnabledSync(appCtx) ||
-                    (prefs?.persistentNotificationEnabled == true) ||
-                    PreferencesRepository.isUsbDebugShieldEnabledSync(appCtx)
+                    (prefs?.persistentNotificationEnabled == true)
+                val shieldEnabled = PreferencesRepository.isUsbDebugShieldEnabledSync(appCtx) ||
+                    PreferencesRepository.isForceDarkPerAppEnabledSync(appCtx)
+                val assistantRebindEnabled = PreferencesRepository.isAssistantAutoRebindEnabledSync(appCtx)
+                val overlayBarEnabled = PreferencesRepository.isCornerOverlayBarEnabledSync(appCtx)
+                val powerButtonEnabled = PreferencesRepository.isPowerButtonGeminiEnabledSync(appCtx)
 
                 if (keepAliveEnabled) {
                     runCatching { WatchdogJobService.schedule(appCtx) }
                     if (!FcmKeepAliveService.isRunning) {
                         FcmKeepAliveService.start(appCtx)
                     }
+                }
+                if (keepAliveEnabled || shieldEnabled || assistantRebindEnabled || overlayBarEnabled || powerButtonEnabled) {
+                    runCatching { com.xter.fcmxter.service.FcmGuardJobService.schedule(appCtx) }
+                    if (!com.xter.fcmxter.service.FcmGuardService.isRunning) {
+                        com.xter.fcmxter.service.FcmGuardService.start(appCtx)
+                    }
+                }
+                if (shieldEnabled && !com.xter.fcmxter.service.AppHideWatchService.isRunning) {
+                    com.xter.fcmxter.service.AppHideWatchService.start(appCtx)
+                }
+                if (assistantRebindEnabled) {
+                    runCatching {
+                        com.xter.fcmxter.service.AssistantRebindJobService.scheduleImmediate(appCtx, 5_000L)
+                    }
+                }
+                if (overlayBarEnabled &&
+                    com.xter.fcmxter.system.ShizukuShellHelper.hasOverlayPermission(appCtx) &&
+                    !com.xter.fcmxter.service.GeminiOverlayBarService.isRunning
+                ) {
+                    com.xter.fcmxter.service.GeminiOverlayBarService.start(appCtx)
+                }
+                if (powerButtonEnabled &&
+                    com.xter.fcmxter.system.ShizukuShellHelper.hasReadLogsPermission(appCtx) &&
+                    !com.xter.fcmxter.service.GeminiEventLogService.isRunning
+                ) {
+                    com.xter.fcmxter.service.GeminiEventLogService.start(appCtx)
                 }
             } catch (_: Throwable) {
             } finally {

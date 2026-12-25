@@ -524,6 +524,7 @@ fun LiquidGlassBottomBar(
         listOf(
             MainTab.Home,
             MainTab.SetEdit,
+            MainTab.Gemini,
             MainTab.Device,
             MainTab.Profile
         )
@@ -809,6 +810,11 @@ fun LiquidGlassBottomBar(
                                 strings.tabSetEdit,
                                 "nav_tab_setedit"
                             )
+                            MainTab.Gemini -> Triple(
+                                null,
+                                "Gemini",
+                                "nav_tab_gemini"
+                            )
                             MainTab.Device -> Triple(
                                 if (isPreviewHighlighted) Icons.Filled.Security else Icons.Outlined.Security,
                                 strings.tabDevice,
@@ -850,22 +856,31 @@ fun LiquidGlassBottomBar(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = label,
-                                tint = contentColor,
-                                modifier = Modifier.size(22.dp)
-                            )
+                            if (tab == MainTab.Gemini) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_gemini),
+                                    contentDescription = label,
+                                    tint = if (isPreviewHighlighted) palette.accentCyan else contentColor,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            } else if (icon != null) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = label,
+                                    tint = contentColor,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
                             Spacer(modifier = Modifier.height(3.dp))
                             Text(
                                 text = label,
-                                fontSize = 11.sp,
-                                lineHeight = 13.sp,
+                                fontSize = 10.sp,
+                                lineHeight = 12.sp,
                                 fontWeight = if (isPreviewHighlighted) FontWeight.Bold else FontWeight.Medium,
-                                color = contentColor,
+                                color = if (tab == MainTab.Gemini && isPreviewHighlighted) palette.accentCyan else contentColor,
                                 maxLines = 1,
                                 softWrap = false,
-                                overflow = TextOverflow.Clip
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }

@@ -96,7 +96,9 @@ object UsbDebugShieldManager {
             restoreIfShielded(appCtx)
             return
         }
-        if (!PreferencesRepository.isUsbDebugShieldEnabledSync(appCtx)) {
+        val shieldEnabled = PreferencesRepository.isUsbDebugShieldEnabledSync(appCtx)
+        val forceDarkEnabled = PreferencesRepository.isForceDarkPerAppEnabledSync(appCtx)
+        if (!shieldEnabled && !forceDarkEnabled) {
             restoreIfShielded(appCtx)
             return
         }
@@ -108,8 +110,11 @@ object UsbDebugShieldManager {
         val foregroundPkg = getForegroundPackageName(appCtx) ?: return
         if (foregroundPkg in IGNORED_TRANSIENT_PACKAGES) return
 
+        val isTargetApp = foregroundPkg in sensitivePackages
+
+        // 1. Reversible USB Debug & Developer Options shield
         val currentlyShielded = PreferencesRepository.isUsbDebugCurrentlyShieldedSync(appCtx)
-        if (foregroundPkg in sensitivePackages) {
+        if (shieldEnabled && isTargetApp) {
             if (!currentlyShielded) {
                 val prevAdb = readGlobalInt(appCtx, Settings.Global.ADB_ENABLED, 0)
                 val prevDev = readGlobalInt(appCtx, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0)
@@ -127,12 +132,32 @@ object UsbDebugShieldManager {
                 }
             }
         } else if (currentlyShielded) {
-            restoreIfShielded(appCtx)
+            restoreUsbDebugOnly(appCtx)
+        }
+
+        // 2. Reversible per-app Force Dark tracking
+        val forceDarkActive = PreferencesRepository.isForceDarkActiveSync(appCtx)
+        if (forceDarkEnabled && isTargetApp) {
+            if (!forceDarkActive) {
+                val prevProp = ShizukuShellHelper.exec("getprop debug.hwui.force_dark")?.output.orEmpty()
+                val ok = ShizukuShellHelper.exec("setprop debug.hwui.force_dark true")?.isSuccess == true
+                if (ok) {
+                    PreferencesRepository.saveForceDarkSnapshotSync(appCtx, true, prevProp)
+                }
+            }
+        } else if (forceDarkActive) {
+            restoreForceDarkOnly(appCtx)
         }
     }
 
     fun restoreIfShielded(context: Context): Boolean {
         val appCtx = context.applicationContext ?: context
+        val okDebug = restoreUsbDebugOnly(appCtx)
+        val okDark = restoreForceDarkOnly(appCtx)
+        return okDebug && okDark
+    }
+
+    private fun restoreUsbDebugOnly(appCtx: Context): Boolean {
         if (!PreferencesRepository.isUsbDebugCurrentlyShieldedSync(appCtx)) return true
         val savedAdb = PreferencesRepository.getSavedAdbEnabledSync(appCtx)
         val savedDev = PreferencesRepository.getSavedDevSettingsEnabledSync(appCtx)
@@ -152,6 +177,16 @@ object UsbDebugShieldManager {
         return okAdb && okDev
     }
 
+    private fun restoreForceDarkOnly(appCtx: Context): Boolean {
+        if (!PreferencesRepository.isForceDarkActiveSync(appCtx)) return true
+        val saved = PreferencesRepository.getSavedForceDarkValueSync(appCtx).ifBlank { "false" }
+        val ok = ShizukuShellHelper.exec("setprop debug.hwui.force_dark $saved")?.isSuccess == true
+        if (ok) {
+            PreferencesRepository.saveForceDarkSnapshotSync(appCtx, false, "")
+        }
+        return ok
+    }
+
     private fun readGlobalInt(context: Context, key: String, defaultValue: Int): Int {
         return runCatching {
             Settings.Global.getInt(context.contentResolver, key, defaultValue)
@@ -165,21 +200,6 @@ object UsbDebugShieldManager {
             }.getOrDefault(false)
             if (directOk) return true
         }
-        if (SystemProtectionHelper.isShizukuGranted()) {
-            return runCatching {
-                val binder = rikka.shizuku.Shizuku.getBinder() ?: return@runCatching false
-                val service = moe.shizuku.server.IShizukuService.Stub.asInterface(binder)
-                    ?: return@runCatching false
-                val cmd = arrayOf("sh", "-c", "settings put global $key $value")
-                val process = service.newProcess(cmd, null, null) ?: return@runCatching false
-                try {
-                    process.waitForTimeout(2000L, "MILLISECONDS")
-                } finally {
-                    runCatching { process.destroy() }
-                }
-                true
-            }.getOrDefault(false)
-        }
-        return false
+        return ShizukuShellHelper.putSetting(context, "global", key, value.toString())
     }
 }

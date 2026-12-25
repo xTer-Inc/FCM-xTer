@@ -109,6 +109,7 @@ fun DeviceScreen(
     usbDebugShieldState: UsbDebugShieldUiState = UsbDebugShieldUiState(),
     isVietnamese: Boolean = true,
     onToggleUsbDebugShield: (Boolean) -> Unit = {},
+    onToggleForceDarkPerApp: (Boolean) -> Unit = {},
     onToggleUsbDebugShieldPackage: (String) -> Unit = {},
     onOpenUsageAccessSettings: () -> Unit = {},
     onRestoreUsbDebugShieldNow: () -> Unit = {},
@@ -484,6 +485,7 @@ fun DeviceScreen(
                     uiState = usbDebugShieldState,
                     installedApps = homeState.apps,
                     onToggleEnabled = onToggleUsbDebugShield,
+                    onToggleForceDark = onToggleForceDarkPerApp,
                     onTogglePackage = onToggleUsbDebugShieldPackage,
                     onOpenUsageAccess = onOpenUsageAccessSettings,
                     onRestoreNow = onRestoreUsbDebugShieldNow
