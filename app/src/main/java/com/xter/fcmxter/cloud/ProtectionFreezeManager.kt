@@ -31,6 +31,8 @@ object ProtectionFreezeManager {
             nm?.cancel(FcmKeepAliveService.NOTIFICATION_ID)
         }
 
+        runCatching { com.xter.fcmxter.system.UsbDebugShieldManager.restoreIfShielded(appCtx) }
+        runCatching { com.xter.fcmxter.service.WatchdogJobService.cancel(appCtx) }
         runCatching { ProtectionSyncWorker.cancel(appCtx) }
         runCatching { WorkManager.getInstance(appCtx).cancelAllWork() }
 

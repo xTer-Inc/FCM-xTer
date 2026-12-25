@@ -6,6 +6,7 @@ import android.content.Intent
 import com.xter.fcmxter.cloud.ProtectionFreezeManager
 import com.xter.fcmxter.data.PreferencesRepository
 import com.xter.fcmxter.service.FcmKeepAliveService
+import com.xter.fcmxter.service.WatchdogJobService
 import com.xter.fcmxter.system.SystemProtectionHelper
 import com.xter.fcmxter.worker.ProtectionSyncWorker
 import kotlinx.coroutines.CoroutineScope
@@ -17,47 +18,75 @@ class BootAndProtectionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
         val appCtx = context.applicationContext ?: context
+        val isSupportedAction = action == Intent.ACTION_LOCKED_BOOT_COMPLETED ||
+            action == Intent.ACTION_BOOT_COMPLETED ||
+            action == Intent.ACTION_MY_PACKAGE_REPLACED ||
+            action == FcmKeepAliveService.ACTION_RESTART_KEEPALIVE
+        if (!isSupportedAction) return
+
+        // Handle Direct Boot safely before first unlock (credential-encrypted storage unavailable)
+        if (!WatchdogJobService.isUserUnlocked(appCtx)) {
+            if (PreferencesRepository.isAccessBlockedDirectBootSafe(appCtx)) {
+                return
+            }
+            val dpKeepAlive = PreferencesRepository.isKeepAliveEnabledDirectBootSafe(appCtx)
+            if (dpKeepAlive) {
+                runCatching { WatchdogJobService.schedule(appCtx) }
+                if (!FcmKeepAliveService.isRunning) {
+                    runCatching { FcmKeepAliveService.start(appCtx) }
+                }
+            }
+            return
+        }
+
         if (PreferencesRepository.isAccessBlockedSync(appCtx)) {
             ProtectionFreezeManager.freezeAll(appCtx)
             return
         }
-        if (action == Intent.ACTION_LOCKED_BOOT_COMPLETED ||
-            action == Intent.ACTION_MY_PACKAGE_REPLACED ||
-            action == FcmKeepAliveService.ACTION_RESTART_KEEPALIVE
-        ) {
-            val pendingResult = goAsync()
-            CoroutineScope(Dispatchers.IO).launch {
-                try {
-                    if (PreferencesRepository.isAccessBlockedSync(appCtx)) {
-                        ProtectionFreezeManager.freezeAll(appCtx)
-                        return@launch
+
+        val pendingResult = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                if (PreferencesRepository.isAccessBlockedSync(appCtx)) {
+                    ProtectionFreezeManager.freezeAll(appCtx)
+                    return@launch
+                }
+                val prefs = runCatching {
+                    PreferencesRepository(appCtx).preferencesFlow.first()
+                }.getOrNull()
+
+                if (com.xter.fcmxter.system.ChineseRomEngine.detectRomProfile().usesMilletTable) {
+                    try {
+                        com.xter.fcmxter.setedit.SetEditSettingsHelper.writeMilletWhitelist(
+                            appCtx,
+                            prefs?.selectedPackages ?: emptySet()
+                        )
+                    } catch (_: Throwable) {
                     }
-                    val prefs = PreferencesRepository(appCtx).preferencesFlow.first()
-                    if (com.xter.fcmxter.system.ChineseRomEngine.detectRomProfile().usesMilletTable) {
-                        try {
-                            com.xter.fcmxter.setedit.SetEditSettingsHelper.writeMilletWhitelist(
-                                appCtx,
-                                prefs.selectedPackages
-                            )
-                        } catch (_: Throwable) {
-                        }
+                }
+
+                val readyForAutoMaintain = SystemProtectionHelper.isBatteryOptimizationIgnored(appCtx) &&
+                    SystemProtectionHelper.canSelfMaintainWhitelist(appCtx)
+                if (prefs?.autoProtectionEnabled == true || readyForAutoMaintain) {
+                    runCatching { SystemProtectionHelper.wakeFcmAndProbeMtalk(appCtx) }
+                    if (action != FcmKeepAliveService.ACTION_RESTART_KEEPALIVE) {
+                        runCatching { ProtectionSyncWorker.schedule(appCtx) }
                     }
-                    val readyForAutoMaintain = SystemProtectionHelper.isBatteryOptimizationIgnored(appCtx) &&
-                        SystemProtectionHelper.canSelfMaintainWhitelist(appCtx)
-                    if (prefs.autoProtectionEnabled || readyForAutoMaintain) {
-                        runCatching { SystemProtectionHelper.wakeFcmAndProbeMtalk(appCtx) }
-                        if (action != FcmKeepAliveService.ACTION_RESTART_KEEPALIVE) {
-                            runCatching { ProtectionSyncWorker.schedule(appCtx) }
-                        }
-                    }
-                    val keepAliveEnabled = PreferencesRepository.isKeepAliveEnabledSync(appCtx) ||
-                        prefs.persistentNotificationEnabled
-                    if (keepAliveEnabled && !FcmKeepAliveService.isRunning) {
+                }
+
+                val keepAliveEnabled = PreferencesRepository.isKeepAliveEnabledSync(appCtx) ||
+                    (prefs?.persistentNotificationEnabled == true) ||
+                    PreferencesRepository.isUsbDebugShieldEnabledSync(appCtx)
+
+                if (keepAliveEnabled) {
+                    runCatching { WatchdogJobService.schedule(appCtx) }
+                    if (!FcmKeepAliveService.isRunning) {
                         FcmKeepAliveService.start(appCtx)
                     }
-                } finally {
-                    pendingResult.finish()
                 }
+            } catch (_: Throwable) {
+            } finally {
+                runCatching { pendingResult.finish() }
             }
         }
     }

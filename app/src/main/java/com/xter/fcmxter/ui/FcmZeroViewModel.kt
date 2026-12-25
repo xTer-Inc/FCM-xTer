@@ -28,6 +28,7 @@ import com.xter.fcmxter.data.UserPreferences
 import com.xter.fcmxter.notification.LocalAlertNotifier
 import com.xter.fcmxter.service.FcmKeepAliveService
 import com.xter.fcmxter.service.FcmNetworkPulseVpnService
+import com.xter.fcmxter.service.WatchdogJobService
 import com.xter.fcmxter.setedit.SetEditRepository
 import com.xter.fcmxter.setedit.SetEditSettingsHelper
 import com.xter.fcmxter.setedit.SettingItem
@@ -42,7 +43,9 @@ import com.xter.fcmxter.system.GmsDiagnosticStatus
 import com.xter.fcmxter.system.InstalledAppInfo
 import com.xter.fcmxter.system.ReconnectPipelineStage
 import com.xter.fcmxter.system.SystemProtectionHelper
+import com.xter.fcmxter.system.UsbDebugShieldManager
 import com.xter.fcmxter.system.VietnamRegionDetector
+import com.xter.fcmxter.ui.components.UsbDebugShieldUiState
 import com.xter.fcmxter.update.GitHubReleaseInfo
 import com.xter.fcmxter.update.GitHubUpdateManager
 import com.xter.fcmxter.update.OtaUpdateState
@@ -147,6 +150,18 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     )
     val reconnectStatus: StateFlow<FcmReconnectLiveStatus> = _reconnectStatus.asStateFlow()
 
+    private val _usbDebugShieldState = MutableStateFlow(
+        UsbDebugShieldUiState(
+            enabled = PreferencesRepository.isUsbDebugShieldEnabledSync(application),
+            selectedPackages = PreferencesRepository.getUsbDebugShieldPackagesSync(application),
+            usageStatsGranted = UsbDebugShieldManager.hasUsageStatsPermission(application),
+            writeSecureGranted = UsbDebugShieldManager.hasWriteSecureSettings(application),
+            shizukuGranted = SystemProtectionHelper.isShizukuGranted(),
+            isCurrentlyShielded = PreferencesRepository.isUsbDebugCurrentlyShieldedSync(application)
+        )
+    )
+    val usbDebugShieldState: StateFlow<UsbDebugShieldUiState> = _usbDebugShieldState.asStateFlow()
+
     private val _events = MutableSharedFlow<String>()
     val events: SharedFlow<String> = _events.asSharedFlow()
 
@@ -227,8 +242,12 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
             return
         }
         val persisted = PreferencesRepository.isKeepAliveEnabledSync(app)
-        if (persisted && !FcmKeepAliveService.isRunning) {
-            FcmKeepAliveService.start(app)
+        val shieldEnabled = PreferencesRepository.isUsbDebugShieldEnabledSync(app)
+        if (persisted || shieldEnabled) {
+            WatchdogJobService.schedule(app)
+            if (!FcmKeepAliveService.isRunning) {
+                FcmKeepAliveService.start(app)
+            }
         }
     }
 
@@ -1144,7 +1163,15 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
                 val vpn = SystemProtectionHelper.isExternalVpnActive(app)
                 val shizRunning = SystemProtectionHelper.isShizukuRunning()
                 val shizGranted = SystemProtectionHelper.isShizukuGranted()
-                SnapshotBundle(snap, gms, vpn, shizRunning, shizGranted)
+                val shieldState = UsbDebugShieldUiState(
+                    enabled = PreferencesRepository.isUsbDebugShieldEnabledSync(app),
+                    selectedPackages = PreferencesRepository.getUsbDebugShieldPackagesSync(app),
+                    usageStatsGranted = UsbDebugShieldManager.hasUsageStatsPermission(app),
+                    writeSecureGranted = UsbDebugShieldManager.hasWriteSecureSettings(app),
+                    shizukuGranted = shizGranted,
+                    isCurrentlyShielded = PreferencesRepository.isUsbDebugCurrentlyShieldedSync(app)
+                )
+                SnapshotBundle(snap, gms, vpn, shizRunning, shizGranted, shieldState)
             }
             _protectionSnapshot.value = bundle.snapshot
             _homeState.update { it.copy(gmsStatus = bundle.gmsStatus) }
@@ -1155,6 +1182,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
                     shizukuGranted = bundle.shizukuGranted
                 )
             }
+            _usbDebugShieldState.value = bundle.usbDebugShieldState
         }
     }
 
@@ -1163,7 +1191,8 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         val gmsStatus: GmsDiagnosticStatus,
         val vpnActive: Boolean,
         val shizukuRunning: Boolean,
-        val shizukuGranted: Boolean
+        val shizukuGranted: Boolean,
+        val usbDebugShieldState: UsbDebugShieldUiState
     )
 
     fun toggleAutoProtection(enabled: Boolean) {
@@ -1181,6 +1210,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
                     }
                 }
                 ProtectionSyncWorker.schedule(app)
+                WatchdogJobService.schedule(app)
             } else {
                 ProtectionSyncWorker.cancel(app)
             }
@@ -1198,11 +1228,87 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             prefsRepo.setPersistentNotificationEnabled(enabled)
             if (enabled) {
+                WatchdogJobService.schedule(app)
                 FcmKeepAliveService.start(app)
             } else {
                 FcmKeepAliveService.stop(app)
+                if (!PreferencesRepository.isUsbDebugShieldEnabledSync(app)) {
+                    WatchdogJobService.cancel(app)
+                }
             }
             refreshSnapshot()
+        }
+    }
+
+    fun toggleUsbDebugShield(enabled: Boolean) {
+        val app = getApplication<Application>()
+        if (PreferencesRepository.isAccessBlockedSync(app)) {
+            ProtectionFreezeManager.freezeAll(app)
+            return
+        }
+        PreferencesRepository.setUsbDebugShieldEnabledSync(app, enabled)
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                if (enabled) {
+                    WatchdogJobService.schedule(app)
+                    if (!FcmKeepAliveService.isRunning) {
+                        FcmKeepAliveService.start(app)
+                    }
+                    UsbDebugShieldManager.checkAndApplyOnce(app)
+                } else {
+                    UsbDebugShieldManager.restoreIfShielded(app)
+                    if (!PreferencesRepository.isKeepAliveEnabledSync(app)) {
+                        WatchdogJobService.cancel(app)
+                    }
+                }
+            }
+            refreshSnapshot()
+            if (enabled && !UsbDebugShieldManager.hasUsageStatsPermission(app)) {
+                _events.emit(
+                    if (isVietnameseUi()) {
+                        "Vui lòng cấp Quyền sử dụng để tự động ẩn USB Debug"
+                    } else {
+                        "Please grant Usage Access to enable USB Debug auto-hide"
+                    }
+                )
+            }
+        }
+    }
+
+    fun toggleUsbDebugShieldPackage(packageName: String) {
+        val app = getApplication<Application>()
+        if (PreferencesRepository.isAccessBlockedSync(app)) return
+        val current = PreferencesRepository.getUsbDebugShieldPackagesSync(app).toMutableSet()
+        if (!current.add(packageName)) {
+            current.remove(packageName)
+        }
+        PreferencesRepository.setUsbDebugShieldPackagesSync(app, current)
+        _usbDebugShieldState.update { it.copy(selectedPackages = current.toSet()) }
+        viewModelScope.launch(Dispatchers.IO) {
+            if (PreferencesRepository.isUsbDebugShieldEnabledSync(app)) {
+                UsbDebugShieldManager.checkAndApplyOnce(app)
+            }
+        }
+    }
+
+    fun openUsageAccessSettings() {
+        UsbDebugShieldManager.openUsageAccessSettings(getApplication())
+    }
+
+    fun restoreUsbDebugShieldNow() {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val restored = withContext(Dispatchers.IO) {
+                UsbDebugShieldManager.restoreIfShielded(app)
+            }
+            refreshSnapshot()
+            _events.emit(
+                if (restored) {
+                    if (isVietnameseUi()) "Đã khôi phục cài đặt USB Debug" else "USB Debug settings restored"
+                } else {
+                    if (isVietnameseUi()) "Không thể khôi phục (thiếu quyền WRITE_SECURE / Shizuku)" else "Unable to restore (missing WRITE_SECURE / Shizuku)"
+                }
+            )
         }
     }
 

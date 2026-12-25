@@ -46,20 +46,20 @@ jobs:
 
       - name: Rename APKs
         run: |
-          cp app/build/outputs/apk/legacy/debug/app-legacy-debug.apk FCM-xTer-v1.2.277.apk
-          cp app/build/outputs/apk/android14/debug/app-android14-debug.apk FCM-xTer-v1.2.277-android14-compat.apk
+          cp app/build/outputs/apk/legacy/debug/app-legacy-debug.apk FCM-xTer-v1.2.278.apk
+          cp app/build/outputs/apk/android14/debug/app-android14-debug.apk FCM-xTer-v1.2.278-android14-compat.apk
 
       - name: Create GitHub Release with APKs
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.277.${{ github.run_number }}
-          name: FCM xTer v1.2.277 (Build ${{ github.run_number }})
+          tag_name: v1.2.278.${{ github.run_number }}
+          name: FCM xTer v1.2.278 (Build ${{ github.run_number }})
           body: |
-            ### Có gì mới trong FCM xTer v1.2.277:
-            - **Khắc phục lỗi đếm sai `0 app được chọn` trong Auto-Start:** Đồng bộ bộ đếm trực tiếp theo tổng số ứng dụng đang được tick (cả danh sách lưu trong DataStore lẫn `MILLET_NO_RESTRICT_APP` hiện có như `Gemini`).
-            - **Khắc phục cắt chữ ở tiêu đề & badge phiên bản:** Cân đối bố cục `LiquidGlassTopBar` trên mọi kích thước màn hình (`360dp–430dp`), giữ badge `v1.2.277` (`wrapContentWidth`, `softWrap = false`) và dòng phụ đề hiển thị trọn vẹn không cắt cụt.
-            - **Tự động chuyển mã model sang tên thương mại (`DeviceModelMapper`):** Tự động ánh xạ `V2352A` → `iQOO Z9 Turbo (China)`, `2312DRAABC` → `Redmi Note 13 Pro 5G`, `2410DPN6CC` → `Xiaomi 15 Pro` cùng hàng loạt máy Xiaomi/Redmi/POCO, Vivo/iQOO, OPPO/OnePlus/Realme cả trong ứng dụng lẫn đồng bộ Firestore.
-            - **Giữ nguyên 100% tính năng v1.2.275:** Thanh nhập tin nhắn sát mép bàn phím, tự cuộn tin nhắn mới nhất, thông báo đẩy cục bộ (`fcm_xter_alerts`), dual flavor (`legacy` & `android14`), đa ROM và thanh điều hướng iOS Liquid Glass.
+            ### Có gì mới trong FCM xTer v1.2.278:
+            - **Direct Boot & Watchdog tự phục hồi Keep-Alive:** `BootAndProtectionReceiver` bật `directBootAware="true"`, `priority="1000"` và lắng nghe đầy đủ `LOCKED_BOOT_COMPLETED`, `BOOT_COMPLETED`, `MY_PACKAGE_REPLACED` kết hợp `WatchdogJobService` định kỳ giúp tự động khôi phục dịch vụ Keep-Alive ngay sau khi khởi động lại hoặc cập nhật OTA.
+            - **Tùy chọn ẩn USB Debug có thể khôi phục khi mở app nhạy cảm:** Cho phép chọn các ứng dụng ngân hàng/eID, tự tạm tắt `adb_enabled` & Tùy chọn nhà phát triển (khi có `PACKAGE_USAGE_STATS` + `WRITE_SECURE_SETTINGS` / Shizuku) và tự khôi phục nguyên trạng ngay khi thoát.
+            - **Quick Settings Tiles mới:** Thêm ô bật/tắt nhanh **FCM xTer Keep-Alive** (làm mới nhịp tim FCM) và ô mở nhanh **Gemini / Trợ lý**.
+            - **Giữ nguyên 100% tính năng v1.2.277:** Bộ đếm Auto-Start chính xác, tiêu đề & badge `v1.2.278` không cắt chữ, `DeviceModelMapper`, thanh nhập tin nhắn sát bàn phím, thông báo đẩy cục bộ (`fcm_xter_alerts`), dual flavor (`legacy` & `android14`), đa ROM và thanh điều hướng iOS Liquid Glass.
           files: |
-            FCM-xTer-v1.2.277.apk
-            FCM-xTer-v1.2.277-android14-compat.apk
+            FCM-xTer-v1.2.278.apk
+            FCM-xTer-v1.2.278-android14-compat.apk

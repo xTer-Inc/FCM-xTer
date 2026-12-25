@@ -102,6 +102,30 @@ class PreferencesRepository(private val context: Context) {
         const val KEY_IS_ACCESS_BLOCKED = "isAccessBlocked"
         const val KEY_ACCESS_BLOCK_STATUS = "accessBlockStatus"
 
+        private const val DIRECT_BOOT_PREFS_NAME = "fcm_xter_direct_boot_prefs"
+
+        private fun directBootPrefs(context: Context): android.content.SharedPreferences {
+            val appCtx = context.applicationContext ?: context
+            val dpCtx = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
+                appCtx.createDeviceProtectedStorageContext()
+            } else {
+                appCtx
+            }
+            return dpCtx.getSharedPreferences(DIRECT_BOOT_PREFS_NAME, Context.MODE_PRIVATE)
+        }
+
+        fun isKeepAliveEnabledDirectBootSafe(context: Context): Boolean {
+            return runCatching {
+                directBootPrefs(context).getBoolean(KEY_KEEP_ALIVE_ENABLED, false)
+            }.getOrDefault(false)
+        }
+
+        fun isAccessBlockedDirectBootSafe(context: Context): Boolean {
+            return runCatching {
+                directBootPrefs(context).getBoolean(KEY_IS_ACCESS_BLOCKED, false)
+            }.getOrDefault(false)
+        }
+
         fun isKeepAliveEnabledSync(context: Context): Boolean {
             return context.applicationContext
                 .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
@@ -109,6 +133,9 @@ class PreferencesRepository(private val context: Context) {
         }
 
         fun setKeepAliveEnabledSync(context: Context, enabled: Boolean) {
+            runCatching {
+                directBootPrefs(context).edit().putBoolean(KEY_KEEP_ALIVE_ENABLED, enabled).commit()
+            }
             context.applicationContext
                 .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
@@ -152,6 +179,12 @@ class PreferencesRepository(private val context: Context) {
                 blockStatus.trim().ifBlank { "pending_approval" }
             } else {
                 ""
+            }
+            runCatching {
+                directBootPrefs(context).edit()
+                    .putBoolean(KEY_IS_ACCESS_BLOCKED, isBlocked)
+                    .putString(KEY_ACCESS_BLOCK_STATUS, normalizedStatus)
+                    .commit()
             }
             context.applicationContext
                 .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
@@ -284,6 +317,86 @@ class PreferencesRepository(private val context: Context) {
                 .edit()
                 .putBoolean(KEY_HAS_REQUESTED_POST_NOTIFICATIONS, requested)
                 .apply()
+        }
+
+        // --- Optional Foreground-App Reversible USB Debug Shield ---
+        private const val KEY_USB_DEBUG_SHIELD_ENABLED = "usb_debug_shield_enabled"
+        private const val KEY_USB_DEBUG_SHIELD_PACKAGES = "usb_debug_shield_packages"
+        private const val KEY_USB_DEBUG_SHIELD_ACTIVE = "usb_debug_shield_active"
+        private const val KEY_USB_DEBUG_SAVED_ADB = "usb_debug_saved_adb_enabled"
+        private const val KEY_USB_DEBUG_SAVED_DEV = "usb_debug_saved_dev_settings_enabled"
+
+        fun isUsbDebugShieldEnabledSync(context: Context): Boolean {
+            return context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_USB_DEBUG_SHIELD_ENABLED, false)
+        }
+
+        fun setUsbDebugShieldEnabledSync(context: Context, enabled: Boolean) {
+            context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_USB_DEBUG_SHIELD_ENABLED, enabled)
+                .commit()
+        }
+
+        fun getUsbDebugShieldPackagesSync(context: Context): Set<String> {
+            return context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .getStringSet(KEY_USB_DEBUG_SHIELD_PACKAGES, emptySet())
+                ?.toSet()
+                .orEmpty()
+        }
+
+        fun setUsbDebugShieldPackagesSync(context: Context, packages: Set<String>) {
+            context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putStringSet(KEY_USB_DEBUG_SHIELD_PACKAGES, packages.toSet())
+                .commit()
+        }
+
+        fun isUsbDebugCurrentlyShieldedSync(context: Context): Boolean {
+            return context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_USB_DEBUG_SHIELD_ACTIVE, false)
+        }
+
+        fun getSavedAdbEnabledSync(context: Context): Int {
+            return context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .getInt(KEY_USB_DEBUG_SAVED_ADB, 0)
+        }
+
+        fun getSavedDevSettingsEnabledSync(context: Context): Int {
+            return context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .getInt(KEY_USB_DEBUG_SAVED_DEV, 0)
+        }
+
+        fun saveUsbDebugShieldSnapshotSync(
+            context: Context,
+            isShielded: Boolean,
+            savedAdb: Int,
+            savedDev: Int
+        ) {
+            context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_USB_DEBUG_SHIELD_ACTIVE, isShielded)
+                .putInt(KEY_USB_DEBUG_SAVED_ADB, savedAdb)
+                .putInt(KEY_USB_DEBUG_SAVED_DEV, savedDev)
+                .commit()
+        }
+
+        fun clearUsbDebugShieldSnapshotSync(context: Context) {
+            context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_USB_DEBUG_SHIELD_ACTIVE, false)
+                .putInt(KEY_USB_DEBUG_SAVED_ADB, 0)
+                .putInt(KEY_USB_DEBUG_SAVED_DEV, 0)
+                .commit()
         }
     }
 }

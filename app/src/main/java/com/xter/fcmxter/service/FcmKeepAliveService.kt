@@ -27,6 +27,7 @@ import com.xter.fcmxter.cloud.ProtectionFreezeManager
 import com.xter.fcmxter.data.PreferencesRepository
 import com.xter.fcmxter.receiver.BootAndProtectionReceiver
 import com.xter.fcmxter.system.SystemProtectionHelper
+import com.xter.fcmxter.system.UsbDebugShieldManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -96,6 +97,7 @@ class FcmKeepAliveService : Service() {
     private var milletObserver: ContentObserver? = null
     private var screenUnlockReceiver: BroadcastReceiver? = null
     private var heartbeatJob: Job? = null
+    private var usbDebugShieldJob: Job? = null
     @Volatile
     private var lastAutoVpnPulseMs: Long = 0L
 
@@ -124,6 +126,10 @@ class FcmKeepAliveService : Service() {
             isRunning = false
             heartbeatJob?.cancel()
             heartbeatJob = null
+            usbDebugShieldJob?.cancel()
+            usbDebugShieldJob = null
+            runCatching { UsbDebugShieldManager.restoreIfShielded(applicationContext) }
+            runCatching { WatchdogJobService.cancel(applicationContext) }
             runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
             runCatching { stopSelf() }
             return START_NOT_STICKY
@@ -142,7 +148,9 @@ class FcmKeepAliveService : Service() {
             }
             isRunning = true
             PreferencesRepository.setKeepAliveEnabledSync(applicationContext, true)
+            runCatching { WatchdogJobService.schedule(applicationContext) }
             startHeartbeatLoop()
+            startUsbDebugShieldLoop()
             return START_STICKY
         } catch (t: Throwable) {
             android.util.Log.w("FcmKeepAliveService", "startForeground failed safely", t)
@@ -167,6 +175,8 @@ class FcmKeepAliveService : Service() {
         isRunning = false
         heartbeatJob?.cancel()
         heartbeatJob = null
+        usbDebugShieldJob?.cancel()
+        usbDebugShieldJob = null
         milletObserver?.let {
             runCatching { contentResolver.unregisterContentObserver(it) }
         }
@@ -178,6 +188,7 @@ class FcmKeepAliveService : Service() {
         serviceScope.cancel()
         if (shouldRestart) {
             scheduleImmediateRestart()
+            runCatching { WatchdogJobService.scheduleImmediate(applicationContext, 8_000L) }
         }
         super.onDestroy()
     }
@@ -190,6 +201,22 @@ class FcmKeepAliveService : Service() {
             while (isActive) {
                 runCatching { enforceProtectionAndWake() }
                 delay(HEARTBEAT_INTERVAL_MS)
+            }
+        }
+    }
+
+    private fun startUsbDebugShieldLoop() {
+        if (usbDebugShieldJob?.isActive == true) return
+        usbDebugShieldJob = serviceScope.launch {
+            while (isActive) {
+                if (WatchdogJobService.isUserUnlocked(applicationContext) &&
+                    PreferencesRepository.isUsbDebugShieldEnabledSync(applicationContext)
+                ) {
+                    runCatching { UsbDebugShieldManager.checkAndApplyOnce(applicationContext) }
+                    delay(2_500L)
+                } else {
+                    delay(5_000L)
+                }
             }
         }
     }

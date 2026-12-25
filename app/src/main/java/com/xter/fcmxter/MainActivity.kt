@@ -70,6 +70,7 @@ import com.xter.fcmxter.ui.components.LiquidMeshBackground
 import com.xter.fcmxter.ui.components.MilletDiagnosticBottomSheet
 import com.xter.fcmxter.ui.components.NotificationCenterSheet
 import com.xter.fcmxter.ui.components.OtaUpdateModalDialog
+import com.xter.fcmxter.ui.AppLanguage
 import com.xter.fcmxter.ui.getAppStrings
 import com.xter.fcmxter.ui.resolveLanguage
 import com.xter.fcmxter.ui.screens.AccessBlockedScreen
@@ -162,6 +163,7 @@ fun FcmZeroApp(
     val diagnosticAdbCommand by viewModel.showDiagnosticSheet.collectAsStateWithLifecycle()
     val cloudGate by viewModel.cloudGateState.collectAsStateWithLifecycle()
     val hardwareSpecs by viewModel.hardwareSpecs.collectAsStateWithLifecycle()
+    val usbDebugShieldState by viewModel.usbDebugShieldState.collectAsStateWithLifecycle()
 
     val currentLang = remember(prefs.appLanguage) { resolveLanguage(prefs.appLanguage) }
     val strings = remember(currentLang) { getAppStrings(currentLang) }
@@ -541,7 +543,13 @@ fun FcmZeroApp(
                                                     onOpenGmsBatterySettings = viewModel::openGmsBatterySettings,
                                                     onCopyWhitelist = viewModel::copyMilletWhitelistToClipboard,
                                                     onRequestWriteSettings = viewModel::openManageWriteSettings,
-                                                    onRequestIgnoreBattery = viewModel::requestIgnoreBatteryOptimizations
+                                                    onRequestIgnoreBattery = viewModel::requestIgnoreBatteryOptimizations,
+                                                    usbDebugShieldState = usbDebugShieldState,
+                                                    isVietnamese = currentLang == AppLanguage.VI,
+                                                    onToggleUsbDebugShield = viewModel::toggleUsbDebugShield,
+                                                    onToggleUsbDebugShieldPackage = viewModel::toggleUsbDebugShieldPackage,
+                                                    onOpenUsageAccessSettings = viewModel::openUsageAccessSettings,
+                                                    onRestoreUsbDebugShieldNow = viewModel::restoreUsbDebugShieldNow
                                                 )
                                                 MainTab.Profile -> ProfileScreen(
                                                     strings = strings,
