@@ -46,22 +46,20 @@ jobs:
 
       - name: Rename APKs
         run: |
-          cp app/build/outputs/apk/legacy/debug/app-legacy-debug.apk xTer-Flow-v1.2.31.apk
-          cp app/build/outputs/apk/android14/debug/app-android14-debug.apk xTer-Flow-v1.2.31-android14-compat.apk
+          cp app/build/outputs/apk/legacy/debug/app-legacy-debug.apk xTer-Flow-v1.2.32.apk
+          cp app/build/outputs/apk/android14/debug/app-android14-debug.apk xTer-Flow-v1.2.32-android14-compat.apk
 
       - name: Create GitHub Release with APKs
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.31.${{ github.run_number }}
-          name: xTer Flow v1.2.31 (Build ${{ github.run_number }})
+          tag_name: v1.2.32.${{ github.run_number }}
+          name: xTer Flow v1.2.32 (Build ${{ github.run_number }})
           body: |
-            ### Có gì mới trong xTer Flow v1.2.31:
-            - **Thương hiệu mới xTer Flow & Sạch bóng quyền nhạy cảm:** Loại bỏ hoàn toàn Shizuku, Wireless ADB, USB Debug Shield, `READ_LOGS` và `PACKAGE_USAGE_STATS` để tương thích an toàn tuyệt đối với ứng dụng ngân hàng (MBBank...) và VNeID.
-            - **Tab trung tâm Tool mới (iOS Liquid Glass):** Tích hợp **Thanh dịch nổi kiểu Xiaomi** (gõ/nói `SpeechRecognizer` miễn phí) cùng 4 chế độ dịch trên thiết bị 100% miễn phí bằng Google ML Kit: **Phụ đề AI**, **Dịch màn hình trực tiếp**, **Dịch camera** và **Dịch cuộc hội thoại**.
-            - **Quick Settings Tile "Dịch phụ đề xTer":** Bật/tắt dịch phụ đề màn hình chỉ với 1 chạm ngay từ Control Center, tự động khóa nếu tài khoản bị Admin khóa hoặc xóa.
-            - **Gemini & Bối cảnh màn hình:** Hướng dẫn từng bước và nút mở nhanh cài đặt Voice Input / Default Assistant (`None` → `Google`) cho ROM nội địa Xiaomi.
-            - **Tách riêng Thông báo & "Chat với Admin":** Tab `Thông báo của tôi` chuyển sang chỉ đọc; thêm mục **Chat với Admin** riêng biệt trong tab **Hồ sơ** với bàn phím sát khít và tự cuộn.
-            - **Khóa tài khoản nghiêm ngặt theo thời gian thực:** Khi Admin khóa hoặc xóa thiết bị trên `access_control/{deviceId}`, toàn bộ dịch vụ nền, thanh dịch nổi và Quick Settings Tile lập tức dừng và hiện màn hình khóa Liquid Glass.
+            ### Có gì mới trong xTer Flow v1.2.32:
+            - **Sửa triệt để popup chọn ngôn ngữ trong suốt & chữ khó đọc:** Cả hộp thoại **"Chọn ngôn ngữ đích"** (tab Tool & Hội thoại) và **"Chọn ngôn ngữ"** (giao diện app) giờ sử dụng nền kính mờ đặc (`alpha 0.96–0.98`), scrim tối sâu (`0.78`), chữ sáng độ tương phản cao trên Dark mode và chữ đậm trên Light mode.
+            - **Nâng cấp Dịch màn hình trực tiếp theo phong cách Google Lens:** Đo màu nền từng vùng chữ gốc trên màn hình, vẽ lớp phủ dịch **đè trực tiếp lên đúng khung tọa độ `(left, top, width, height)`** của dòng chữ gốc, tự co giãn cỡ chữ vừa khung và cache theo dòng đã chuẩn hóa để giảm giật/nháy và tiết kiệm pin.
+            - **Giảm nháy Phụ đề AI:** Chuẩn hóa văn bản và cache bản dịch ngắn trong `LiveSubtitleService` để tránh dịch lặp các chuỗi giống nhau.
+            - **Kiểm tra sức khỏe Gemini Bối cảnh màn hình & Cảnh báo sau khởi động lại:** Thêm bộ kiểm tra chỉ đọc (`Settings.Secure`) ngay trong tab **Tool → Gemini & Bối cảnh màn hình** cùng thông báo đẩy tự động sau `BOOT_COMPLETED` / `MY_PACKAGE_REPLACED` nếu hệ thống reset trợ lý từ Google về None (không Shizuku, không ADB, không API key).
           files: |
-            xTer-Flow-v1.2.31.apk
-            xTer-Flow-v1.2.31-android14-compat.apk
+            xTer-Flow-v1.2.32.apk
+            xTer-Flow-v1.2.32-android14-compat.apk

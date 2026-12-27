@@ -134,8 +134,11 @@ class LiveSubtitleService : Service() {
     private var audioRecord: AudioRecord? = null
     private var audioMonitorJob: Job? = null
     private var keepListening = false
+    private val translationCache = LinkedHashMap<String, String>(96, 0.75f, true)
     @Volatile
     private var lastPartialTranslated = ""
+    @Volatile
+    private var lastDisplayedCaption = ""
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val appCtx = applicationContext ?: this
@@ -303,8 +306,10 @@ class LiveSubtitleService : Service() {
                 }
                 override fun onResults(results: Bundle?) {
                     val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                    if (!spoken.isNullOrBlank()) {
-                        translateAndShow(spoken)
+                    val norm = spoken?.let(::normalizeCaption) ?: ""
+                    if (norm.isNotEmpty()) {
+                        lastPartialTranslated = norm
+                        translateAndShow(spoken!!)
                     }
                     if (keepListening && isRunning) {
                         mainHandler.postDelayed({ restartSpeechListening() }, 250L)
@@ -312,9 +317,10 @@ class LiveSubtitleService : Service() {
                 }
                 override fun onPartialResults(partialResults: Bundle?) {
                     val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                    if (!partial.isNullOrBlank() && partial != lastPartialTranslated) {
-                        lastPartialTranslated = partial
-                        translateAndShow(partial)
+                    val norm = partial?.let(::normalizeCaption) ?: ""
+                    if (norm.length >= 2 && norm != lastPartialTranslated) {
+                        lastPartialTranslated = norm
+                        translateAndShow(partial!!)
                     }
                 }
                 override fun onEvent(eventType: Int, params: Bundle?) {}
@@ -328,13 +334,36 @@ class LiveSubtitleService : Service() {
         }
     }
 
+    private fun normalizeCaption(raw: String): String =
+        raw.trim().lowercase().replace(Regex("\\s+"), " ")
+
     private fun translateAndShow(rawText: String) {
         val appCtx = applicationContext ?: this
         val target = PreferencesRepository.getTranslateTargetLangSync(appCtx)
+        val norm = normalizeCaption(rawText)
+        if (norm.isEmpty()) return
+        val cacheKey = "$target|$norm"
         scope.launch {
-            val res = MlKitTranslateEngine.translateAuto(rawText, target)
-            withContext(Dispatchers.Main) {
-                subtitleText?.text = res.translatedText
+            val cached = synchronized(translationCache) { translationCache[cacheKey] }
+            val translated = if (cached != null) {
+                cached
+            } else {
+                val res = MlKitTranslateEngine.translateAuto(rawText, target)
+                val out = res.translatedText.trim()
+                synchronized(translationCache) {
+                    if (translationCache.size > 120) {
+                        val firstKey = translationCache.keys.firstOrNull()
+                        if (firstKey != null) translationCache.remove(firstKey)
+                    }
+                    translationCache[cacheKey] = out
+                }
+                out
+            }
+            if (translated.isNotBlank() && translated != lastDisplayedCaption) {
+                lastDisplayedCaption = translated
+                withContext(Dispatchers.Main) {
+                    subtitleText?.text = translated
+                }
             }
         }
     }

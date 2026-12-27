@@ -14,6 +14,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.RectF
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
@@ -24,6 +25,9 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
 import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.View
@@ -95,11 +99,14 @@ class ScreenTranslateService : Service() {
 
     private data class SubtitleBubble(
         val rect: RectF,
-        val text: String
+        val text: String,
+        val bgColor: Int,
+        val isLightBg: Boolean
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val translationCache = LinkedHashMap<String, String>(128, 0.75f, true)
     private var windowManager: WindowManager? = null
     private var overlayView: SubtitleOverlayView? = null
     private var mediaProjection: MediaProjection? = null
@@ -107,6 +114,9 @@ class ScreenTranslateService : Service() {
     private var imageReader: ImageReader? = null
     private var captureJob: Job? = null
     private var lastSignature: String = ""
+    private var lastRenderedTarget: String = ""
+    private var lastRenderedFontSize: Float = -1f
+    private var lastRenderedOpacity: Float = -1f
     private var screenW = 1080
     private var screenH = 2400
     private var scaleFactor = 1.0f
@@ -231,25 +241,60 @@ class ScreenTranslateService : Service() {
                 val bmp = captureBitmap(reader)
                 if (bmp != null) {
                     val lines = MlKitTranslateEngine.recognizeLines(bmp)
+                    val sampledColors = lines.take(20).map { line ->
+                        sampleBackgroundColor(bmp, line.boundingBox)
+                    }
                     bmp.recycle()
 
-                    val signature = lines.joinToString("|") { it.text }
-                    if (signature != lastSignature) {
+                    val normalizedLines = lines.take(20).map { normalizeText(it.text) }
+                    val signature = normalizedLines.joinToString("|") { it }
+                    val styleChanged = targetLang != lastRenderedTarget ||
+                        fontSizeSp != lastRenderedFontSize ||
+                        opacity != lastRenderedOpacity
+
+                    if (signature != lastSignature || styleChanged) {
                         lastSignature = signature
+                        lastRenderedTarget = targetLang
+                        lastRenderedFontSize = fontSizeSp
+                        lastRenderedOpacity = opacity
+
                         val bubbles = ArrayList<SubtitleBubble>(lines.size)
                         val invScale = if (scaleFactor > 0f) 1f / scaleFactor else 1f
-                        for (line in lines.take(16)) {
-                            val res = MlKitTranslateEngine.translateAuto(line.text, targetLang)
-                            if (res.translatedText.isNotBlank() &&
-                                !res.translatedText.equals(line.text, ignoreCase = true)
+                        for (idx in lines.take(20).indices) {
+                            val line = lines[idx]
+                            val norm = normalizedLines[idx]
+                            if (norm.length < 2) continue
+
+                            val cacheKey = "$targetLang|$norm"
+                            val cached = synchronized(translationCache) { translationCache[cacheKey] }
+                            val translated = if (cached != null) {
+                                cached
+                            } else {
+                                val res = MlKitTranslateEngine.translateAuto(line.text, targetLang)
+                                val out = res.translatedText.trim()
+                                synchronized(translationCache) {
+                                    if (translationCache.size > 200) {
+                                        val firstKey = translationCache.keys.firstOrNull()
+                                        if (firstKey != null) translationCache.remove(firstKey)
+                                    }
+                                    translationCache[cacheKey] = out
+                                }
+                                out
+                            }
+
+                            if (translated.isNotBlank() &&
+                                !normalizeText(translated).equals(norm, ignoreCase = true)
                             ) {
+                                val padPx = 4f * resources.displayMetrics.density
                                 val r = RectF(
-                                    line.boundingBox.left * invScale,
-                                    line.boundingBox.top * invScale,
-                                    line.boundingBox.right * invScale,
-                                    line.boundingBox.bottom * invScale
+                                    (line.boundingBox.left * invScale - padPx).coerceAtLeast(4f),
+                                    (line.boundingBox.top * invScale - padPx * 0.6f).coerceAtLeast(4f),
+                                    (line.boundingBox.right * invScale + padPx).coerceAtMost(screenW - 4f),
+                                    (line.boundingBox.bottom * invScale + padPx * 0.6f).coerceAtMost(screenH - 4f)
                                 )
-                                bubbles.add(SubtitleBubble(r, res.translatedText))
+                                val bg = sampledColors.getOrElse(idx) { Color.rgb(16, 20, 32) }
+                                val isLight = computeLuminance(bg) > 0.56f
+                                bubbles.add(SubtitleBubble(r, translated, bg, isLight))
                             }
                         }
                         mainHandler.post {
@@ -257,9 +302,60 @@ class ScreenTranslateService : Service() {
                         }
                     }
                 }
-                delay(1_150L)
+                delay(850L)
             }
         }
+    }
+
+    private fun normalizeText(raw: String): String =
+        raw.trim().lowercase().replace(Regex("\\s+"), " ")
+
+    /**
+     * Samples perimeter pixels around the text bounding box to approximate the
+     * underlying surface color (Google Lens style patch) before recycling the bitmap.
+     */
+    private fun sampleBackgroundColor(bmp: Bitmap, box: Rect): Int {
+        return try {
+            val w = bmp.width
+            val h = bmp.height
+            if (w <= 2 || h <= 2) return Color.rgb(16, 20, 32)
+            val l = (box.left - 2).coerceIn(0, w - 1)
+            val r = (box.right + 2).coerceIn(0, w - 1)
+            val t = (box.top - 2).coerceIn(0, h - 1)
+            val b = (box.bottom + 2).coerceIn(0, h - 1)
+            val stepX = ((r - l) / 5).coerceAtLeast(1)
+            var sumR = 0L
+            var sumG = 0L
+            var sumB = 0L
+            var count = 0
+            var x = l
+            while (x <= r) {
+                val pTop = bmp.getPixel(x, t)
+                val pBot = bmp.getPixel(x, b)
+                sumR += Color.red(pTop) + Color.red(pBot)
+                sumG += Color.green(pTop) + Color.green(pBot)
+                sumB += Color.blue(pTop) + Color.blue(pBot)
+                count += 2
+                x += stepX
+            }
+            val midY = ((t + b) / 2).coerceIn(0, h - 1)
+            val pLeft = bmp.getPixel(l, midY)
+            val pRight = bmp.getPixel(r, midY)
+            sumR += Color.red(pLeft) + Color.red(pRight)
+            sumG += Color.green(pLeft) + Color.green(pRight)
+            sumB += Color.blue(pLeft) + Color.blue(pRight)
+            count += 2
+            Color.rgb((sumR / count).toInt(), (sumG / count).toInt(), (sumB / count).toInt())
+        } catch (_: Throwable) {
+            Color.rgb(16, 20, 32)
+        }
+    }
+
+    private fun computeLuminance(color: Int): Float {
+        val r = Color.red(color) / 255f
+        val g = Color.green(color) / 255f
+        val b = Color.blue(color) / 255f
+        return 0.2126f * r + 0.7152f * g + 0.0722f * b
     }
 
     private fun captureBitmap(reader: ImageReader): Bitmap? {
@@ -383,55 +479,118 @@ class ScreenTranslateService : Service() {
     private class SubtitleOverlayView(context: Context) : View(context) {
         private var bubbles: List<SubtitleBubble> = emptyList()
         private var fontSizeSp: Float = 14f
-        private var opacity: Float = 0.88f
+        private var opacity: Float = 0.90f
 
         private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(224, 12, 18, 30)
             style = Paint.Style.FILL
         }
         private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(95, 110, 231, 249)
             style = Paint.Style.STROKE
-            strokeWidth = 2f
+            strokeWidth = 1.5f
         }
-        private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
+        private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             isFakeBoldText = true
         }
 
         fun updateBubbles(list: List<SubtitleBubble>, sizeSp: Float, alpha: Float) {
             bubbles = list
             fontSizeSp = sizeSp
-            opacity = alpha
-            bgPaint.alpha = (opacity.coerceIn(0.45f, 0.98f) * 255).toInt()
-            textPaint.textSize = sizeSp * resources.displayMetrics.scaledDensity
+            opacity = alpha.coerceIn(0.45f, 0.99f)
             invalidate()
         }
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            val padH = 14f * resources.displayMetrics.density
-            val padV = 6f * resources.displayMetrics.density
-            val corner = 10f * resources.displayMetrics.density
-            val fm = textPaint.fontMetrics
-            val lineH = fm.descent - fm.ascent
+            val density = resources.displayMetrics.density
+            val scaledDensity = resources.displayMetrics.scaledDensity
+            val corner = 8f * density
+            val innerPadH = 5f * density
+            val innerPadV = 2.5f * density
+            val alphaByte = (opacity.coerceIn(0.75f, 0.99f) * 255).toInt()
+            val minTextPx = 8f * scaledDensity
 
             for (bubble in bubbles) {
-                val maxTextW = (width * 0.90f - padH * 2f).coerceAtLeast(100f)
-                val measured = textPaint.measureText(bubble.text).coerceAtMost(maxTextW)
-                val left = bubble.rect.left.coerceIn(12f, (width - measured - padH * 2f - 12f).coerceAtLeast(12f))
-                val top = (bubble.rect.bottom + 4f).coerceIn(48f, (height - lineH - padV * 2f - 24f).coerceAtLeast(48f))
-                val drawRect = RectF(left, top, left + measured + padH * 2f, top + lineH + padV * 2f)
-                canvas.drawRoundRect(drawRect, corner, corner, bgPaint)
-                canvas.drawRoundRect(drawRect, corner, corner, borderPaint)
+                val targetRect = RectF(
+                    bubble.rect.left.coerceIn(4f, (width - 24f).coerceAtLeast(4f)),
+                    bubble.rect.top.coerceIn(4f, (height - 20f).coerceAtLeast(4f)),
+                    bubble.rect.right.coerceIn(28f, (width - 4f).coerceAtLeast(28f)),
+                    bubble.rect.bottom.coerceIn(24f, (height - 4f).coerceAtLeast(24f))
+                )
+                val boxW = (targetRect.width()).coerceAtLeast(48f)
+                val boxH = (targetRect.height()).coerceAtLeast(22f)
 
-                val ellipsized = android.text.TextUtils.ellipsize(
-                    bubble.text,
-                    android.text.TextPaint(textPaint),
-                    maxTextW,
-                    android.text.TextUtils.TruncateAt.END
-                ).toString()
-                canvas.drawText(ellipsized, drawRect.left + padH, drawRect.top + padV - fm.ascent, textPaint)
+                // Draw clean patch directly over original text using sampled surface color
+                val patchR = Color.red(bubble.bgColor)
+                val patchG = Color.green(bubble.bgColor)
+                val patchB = Color.blue(bubble.bgColor)
+                bgPaint.color = Color.argb(alphaByte, patchR, patchG, patchB)
+                borderPaint.color = if (bubble.isLightBg) {
+                    Color.argb(55, 15, 23, 42)
+                } else {
+                    Color.argb(85, 110, 231, 249)
+                }
+                canvas.drawRoundRect(targetRect, corner, corner, bgPaint)
+                canvas.drawRoundRect(targetRect, corner, corner, borderPaint)
+
+                // Auto-fit text size inside the exact bounding box so long translations never overflow
+                val maxTextW = (boxW - innerPadH * 2f).coerceAtLeast(24f).toInt()
+                val maxTextH = (boxH - innerPadV * 2f).coerceAtLeast(16f)
+                textPaint.color = if (bubble.isLightBg) Color.rgb(17, 24, 39) else Color.WHITE
+
+                var candidatePx = (fontSizeSp * scaledDensity)
+                    .coerceAtMost(maxTextH * 0.92f)
+                    .coerceAtLeast(minTextPx)
+                var layout = buildStaticLayout(bubble.text, maxTextW, candidatePx)
+                while (candidatePx > minTextPx && layout.height > maxTextH * 1.15f) {
+                    candidatePx = (candidatePx - 1f * scaledDensity).coerceAtLeast(minTextPx)
+                    layout = buildStaticLayout(bubble.text, maxTextW, candidatePx)
+                }
+
+                // Expand patch slightly vertically if wrapped text still exceeds original line height
+                val neededH = layout.height + innerPadV * 2f
+                val drawTop = if (neededH > boxH) {
+                    val extra = (neededH - boxH) / 2f
+                    val expanded = RectF(
+                        targetRect.left,
+                        (targetRect.top - extra).coerceAtLeast(4f),
+                        targetRect.right,
+                        (targetRect.bottom + extra).coerceAtMost(height - 4f)
+                    )
+                    canvas.drawRoundRect(expanded, corner, corner, bgPaint)
+                    canvas.drawRoundRect(expanded, corner, corner, borderPaint)
+                    expanded.top + (expanded.height() - layout.height) / 2f
+                } else {
+                    targetRect.top + (boxH - layout.height) / 2f
+                }
+
+                canvas.save()
+                canvas.translate(targetRect.left + innerPadH, drawTop)
+                layout.draw(canvas)
+                canvas.restore()
+            }
+        }
+
+        private fun buildStaticLayout(text: String, widthPx: Int, textSizePx: Float): StaticLayout {
+            textPaint.textSize = textSizePx
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                StaticLayout.Builder.obtain(text, 0, text.length, textPaint, widthPx)
+                    .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                    .setIncludePad(false)
+                    .setLineSpacing(0f, 0.98f)
+                    .setMaxLines(3)
+                    .setEllipsize(android.text.TextUtils.TruncateAt.END)
+                    .build()
+            } else {
+                @Suppress("DEPRECATION")
+                StaticLayout(
+                    text,
+                    textPaint,
+                    widthPx,
+                    Layout.Alignment.ALIGN_NORMAL,
+                    0.98f,
+                    0f,
+                    false
+                )
             }
         }
     }

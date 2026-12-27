@@ -157,16 +157,21 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     val reconnectStatus: StateFlow<FcmReconnectLiveStatus> = _reconnectStatus.asStateFlow()
 
     private val _toolState = MutableStateFlow(
-        ToolUiState(
-            isFloatingBarRunning = FloatingTranslateService.isRunning ||
-                PreferencesRepository.isFloatingTranslateEnabledSync(application),
-            isScreenTranslateRunning = ScreenTranslateService.isRunning,
-            isLiveSubtitleRunning = LiveSubtitleService.isRunning,
-            hasOverlayPermission = GeminiAssistantController.hasOverlayPermission(application),
-            targetLangCode = PreferencesRepository.getTranslateTargetLangSync(application),
-            subtitleFontSizeSp = PreferencesRepository.getSubtitleFontSizeSpSync(application),
-            subtitleOpacity = PreferencesRepository.getSubtitleOpacitySync(application)
-        )
+        run {
+            val health = GeminiAssistantController.checkGeminiScreenContextHealth(application)
+            ToolUiState(
+                isFloatingBarRunning = FloatingTranslateService.isRunning ||
+                    PreferencesRepository.isFloatingTranslateEnabledSync(application),
+                isScreenTranslateRunning = ScreenTranslateService.isRunning,
+                isLiveSubtitleRunning = LiveSubtitleService.isRunning,
+                hasOverlayPermission = GeminiAssistantController.hasOverlayPermission(application),
+                targetLangCode = PreferencesRepository.getTranslateTargetLangSync(application),
+                subtitleFontSizeSp = PreferencesRepository.getSubtitleFontSizeSpSync(application),
+                subtitleOpacity = PreferencesRepository.getSubtitleOpacitySync(application),
+                geminiContextActive = health.isActive,
+                geminiContextDetail = formatGeminiHealthDetail(health)
+            )
+        }
     )
     val toolState: StateFlow<ToolUiState> = _toolState.asStateFlow()
 
@@ -1173,6 +1178,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
                 )
                 val gms = SystemProtectionHelper.checkGmsAndLocationStatus(app)
                 val vpn = SystemProtectionHelper.isExternalVpnActive(app)
+                val geminiHealth = GeminiAssistantController.checkGeminiScreenContextHealth(app)
                 val nextToolState = ToolUiState(
                     isFloatingBarRunning = FloatingTranslateService.isRunning ||
                         PreferencesRepository.isFloatingTranslateEnabledSync(app),
@@ -1183,7 +1189,9 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
                     subtitleFontSizeSp = PreferencesRepository.getSubtitleFontSizeSpSync(app),
                     subtitleOpacity = PreferencesRepository.getSubtitleOpacitySync(app),
                     isDownloadingModel = _toolState.value.isDownloadingModel,
-                    modelStatusLabel = _toolState.value.modelStatusLabel
+                    modelStatusLabel = _toolState.value.modelStatusLabel,
+                    geminiContextActive = geminiHealth.isActive,
+                    geminiContextDetail = formatGeminiHealthDetail(geminiHealth)
                 )
                 SnapshotBundle(snap, gms, vpn, nextToolState)
             }
@@ -1257,6 +1265,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
 
     fun refreshToolState() {
         val app = getApplication<Application>()
+        val health = GeminiAssistantController.checkGeminiScreenContextHealth(app)
         _toolState.update {
             it.copy(
                 isFloatingBarRunning = FloatingTranslateService.isRunning ||
@@ -1266,7 +1275,39 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
                 hasOverlayPermission = GeminiAssistantController.hasOverlayPermission(app),
                 targetLangCode = PreferencesRepository.getTranslateTargetLangSync(app),
                 subtitleFontSizeSp = PreferencesRepository.getSubtitleFontSizeSpSync(app),
-                subtitleOpacity = PreferencesRepository.getSubtitleOpacitySync(app)
+                subtitleOpacity = PreferencesRepository.getSubtitleOpacitySync(app),
+                geminiContextActive = health.isActive,
+                geminiContextDetail = formatGeminiHealthDetail(health)
+            )
+        }
+    }
+
+    private fun formatGeminiHealthDetail(health: GeminiAssistantController.GeminiContextHealth): String {
+        return if (health.isActive) {
+            "Trợ lý mặc định đang trỏ về Google (hoạt động bình thường)."
+        } else {
+            val current = health.rawAssistant.ifBlank { health.rawVoiceService }.ifBlank { "None" }
+            "Hiện tại: $current — hãy chuyển từ None về Google."
+        }
+    }
+
+    fun checkGeminiContextHealth() {
+        val app = getApplication<Application>()
+        val health = GeminiAssistantController.checkGeminiScreenContextHealth(app)
+        val detail = formatGeminiHealthDetail(health)
+        _toolState.update {
+            it.copy(
+                geminiContextActive = health.isActive,
+                geminiContextDetail = detail
+            )
+        }
+        viewModelScope.launch {
+            _events.emit(
+                if (health.isActive) {
+                    "Gemini bối cảnh màn hình: Hoạt động bình thường"
+                } else {
+                    "Đã bị hệ thống tắt / Reset — mở cài đặt để chọn lại Google"
+                }
             )
         }
     }

@@ -633,7 +633,8 @@ fun FcmZeroApp(
                                                     onSubtitleOpacityChange = viewModel::setSubtitleOpacity,
                                                     onPinTranslateTile = viewModel::requestAddTranslateTile,
                                                     onOpenOverlaySettings = viewModel::openOverlayPermissionSettings,
-                                                    onOpenVoiceInputSettings = viewModel::openVoiceInputSettings
+                                                    onOpenVoiceInputSettings = viewModel::openVoiceInputSettings,
+                                                    onCheckGeminiContext = viewModel::checkGeminiContextHealth
                                                 )
                                                 MainTab.Device -> DeviceScreen(
                                                     strings = strings,

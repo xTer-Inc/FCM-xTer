@@ -29,6 +29,7 @@ object LocalAlertNotifier {
     const val ACTION_OPEN_INBOX = "open_inbox"
 
     private const val NOTIFICATION_ID_UPDATE = 41001
+    private const val NOTIFICATION_ID_GEMINI_RESET = 41055
     private const val NOTIFICATION_ID_ANNOUNCEMENT_BASE = 42000
     private const val NOTIFICATION_ID_ADMIN_MSG_BASE = 43000
 
@@ -174,6 +175,59 @@ object LocalAlertNotifier {
             body = body,
             pendingIntent = pendingIntent
         )
+    }
+
+    /**
+     * Alerts the user after reboot/update if the system reset the default assistant
+     * binding away from Google / Gemini.
+     */
+    fun notifyGeminiContextReset(context: Context): Boolean {
+        ensureChannel(context)
+        if (!canPostNotifications(context)) return false
+
+        val openToolIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(MainActivity.EXTRA_OPEN_TOOL_TAB, true)
+        }
+        val contentPendingIntent = PendingIntent.getActivity(
+            context,
+            NOTIFICATION_ID_GEMINI_RESET,
+            openToolIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val settingsIntent = Intent(android.provider.Settings.ACTION_VOICE_INPUT_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val settingsPendingIntent = PendingIntent.getActivity(
+            context,
+            NOTIFICATION_ID_GEMINI_RESET + 1,
+            settingsIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val title = "xTer Flow — Gemini bối cảnh màn hình đã bị tắt"
+        val body = "Hệ thống vừa reset trợ lý sau khi khởi động lại. Nhấn để mở cài đặt và chuyển từ None về Google."
+
+        return try {
+            val notification = NotificationCompat.Builder(context, CHANNEL_ID_ALERTS)
+                .setSmallIcon(R.drawable.ic_stat_bell)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_STATUS)
+                .setAutoCancel(true)
+                .setContentIntent(contentPendingIntent)
+                .addAction(0, "Mở cài đặt", settingsPendingIntent)
+                .build()
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID_GEMINI_RESET, notification)
+            true
+        } catch (_: SecurityException) {
+            false
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     private fun buildOpenAppPendingIntent(

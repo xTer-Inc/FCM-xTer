@@ -49,12 +49,17 @@ fun LanguagePickerDialog(
     val palette = LocalLiquidPalette.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
+    val isDark = palette.isDark
+    val titleColor = LiquidModalDefaults.titleColor(isDark)
+    val subtitleColor = LiquidModalDefaults.subtitleColor(isDark)
+    val accentColor = LiquidModalDefaults.selectedAccentColor(isDark)
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = LiquidModalDefaults.surfaceColor(palette.isDark),
-        contentColor = palette.otaTitleColor,
-        scrimColor = LiquidModalDefaults.scrimColor(palette.isDark)
+        containerColor = LiquidModalDefaults.surfaceColor(isDark),
+        contentColor = titleColor,
+        scrimColor = LiquidModalDefaults.scrimColor(isDark)
     ) {
         Column(
             modifier = Modifier
@@ -67,7 +72,7 @@ fun LanguagePickerDialog(
                 Icon(
                     imageVector = Icons.Filled.Language,
                     contentDescription = null,
-                    tint = palette.accentCyan,
+                    tint = accentColor,
                     modifier = Modifier.size(24.dp)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
@@ -75,12 +80,13 @@ fun LanguagePickerDialog(
                     Text(
                         text = strings.languagePickerTitle,
                         style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface
+                        fontWeight = FontWeight.Bold,
+                        color = titleColor
                     )
                     Text(
                         text = strings.languagePickerSubtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = palette.subtleText
+                        color = subtitleColor
                     )
                 }
             }
@@ -93,16 +99,30 @@ fun LanguagePickerDialog(
             ) {
                 items(AppLanguage.entries, key = { it.code }) { lang ->
                     val selected = lang.code.equals(currentLanguageCode, ignoreCase = true)
+                    val rowBg = if (selected) {
+                        LiquidModalDefaults.itemSelectedSurfaceColor(isDark)
+                    } else {
+                        LiquidModalDefaults.itemSurfaceColor(isDark)
+                    }
+                    val rowBorder = if (selected) {
+                        accentColor.copy(alpha = 0.85f)
+                    } else {
+                        LiquidModalDefaults.innerBorderColor(isDark)
+                    }
+                    val rowText = if (selected) {
+                        LiquidModalDefaults.selectedTextColor(isDark)
+                    } else {
+                        LiquidModalDefaults.itemTextColor(isDark)
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
-                            .background(LiquidModalDefaults.innerSurfaceColor(palette.isDark))
+                            .background(rowBg)
                             .border(
-                                1.dp,
-                                if (selected) palette.accentCyan.copy(alpha = 0.55f)
-                                else LiquidModalDefaults.innerBorderColor(palette.isDark),
-                                RoundedCornerShape(16.dp)
+                                width = if (selected) 1.5.dp else 1.dp,
+                                color = rowBorder,
+                                shape = RoundedCornerShape(16.dp)
                             )
                             .clickable {
                                 onSelectLanguage(lang)
@@ -121,7 +141,7 @@ fun LanguagePickerDialog(
                                 text = lang.nativeName,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) palette.accentCyan else MaterialTheme.colorScheme.onSurface,
+                                color = rowText,
                                 modifier = Modifier.weight(1f)
                             )
                             if (selected) {
@@ -129,13 +149,13 @@ fun LanguagePickerDialog(
                                     modifier = Modifier
                                         .size(26.dp)
                                         .clip(CircleShape)
-                                        .background(palette.accentCyan.copy(alpha = 0.2f)),
+                                        .background(accentColor.copy(alpha = 0.24f)),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Check,
                                         contentDescription = null,
-                                        tint = palette.accentCyan,
+                                        tint = accentColor,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }

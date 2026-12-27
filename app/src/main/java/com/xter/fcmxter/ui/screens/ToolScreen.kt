@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -25,22 +26,28 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Screenshot
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -64,7 +71,9 @@ import androidx.compose.ui.unit.sp
 import com.xter.fcmxter.translate.MlKitTranslateEngine
 import com.xter.fcmxter.ui.components.LiquidGlassButton
 import com.xter.fcmxter.ui.components.LiquidGlassCard
+import com.xter.fcmxter.ui.components.LiquidGlassModalCard
 import com.xter.fcmxter.ui.components.LiquidGlassModalDialog
+import com.xter.fcmxter.ui.components.LiquidModalDefaults
 import com.xter.fcmxter.ui.theme.LocalLiquidPalette
 
 data class ToolUiState(
@@ -76,7 +85,9 @@ data class ToolUiState(
     val subtitleFontSizeSp: Float = 14f,
     val subtitleOpacity: Float = 0.88f,
     val isDownloadingModel: Boolean = false,
-    val modelStatusLabel: String = ""
+    val modelStatusLabel: String = "",
+    val geminiContextActive: Boolean? = null,
+    val geminiContextDetail: String = ""
 )
 
 @Composable
@@ -95,6 +106,7 @@ fun ToolScreen(
     onPinTranslateTile: () -> Unit,
     onOpenOverlaySettings: () -> Unit,
     onOpenVoiceInputSettings: () -> Unit,
+    onCheckGeminiContext: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLiquidPalette.current
@@ -417,6 +429,65 @@ fun ToolScreen(
                             }
                         }
 
+                        val geminiActive = uiState.geminiContextActive == true
+                        val badgeColor = if (geminiActive) palette.statusGreen else palette.statusAmber
+                        val badgeBg = badgeColor.copy(alpha = if (palette.isDark) 0.18f else 0.14f)
+                        val badgeBorder = badgeColor.copy(alpha = if (palette.isDark) 0.55f else 0.45f)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(badgeBg)
+                                .border(1.dp, badgeBorder, RoundedCornerShape(16.dp))
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                .testTag("tool_gemini_context_status_badge"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (geminiActive) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber,
+                                contentDescription = if (geminiActive) "Hoạt động bình thường" else "Đã bị hệ thống tắt",
+                                tint = badgeColor,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (geminiActive) {
+                                        "Hoạt động bình thường"
+                                    } else {
+                                        "Đã bị hệ thống tắt / Reset"
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = badgeColor
+                                )
+                                Text(
+                                    text = uiState.geminiContextDetail.ifBlank {
+                                        if (geminiActive) {
+                                            "Trợ lý mặc định đang trỏ về Google."
+                                        } else {
+                                            "Hệ thống đang đặt None hoặc khác Google — hãy mở cài đặt để bật lại."
+                                        }
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
+                                )
+                            }
+                        }
+
+                        LiquidGlassButton(
+                            text = "Kiểm tra trạng thái Gemini bối cảnh màn hình",
+                            onClick = onCheckGeminiContext,
+                            leadingIcon = Icons.Rounded.HealthAndSafety,
+                            tintColor = badgeColor,
+                            cornerRadius = 16.dp,
+                            minHeight = 48.dp,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("tool_check_gemini_context_button")
+                        )
+
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -461,69 +532,126 @@ fun ToolScreen(
     }
 
     if (showLangPicker) {
+        val isDark = palette.isDark
+        val titleColor = LiquidModalDefaults.titleColor(isDark)
+        val subtitleColor = LiquidModalDefaults.subtitleColor(isDark)
+        val accentColor = LiquidModalDefaults.selectedAccentColor(isDark)
+
         LiquidGlassModalDialog(
             onDismissRequest = { showLangPicker = false }
         ) {
-            Column(
+            LiquidGlassModalCard(
+                cornerRadius = 24.dp,
+                borderWidth = 1.dp,
                 modifier = Modifier
+                    .widthIn(max = 420.dp)
                     .fillMaxWidth()
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(horizontal = 20.dp)
+                    .testTag("tool_language_picker_dialog")
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 520.dp)
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        text = "Chọn ngôn ngữ đích",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    TextButton(
-                        onClick = { showLangPicker = false },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Đóng",
-                            tint = palette.subtleText
-                        )
-                    }
-                }
-                MlKitTranslateEngine.SUPPORTED_LANGUAGES.forEach { option ->
-                    val selected = option.code.equals(uiState.targetLangCode, ignoreCase = true)
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(
-                                if (selected) palette.accentCyan.copy(alpha = 0.22f)
-                                else Color.Transparent
-                            )
-                            .clickable {
-                                onSelectTargetLang(option.code)
-                                showLangPicker = false
-                            }
-                            .defaultMinSize(minHeight = 48.dp)
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
-                            text = if (isVietnamese) option.labelVi else option.labelEn,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        if (selected) {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = null,
-                                tint = palette.accentCyan,
-                                modifier = Modifier.size(18.dp)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Chọn ngôn ngữ đích",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = titleColor
                             )
+                            Text(
+                                text = "Tự nhận diện ngôn ngữ nguồn • ML Kit offline",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = subtitleColor
+                            )
+                        }
+                        IconButton(
+                            onClick = { showLangPicker = false },
+                            modifier = Modifier.testTag("tool_language_picker_close")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Đóng",
+                                tint = subtitleColor
+                            )
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        MlKitTranslateEngine.SUPPORTED_LANGUAGES.forEach { option ->
+                            val selected = option.code.equals(uiState.targetLangCode, ignoreCase = true)
+                            val rowBg = if (selected) {
+                                LiquidModalDefaults.itemSelectedSurfaceColor(isDark)
+                            } else {
+                                LiquidModalDefaults.itemSurfaceColor(isDark)
+                            }
+                            val rowBorder = if (selected) {
+                                accentColor.copy(alpha = 0.85f)
+                            } else {
+                                LiquidModalDefaults.innerBorderColor(isDark)
+                            }
+                            val rowText = if (selected) {
+                                LiquidModalDefaults.selectedTextColor(isDark)
+                            } else {
+                                LiquidModalDefaults.itemTextColor(isDark)
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(rowBg)
+                                    .border(
+                                        width = if (selected) 1.5.dp else 1.dp,
+                                        color = rowBorder,
+                                        shape = RoundedCornerShape(14.dp)
+                                    )
+                                    .clickable {
+                                        onSelectTargetLang(option.code)
+                                        showLangPicker = false
+                                    }
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                                    .testTag("tool_lang_option_${option.code}"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = if (isVietnamese) option.labelVi else option.labelEn,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = rowText
+                                )
+                                if (selected) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(24.dp)
+                                            .clip(CircleShape)
+                                            .background(accentColor.copy(alpha = 0.24f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = "Đã chọn",
+                                            tint = accentColor,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

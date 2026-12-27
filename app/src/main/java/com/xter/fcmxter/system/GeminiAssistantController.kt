@@ -43,6 +43,37 @@ object GeminiAssistantController {
     }
 
     /**
+     * Read-only snapshot of Android's default digital assistant / voice interaction bindings.
+     */
+    data class GeminiContextHealth(
+        val isActive: Boolean,
+        val rawAssistant: String,
+        val rawVoiceService: String
+    )
+
+    /**
+     * Checks whether Gemini / Google screen context is currently bound as the active
+     * digital assistant via read-only Settings.Secure inspection (no Shizuku / ADB /
+     * WRITE_SECURE_SETTINGS required).
+     */
+    fun checkGeminiScreenContextHealth(context: Context): GeminiContextHealth {
+        val resolver = context.contentResolver
+        val rawAssistant = runCatching {
+            Settings.Secure.getString(resolver, "assistant").orEmpty()
+        }.getOrDefault("")
+        val rawVoice = runCatching {
+            Settings.Secure.getString(resolver, "voice_interaction_service").orEmpty()
+        }.getOrDefault("")
+        val active = rawAssistant.contains(GOOGLE_PKG, ignoreCase = true) ||
+            rawVoice.contains(GOOGLE_PKG, ignoreCase = true)
+        return GeminiContextHealth(
+            isActive = active,
+            rawAssistant = rawAssistant,
+            rawVoiceService = rawVoice
+        )
+    }
+
+    /**
      * Opens Voice Input / Default Digital Assistant settings so China ROM users
      * can switch Default Assistant from "None" to "Google" for Gemini screen context.
      */

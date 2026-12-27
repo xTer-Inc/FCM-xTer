@@ -1227,19 +1227,40 @@ fun LiquidGlassButton(
 
 object LiquidModalDefaults {
     fun scrimColor(isDark: Boolean): Color =
-        if (isDark) Color.Black.copy(alpha = 0.76f) else Color.Black.copy(alpha = 0.45f)
+        if (isDark) Color.Black.copy(alpha = 0.78f) else Color.Black.copy(alpha = 0.48f)
 
     fun surfaceColor(isDark: Boolean): Color =
-        if (isDark) Color(0xFF141326).copy(alpha = 0.94f) else Color(0xFFF6F7FB).copy(alpha = 0.96f)
+        if (isDark) Color(0xFF141326).copy(alpha = 0.96f) else Color(0xFFF6F7FB).copy(alpha = 0.98f)
 
     fun borderColor(isDark: Boolean): Color =
-        if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.10f)
+        if (isDark) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.12f)
 
     fun innerSurfaceColor(isDark: Boolean): Color =
-        if (isDark) Color(0xFF0B0A18).copy(alpha = 0.90f) else Color(0xFFEAEDF6).copy(alpha = 0.95f)
+        if (isDark) Color(0xFF1F1E33).copy(alpha = 0.95f) else Color(0xFFEAEDF6).copy(alpha = 0.98f)
 
     fun innerBorderColor(isDark: Boolean): Color =
-        if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
+        if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.10f)
+
+    fun titleColor(isDark: Boolean): Color =
+        if (isDark) Color.White else Color(0xFF111827)
+
+    fun subtitleColor(isDark: Boolean): Color =
+        if (isDark) Color(0xFFCBD5E1) else Color(0xFF4B5563)
+
+    fun itemTextColor(isDark: Boolean): Color =
+        if (isDark) Color(0xFFE5E7EB) else Color(0xFF1F2937)
+
+    fun itemSurfaceColor(isDark: Boolean): Color =
+        if (isDark) Color(0xFF1F1E33).copy(alpha = 0.95f) else Color(0xFFEAEDF6).copy(alpha = 0.98f)
+
+    fun itemSelectedSurfaceColor(isDark: Boolean): Color =
+        if (isDark) Color(0xFF163247).copy(alpha = 0.98f) else Color(0xFFDDF3FA).copy(alpha = 0.99f)
+
+    fun selectedAccentColor(isDark: Boolean): Color =
+        if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
+
+    fun selectedTextColor(isDark: Boolean): Color =
+        if (isDark) Color.White else Color(0xFF0F172A)
 
     @Composable
     fun textFieldColors(palette: LiquidGlassPalette = LocalLiquidPalette.current): TextFieldColors {

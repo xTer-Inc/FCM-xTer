@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
@@ -34,11 +35,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,8 +70,10 @@ import androidx.core.content.ContextCompat
 import com.xter.fcmxter.translate.MlKitTranslateEngine
 import com.xter.fcmxter.ui.components.LiquidGlassCard
 import com.xter.fcmxter.ui.components.LiquidGlassCircleBackButton
+import com.xter.fcmxter.ui.components.LiquidGlassModalCard
 import com.xter.fcmxter.ui.components.LiquidGlassModalDialog
 import com.xter.fcmxter.ui.components.LiquidMeshBackground
+import com.xter.fcmxter.ui.components.LiquidModalDefaults
 import com.xter.fcmxter.ui.theme.LocalLiquidPalette
 import kotlinx.coroutines.launch
 
@@ -235,37 +243,115 @@ fun ConversationTranslateScreen(
     }
 
     if (pickingFor != null) {
+        val isDark = palette.isDark
+        val titleColor = LiquidModalDefaults.titleColor(isDark)
+        val subtitleColor = LiquidModalDefaults.subtitleColor(isDark)
+        val accentColor = LiquidModalDefaults.selectedAccentColor(isDark)
+        val currentCode = if (pickingFor == "A") langA else langB
+
         LiquidGlassModalDialog(onDismissRequest = { pickingFor = null }) {
-            Column(
+            LiquidGlassModalCard(
+                cornerRadius = 24.dp,
+                borderWidth = 1.dp,
                 modifier = Modifier
+                    .widthIn(max = 420.dp)
                     .fillMaxWidth()
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                    .padding(horizontal = 20.dp)
+                    .testTag("conversation_language_picker_dialog")
             ) {
-                Text(
-                    text = if (pickingFor == "A") "Ngôn ngữ của Bạn" else "Ngôn ngữ Người B",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                MlKitTranslateEngine.SUPPORTED_LANGUAGES.forEach { opt ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 520.dp)
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable {
-                                if (pickingFor == "A") langA = opt.code else langB = opt.code
-                                pickingFor = null
-                            }
-                            .defaultMinSize(minHeight = 48.dp)
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = if (isVietnamese) opt.labelVi else opt.labelEn,
-                            color = MaterialTheme.colorScheme.onSurface
+                            text = if (pickingFor == "A") "Ngôn ngữ của Bạn" else "Ngôn ngữ Người B",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = titleColor
                         )
+                        IconButton(onClick = { pickingFor = null }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Đóng",
+                                tint = subtitleColor
+                            )
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        MlKitTranslateEngine.SUPPORTED_LANGUAGES.forEach { opt ->
+                            val selected = opt.code.equals(currentCode, ignoreCase = true)
+                            val rowBg = if (selected) {
+                                LiquidModalDefaults.itemSelectedSurfaceColor(isDark)
+                            } else {
+                                LiquidModalDefaults.itemSurfaceColor(isDark)
+                            }
+                            val rowBorder = if (selected) {
+                                accentColor.copy(alpha = 0.85f)
+                            } else {
+                                LiquidModalDefaults.innerBorderColor(isDark)
+                            }
+                            val rowText = if (selected) {
+                                LiquidModalDefaults.selectedTextColor(isDark)
+                            } else {
+                                LiquidModalDefaults.itemTextColor(isDark)
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(rowBg)
+                                    .border(
+                                        width = if (selected) 1.5.dp else 1.dp,
+                                        color = rowBorder,
+                                        shape = RoundedCornerShape(14.dp)
+                                    )
+                                    .clickable {
+                                        if (pickingFor == "A") langA = opt.code else langB = opt.code
+                                        pickingFor = null
+                                    }
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = if (isVietnamese) opt.labelVi else opt.labelEn,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = rowText
+                                )
+                                if (selected) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(24.dp)
+                                            .clip(CircleShape)
+                                            .background(accentColor.copy(alpha = 0.24f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = "Đã chọn",
+                                            tint = accentColor,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

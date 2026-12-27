@@ -96,6 +96,15 @@ class BootAndProtectionReceiver : BroadcastReceiver() {
                 ) {
                     com.xter.fcmxter.service.GeminiOverlayBarService.start(appCtx)
                 }
+
+                // Post-reboot / post-update Gemini screen context health check (read-only)
+                if (action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+                    val health = com.xter.fcmxter.system.GeminiAssistantController
+                        .checkGeminiScreenContextHealth(appCtx)
+                    if (!health.isActive) {
+                        com.xter.fcmxter.notification.LocalAlertNotifier.notifyGeminiContextReset(appCtx)
+                    }
+                }
             } catch (_: Throwable) {
             } finally {
                 runCatching { pendingResult.finish() }
