@@ -70,9 +70,6 @@ object SetEditRepository {
                     "notification_sound"
                 )
                 SettingTable.GLOBAL -> listOf(
-                    "adb_enabled",
-                    "adb_wifi_enabled",
-                    "development_settings_enabled",
                     "wifi_on",
                     "bluetooth_on",
                     "mobile_data",

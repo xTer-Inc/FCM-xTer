@@ -319,133 +319,16 @@ class PreferencesRepository(private val context: Context) {
                 .apply()
         }
 
-        // --- Optional Foreground-App Reversible USB Debug Shield ---
-        private const val KEY_USB_DEBUG_SHIELD_ENABLED = "usb_debug_shield_enabled"
-        private const val KEY_USB_DEBUG_SHIELD_PACKAGES = "usb_debug_shield_packages"
-        private const val KEY_USB_DEBUG_SHIELD_ACTIVE = "usb_debug_shield_active"
-        private const val KEY_USB_DEBUG_SAVED_ADB = "usb_debug_saved_adb_enabled"
-        private const val KEY_USB_DEBUG_SAVED_DEV = "usb_debug_saved_dev_settings_enabled"
-
-        fun isUsbDebugShieldEnabledSync(context: Context): Boolean {
-            return context.applicationContext
-                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
-                .getBoolean(KEY_USB_DEBUG_SHIELD_ENABLED, false)
-        }
-
-        fun setUsbDebugShieldEnabledSync(context: Context, enabled: Boolean) {
-            context.applicationContext
-                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putBoolean(KEY_USB_DEBUG_SHIELD_ENABLED, enabled)
-                .commit()
-        }
-
-        fun getUsbDebugShieldPackagesSync(context: Context): Set<String> {
-            return context.applicationContext
-                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
-                .getStringSet(KEY_USB_DEBUG_SHIELD_PACKAGES, emptySet())
-                ?.toSet()
-                .orEmpty()
-        }
-
-        fun setUsbDebugShieldPackagesSync(context: Context, packages: Set<String>) {
-            context.applicationContext
-                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putStringSet(KEY_USB_DEBUG_SHIELD_PACKAGES, packages.toSet())
-                .commit()
-        }
-
-        fun isUsbDebugCurrentlyShieldedSync(context: Context): Boolean {
-            return context.applicationContext
-                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
-                .getBoolean(KEY_USB_DEBUG_SHIELD_ACTIVE, false)
-        }
-
-        fun getSavedAdbEnabledSync(context: Context): Int {
-            return context.applicationContext
-                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
-                .getInt(KEY_USB_DEBUG_SAVED_ADB, 0)
-        }
-
-        fun getSavedDevSettingsEnabledSync(context: Context): Int {
-            return context.applicationContext
-                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
-                .getInt(KEY_USB_DEBUG_SAVED_DEV, 0)
-        }
-
-        fun saveUsbDebugShieldSnapshotSync(
-            context: Context,
-            isShielded: Boolean,
-            savedAdb: Int,
-            savedDev: Int
-        ) {
-            context.applicationContext
-                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putBoolean(KEY_USB_DEBUG_SHIELD_ACTIVE, isShielded)
-                .putInt(KEY_USB_DEBUG_SAVED_ADB, savedAdb)
-                .putInt(KEY_USB_DEBUG_SAVED_DEV, savedDev)
-                .commit()
-        }
-
-        fun clearUsbDebugShieldSnapshotSync(context: Context) {
-            context.applicationContext
-                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putBoolean(KEY_USB_DEBUG_SHIELD_ACTIVE, false)
-                .putInt(KEY_USB_DEBUG_SAVED_ADB, 0)
-                .putInt(KEY_USB_DEBUG_SAVED_DEV, 0)
-                .commit()
-        }
-
-        // --- Optional Per-App Force Dark Mode Tracking ---
-        private const val KEY_FORCE_DARK_PER_APP_ENABLED = "force_dark_per_app_enabled"
-        private const val KEY_FORCE_DARK_ACTIVE = "force_dark_active"
-        private const val KEY_FORCE_DARK_SAVED_VALUE = "force_dark_saved_value"
-
-        fun isForceDarkPerAppEnabledSync(context: Context): Boolean {
-            return context.applicationContext
-                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
-                .getBoolean(KEY_FORCE_DARK_PER_APP_ENABLED, false)
-        }
-
-        fun setForceDarkPerAppEnabledSync(context: Context, enabled: Boolean) {
-            context.applicationContext
-                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putBoolean(KEY_FORCE_DARK_PER_APP_ENABLED, enabled)
-                .commit()
-        }
-
-        fun isForceDarkActiveSync(context: Context): Boolean {
-            return context.applicationContext
-                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
-                .getBoolean(KEY_FORCE_DARK_ACTIVE, false)
-        }
-
-        fun getSavedForceDarkValueSync(context: Context): String {
-            return context.applicationContext
-                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
-                .getString(KEY_FORCE_DARK_SAVED_VALUE, "")
-                .orEmpty()
-        }
-
-        fun saveForceDarkSnapshotSync(context: Context, active: Boolean, savedValue: String) {
-            context.applicationContext
-                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putBoolean(KEY_FORCE_DARK_ACTIVE, active)
-                .putString(KEY_FORCE_DARK_SAVED_VALUE, savedValue)
-                .commit()
-        }
-
-        // --- Gemini & Assistant Customization Flags (Direct Boot safe mirrors) ---
+        // --- Gemini Corner Overlay & Translation / Live Subtitle Flags ---
         private const val KEY_CIRCLE_TO_SEARCH = "gemini_circle_to_search"
         private const val KEY_CORNER_SWIPE = "gemini_corner_swipe"
         private const val KEY_CORNER_OVERLAY_BAR = "gemini_corner_overlay_bar"
-        private const val KEY_ASSISTANT_AUTO_REBIND = "gemini_assistant_auto_rebind"
-        private const val KEY_POWER_BUTTON_GEMINI = "gemini_power_button_override"
+        private const val KEY_FLOATING_TRANSLATE_ENABLED = "floating_translate_enabled"
+        private const val KEY_SCREEN_TRANSLATE_ENABLED = "screen_translate_enabled"
+        private const val KEY_LIVE_SUBTITLE_ENABLED = "live_subtitle_enabled"
+        private const val KEY_TRANSLATE_TARGET_LANG = "translate_target_lang"
+        private const val KEY_SUBTITLE_FONT_SIZE_SP = "subtitle_font_size_sp"
+        private const val KEY_SUBTITLE_OPACITY = "subtitle_opacity"
 
         fun isCircleToSearchEnabledSync(context: Context): Boolean =
             context.applicationContext
@@ -489,50 +372,89 @@ class PreferencesRepository(private val context: Context) {
                 .commit()
         }
 
-        fun isAssistantAutoRebindEnabledSync(context: Context): Boolean =
+        fun isFloatingTranslateEnabledSync(context: Context): Boolean =
             context.applicationContext
                 .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
-                .getBoolean(KEY_ASSISTANT_AUTO_REBIND, false)
+                .getBoolean(KEY_FLOATING_TRANSLATE_ENABLED, false)
 
-        fun isAssistantAutoRebindDirectBootSafe(context: Context): Boolean =
-            runCatching {
-                directBootPrefs(context).getBoolean(KEY_ASSISTANT_AUTO_REBIND, false)
-            }.getOrDefault(false)
-
-        fun setAssistantAutoRebindEnabledSync(context: Context, enabled: Boolean) {
-            runCatching {
-                directBootPrefs(context).edit().putBoolean(KEY_ASSISTANT_AUTO_REBIND, enabled).commit()
-            }
+        fun setFloatingTranslateEnabledSync(context: Context, enabled: Boolean) {
             context.applicationContext
                 .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
-                .putBoolean(KEY_ASSISTANT_AUTO_REBIND, enabled)
+                .putBoolean(KEY_FLOATING_TRANSLATE_ENABLED, enabled)
                 .commit()
         }
 
-        fun isPowerButtonGeminiEnabledSync(context: Context): Boolean =
+        fun isScreenTranslateEnabledSync(context: Context): Boolean =
             context.applicationContext
                 .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
-                .getBoolean(KEY_POWER_BUTTON_GEMINI, false)
+                .getBoolean(KEY_SCREEN_TRANSLATE_ENABLED, false)
 
-        fun setPowerButtonGeminiEnabledSync(context: Context, enabled: Boolean) {
-            runCatching {
-                directBootPrefs(context).edit().putBoolean(KEY_POWER_BUTTON_GEMINI, enabled).commit()
-            }
+        fun setScreenTranslateEnabledSync(context: Context, enabled: Boolean) {
             context.applicationContext
                 .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
-                .putBoolean(KEY_POWER_BUTTON_GEMINI, enabled)
+                .putBoolean(KEY_SCREEN_TRANSLATE_ENABLED, enabled)
+                .commit()
+        }
+
+        fun isLiveSubtitleEnabledSync(context: Context): Boolean =
+            context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_LIVE_SUBTITLE_ENABLED, false)
+
+        fun setLiveSubtitleEnabledSync(context: Context, enabled: Boolean) {
+            context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_LIVE_SUBTITLE_ENABLED, enabled)
+                .commit()
+        }
+
+        fun getTranslateTargetLangSync(context: Context): String =
+            context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_TRANSLATE_TARGET_LANG, "vi")
+                .orEmpty()
+                .ifBlank { "vi" }
+
+        fun setTranslateTargetLangSync(context: Context, langCode: String) {
+            context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_TRANSLATE_TARGET_LANG, langCode.ifBlank { "vi" })
+                .commit()
+        }
+
+        fun getSubtitleFontSizeSpSync(context: Context): Float =
+            context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .getFloat(KEY_SUBTITLE_FONT_SIZE_SP, 14f)
+
+        fun setSubtitleFontSizeSpSync(context: Context, sizeSp: Float) {
+            context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putFloat(KEY_SUBTITLE_FONT_SIZE_SP, sizeSp.coerceIn(11f, 22f))
+                .commit()
+        }
+
+        fun getSubtitleOpacitySync(context: Context): Float =
+            context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .getFloat(KEY_SUBTITLE_OPACITY, 0.88f)
+
+        fun setSubtitleOpacitySync(context: Context, opacity: Float) {
+            context.applicationContext
+                .getSharedPreferences(KEEPALIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putFloat(KEY_SUBTITLE_OPACITY, opacity.coerceIn(0.45f, 0.98f))
                 .commit()
         }
 
         fun isAnyBackgroundGuardNeededSync(context: Context): Boolean {
             return isKeepAliveEnabledSync(context) ||
-                isUsbDebugShieldEnabledSync(context) ||
-                isForceDarkPerAppEnabledSync(context) ||
-                isAssistantAutoRebindEnabledSync(context) ||
-                isCornerOverlayBarEnabledSync(context) ||
-                isPowerButtonGeminiEnabledSync(context)
+                isCornerOverlayBarEnabledSync(context)
         }
     }
 }

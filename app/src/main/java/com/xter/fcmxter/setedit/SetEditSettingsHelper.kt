@@ -14,8 +14,6 @@ import com.xter.fcmxter.system.ChineseRomEngine
 import com.xter.fcmxter.system.ChineseRomType
 import com.xter.fcmxter.system.MilletWriteResult
 import com.xter.fcmxter.system.SystemProtectionHelper
-import moe.shizuku.server.IShizukuService
-import rikka.shizuku.Shizuku
 
 object SetEditSettingsHelper {
 
@@ -259,31 +257,6 @@ object SetEditSettingsHelper {
             } finally {
                 isInternalWriteInProgress = false
             }
-
-            if (SystemProtectionHelper.isShizukuGranted()) {
-                try {
-                    val binder = Shizuku.getBinder()
-                    if (binder != null) {
-                        val service = IShizukuService.Stub.asInterface(binder)
-                        val cmd = arrayOf(
-                            "sh",
-                            "-c",
-                            "settings put system $MILLET_KEY \"$expectedValue\" && cmd deviceidle whitelist +com.google.android.gms && cmd deviceidle whitelist +com.google.android.gsf"
-                        )
-                        val process = service?.newProcess(cmd, null, null)
-                        try {
-                            process?.waitForTimeout(2000L, "MILLISECONDS")
-                        } finally {
-                            try {
-                                process?.destroy()
-                            } catch (_: Throwable) {
-                            }
-                        }
-                    }
-                } catch (t: Throwable) {
-                    Log.w(TAG, "Shizuku auto-heal skipped: ${t.javaClass.simpleName}", t)
-                }
-            }
         }
 
         val finalReadBack = readSystemSettingDirect(appContext, MILLET_KEY)
@@ -302,68 +275,5 @@ object SetEditSettingsHelper {
             SystemProtectionHelper.buildMergedMilletWhitelist(null, emptySet())
         }
         return "adb shell settings put system $MILLET_KEY \"$value\""
-    }
-
-    fun runShizukuImmediateWake(context: Context): Boolean {
-        if (PreferencesRepository.isAccessBlockedSync(context)) return false
-        return try {
-            if (!SystemProtectionHelper.isShizukuGranted()) return false
-            val binder = Shizuku.getBinder() ?: return false
-            val service = IShizukuService.Stub.asInterface(binder) ?: return false
-            val current = readSystemSettingDirect(context, MILLET_KEY)
-            val targetValue = SystemProtectionHelper.buildMergedMilletWhitelist(current, emptySet())
-            val cmd = arrayOf(
-                "sh",
-                "-c",
-                "settings put system $MILLET_KEY \"$targetValue\" && cmd deviceidle whitelist +com.google.android.gms && cmd deviceidle whitelist +com.google.android.gsf"
-            )
-            val process = service.newProcess(cmd, null, null) ?: return false
-            try {
-                process.waitForTimeout(2500L, "MILLISECONDS")
-            } finally {
-                try {
-                    process.destroy()
-                } catch (_: Throwable) {
-                }
-            }
-            true
-        } catch (t: Throwable) {
-            Log.w(TAG, "runShizukuImmediateWake failed", t)
-            false
-        }
-    }
-
-    fun openShizukuApp(context: Context): Boolean {
-        val pm = context.packageManager
-        val launchIntent = try {
-            pm.getLaunchIntentForPackage("moe.shizuku.privileged.api")?.apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-        } catch (_: Throwable) {
-            null
-        }
-        if (launchIntent != null && launchIntent.resolveActivity(pm) != null) {
-            val started = runCatching {
-                context.startActivity(launchIntent)
-                true
-            }.getOrDefault(false)
-            if (started) return true
-        }
-        val playIntent = Intent(
-            Intent.ACTION_VIEW,
-            Uri.parse("https://shizuku.rikka.app/")
-        ).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        return try {
-            if (playIntent.resolveActivity(pm) != null) {
-                context.startActivity(playIntent)
-                true
-            } else {
-                false
-            }
-        } catch (_: Throwable) {
-            false
-        }
     }
 }

@@ -90,10 +90,7 @@ fun NotificationCenterSheet(
     onDismiss: () -> Unit
 ) {
     var selectedTab by remember(initialTabIndex) { mutableIntStateOf(initialTabIndex.coerceIn(0, 1)) }
-    var draftText by remember { mutableStateOf("") }
     val messagesListState = rememberLazyListState()
-    val density = LocalDensity.current
-    val imeBottomPx = WindowInsets.ime.getBottom(density)
     val lastMessageId = deviceMessages.lastOrNull()?.id
 
     LaunchedEffect(selectedTab) {
@@ -117,14 +114,6 @@ fun NotificationCenterSheet(
     // Smooth auto-scroll to newest message on send, receive, or switching to private inbox tab
     LaunchedEffect(selectedTab, deviceMessages.size, lastMessageId) {
         if (selectedTab == 1 && deviceMessages.isNotEmpty()) {
-            messagesListState.animateScrollToItem(deviceMessages.lastIndex)
-        }
-    }
-
-    // Debounced auto-scroll when the software keyboard finishes opening so the latest message stays visible
-    LaunchedEffect(selectedTab, imeBottomPx) {
-        if (selectedTab == 1 && imeBottomPx > 0 && deviceMessages.isNotEmpty()) {
-            delay(80L)
             messagesListState.animateScrollToItem(deviceMessages.lastIndex)
         }
     }
@@ -248,17 +237,13 @@ fun NotificationCenterSheet(
                             }
                         }
                     } else {
-                        val canReply = deviceMessages.lastOrNull()?.canReply ?: true
-
                         if (deviceMessages.isEmpty()) {
                             EmptyNotificationPlaceholder(
                                 icon = Icons.Filled.ChatBubbleOutline,
                                 message = strings.notificationsEmptyMine,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .then(
-                                        if (!canReply) Modifier.windowInsetsPadding(bottomInsets) else Modifier
-                                    )
+                                    .windowInsetsPadding(bottomInsets)
                             )
                         } else {
                             LazyColumn(
@@ -266,95 +251,12 @@ fun NotificationCenterSheet(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxWidth()
-                                    .then(
-                                        if (!canReply) Modifier.windowInsetsPadding(bottomInsets) else Modifier
-                                    ),
-                                contentPadding = PaddingValues(bottom = 8.dp),
+                                    .windowInsetsPadding(bottomInsets),
+                                contentPadding = PaddingValues(bottom = 16.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 items(deviceMessages, key = { it.id }) { msg ->
                                     InboxBubble(strings = strings, message = msg)
-                                }
-                            }
-                        }
-
-                        if (canReply) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .windowInsetsPadding(bottomInsets)
-                                    .padding(top = 6.dp, bottom = 6.dp)
-                            ) {
-                                LiquidGlassCard(
-                                    cornerRadius = 22.dp,
-                                    elevated = true,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        OutlinedTextField(
-                                            value = draftText,
-                                            onValueChange = { draftText = it },
-                                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = primaryTextColor),
-                                            placeholder = {
-                                                Text(
-                                                    text = strings.inboxMessageHint,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = placeholderColor
-                                                )
-                                            },
-                                            colors = OutlinedTextFieldDefaults.colors(
-                                                focusedTextColor = primaryTextColor,
-                                                unfocusedTextColor = primaryTextColor,
-                                                cursorColor = palette.accentCyan,
-                                                focusedPlaceholderColor = placeholderColor,
-                                                unfocusedPlaceholderColor = placeholderColor,
-                                                focusedBorderColor = palette.accentCyan,
-                                                unfocusedBorderColor = secondaryTextColor.copy(alpha = 0.35f),
-                                                focusedContainerColor = if (palette.isDark) Color(0x330B132B) else Color(0xB3FFFFFF),
-                                                unfocusedContainerColor = if (palette.isDark) Color(0x260B132B) else Color(0x88FFFFFF)
-                                            ),
-                                            maxLines = 3,
-                                            shape = RoundedCornerShape(16.dp),
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .testTag("inbox_reply_input")
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        IconButton(
-                                            onClick = {
-                                                val clean = draftText.trim()
-                                                if (clean.isNotEmpty() && !isSendingMessage) {
-                                                    onSendDeviceMessage(clean)
-                                                    draftText = ""
-                                                }
-                                            },
-                                            enabled = draftText.isNotBlank() && !isSendingMessage,
-                                            modifier = Modifier
-                                                .size(48.dp)
-                                                .clip(CircleShape)
-                                                .background(palette.accentCyan.copy(alpha = 0.20f))
-                                                .testTag("inbox_reply_send_button")
-                                        ) {
-                                            if (isSendingMessage) {
-                                                CircularProgressIndicator(
-                                                    modifier = Modifier.size(18.dp),
-                                                    strokeWidth = 2.dp,
-                                                    color = palette.accentCyan
-                                                )
-                                            } else {
-                                                Icon(
-                                                    imageVector = Icons.AutoMirrored.Filled.Send,
-                                                    contentDescription = strings.inboxSendButton,
-                                                    tint = palette.accentCyan
-                                                )
-                                            }
-                                        }
-                                    }
                                 }
                             }
                         }

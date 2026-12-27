@@ -121,6 +121,7 @@ fun ProfileScreen(
     isCloudOffline: Boolean,
     unreadNotificationsCount: Int,
     onOpenInbox: () -> Unit,
+    onOpenAdminChat: () -> Unit = {},
     onSignOut: () -> Unit,
     onSaveQrToGallery: () -> Unit,
     onCheckForUpdates: () -> Unit,
@@ -357,6 +358,19 @@ fun ProfileScreen(
                     badgeColor = if (isApproved) palette.statusGreen else palette.statusAmber,
                     onClick = { activeSubPage = ProfileSubPage.ACCOUNT },
                     modifier = Modifier.testTag("profile_hub_account")
+                )
+            }
+
+            item(key = "profile_hub_admin_chat") {
+                ProfileHubRowCard(
+                    icon = Icons.Filled.Forum,
+                    iconTint = palette.accentCyan,
+                    title = strings.profileHubAdminChatTitle,
+                    subtitle = strings.profileHubAdminChatSubtitle,
+                    badgeText = if (unreadNotificationsCount > 0) unreadNotificationsCount.toString() else null,
+                    badgeColor = palette.statusAmber,
+                    onClick = onOpenAdminChat,
+                    modifier = Modifier.testTag("profile_hub_admin_chat")
                 )
             }
 

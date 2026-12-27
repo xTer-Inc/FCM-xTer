@@ -16,7 +16,7 @@ import com.xter.fcmxter.MainActivity
 import com.xter.fcmxter.R
 import com.xter.fcmxter.cloud.ProtectionFreezeManager
 import com.xter.fcmxter.data.PreferencesRepository
-import com.xter.fcmxter.system.ShizukuShellHelper
+import com.xter.fcmxter.system.GeminiAssistantController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -113,29 +113,11 @@ class FcmGuardService : Service() {
                 if (PreferencesRepository.isKeepAliveEnabledSync(appCtx) && !FcmKeepAliveService.isRunning) {
                     FcmKeepAliveService.start(appCtx)
                 }
-                if (PreferencesRepository.isAssistantAutoRebindEnabledSync(appCtx)) {
-                    val current = ShizukuShellHelper.getSetting(appCtx, "secure", "assistant")
-                    if (current.isBlank() || current == "none") {
-                        ShizukuShellHelper.rebindGoogleAssistant(appCtx)
-                    }
-                }
-                if ((PreferencesRepository.isUsbDebugShieldEnabledSync(appCtx) ||
-                        PreferencesRepository.isForceDarkPerAppEnabledSync(appCtx)) &&
-                    !AppHideWatchService.isRunning
-                ) {
-                    AppHideWatchService.start(appCtx)
-                }
                 if (PreferencesRepository.isCornerOverlayBarEnabledSync(appCtx) &&
-                    ShizukuShellHelper.hasOverlayPermission(appCtx) &&
+                    GeminiAssistantController.hasOverlayPermission(appCtx) &&
                     !GeminiOverlayBarService.isRunning
                 ) {
                     GeminiOverlayBarService.start(appCtx)
-                }
-                if (PreferencesRepository.isPowerButtonGeminiEnabledSync(appCtx) &&
-                    ShizukuShellHelper.hasReadLogsPermission(appCtx) &&
-                    !GeminiEventLogService.isRunning
-                ) {
-                    GeminiEventLogService.start(appCtx)
                 }
                 delay(CHECK_INTERVAL_MS)
             }

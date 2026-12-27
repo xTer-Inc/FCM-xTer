@@ -1,6 +1,6 @@
 {
-  "name": "FCM xTer",
-  "description": "Quiet FCM, continuous GPS/Find My Device protection, and built-in SetEdit for Xiaomi HyperOS \u0026 MIUI.",
+  "name": "xTer Flow",
+  "description": "FCM keep-alive protection, built-in SetEdit, and free on-device translation & live subtitles for HyperOS, OriginOS & ColorOS.",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

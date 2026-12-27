@@ -45,6 +45,9 @@ workRuntimeKtx = "2.10.0"
 conscryptAndroid = "2.5.3"
 shizuku = "13.1.5"
 libadbAndroid = "3.1.1"
+mlkitTextRecognition = "16.0.1"
+mlkitLanguageId = "17.0.6"
+mlkitTranslate = "17.0.3"
 
 
 [libraries]
@@ -105,6 +108,9 @@ conscrypt-android = { group = "org.conscrypt", name = "conscrypt-android", versi
 shizuku-api = { group = "dev.rikka.shizuku", name = "api", version.ref = "shizuku" }
 shizuku-provider = { group = "dev.rikka.shizuku", name = "provider", version.ref = "shizuku" }
 libadb-android = { group = "io.github.muntashirakon", name = "libadb-android", version.ref = "libadbAndroid" }
+mlkit-text-recognition = { group = "com.google.mlkit", name = "text-recognition", version.ref = "mlkitTextRecognition" }
+mlkit-language-id = { group = "com.google.mlkit", name = "language-id", version.ref = "mlkitLanguageId" }
+mlkit-translate = { group = "com.google.mlkit", name = "translate", version.ref = "mlkitTranslate" }
 
 
 [plugins]

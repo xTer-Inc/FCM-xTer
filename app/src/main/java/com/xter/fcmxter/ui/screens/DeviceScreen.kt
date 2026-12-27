@@ -82,8 +82,6 @@ import com.xter.fcmxter.ui.components.GlowingPillButton
 import com.xter.fcmxter.ui.components.LiquidGlassButton
 import com.xter.fcmxter.ui.components.LiquidGlassCard
 import com.xter.fcmxter.ui.components.MilletLivePreviewDialog
-import com.xter.fcmxter.ui.components.UsbDebugShieldCard
-import com.xter.fcmxter.ui.components.UsbDebugShieldUiState
 import com.xter.fcmxter.ui.theme.LocalLiquidPalette
 import com.xter.fcmxter.ui.theme.MonoFontFamily
 
@@ -106,13 +104,6 @@ fun DeviceScreen(
     onCopyWhitelist: () -> Unit,
     onRequestWriteSettings: () -> Unit,
     onRequestIgnoreBattery: () -> Unit,
-    usbDebugShieldState: UsbDebugShieldUiState = UsbDebugShieldUiState(),
-    isVietnamese: Boolean = true,
-    onToggleUsbDebugShield: (Boolean) -> Unit = {},
-    onToggleForceDarkPerApp: (Boolean) -> Unit = {},
-    onToggleUsbDebugShieldPackage: (String) -> Unit = {},
-    onOpenUsageAccessSettings: () -> Unit = {},
-    onRestoreUsbDebugShieldNow: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLiquidPalette.current
@@ -478,20 +469,6 @@ fun DeviceScreen(
                 }
             }
 
-            // 6b. Optional Reversible USB Debug Shield Card
-            item(key = "device_usb_debug_shield") {
-                UsbDebugShieldCard(
-                    isVietnamese = isVietnamese,
-                    uiState = usbDebugShieldState,
-                    installedApps = homeState.apps,
-                    onToggleEnabled = onToggleUsbDebugShield,
-                    onToggleForceDark = onToggleForceDarkPerApp,
-                    onTogglePackage = onToggleUsbDebugShieldPackage,
-                    onOpenUsageAccess = onOpenUsageAccessSettings,
-                    onRestoreNow = onRestoreUsbDebugShieldNow
-                )
-            }
-
             // 7. Diagnostic Tools Card (Single authoritative Heartbeat Wake button & shortcuts)
             item(key = "device_tools_card") {
                 LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
@@ -617,7 +594,7 @@ fun DeviceScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "FCM xTer v${BuildConfig.VERSION_NAME}",
+                        text = "xTer Flow v${BuildConfig.VERSION_NAME}",
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.subtleText.copy(alpha = 0.75f),
                         textAlign = TextAlign.Center,

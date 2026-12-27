@@ -1,0 +1,596 @@
+package com.xter.fcmxter.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DashboardCustomize
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Screenshot
+import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.xter.fcmxter.translate.MlKitTranslateEngine
+import com.xter.fcmxter.ui.components.LiquidGlassButton
+import com.xter.fcmxter.ui.components.LiquidGlassCard
+import com.xter.fcmxter.ui.components.LiquidGlassModalDialog
+import com.xter.fcmxter.ui.theme.LocalLiquidPalette
+
+data class ToolUiState(
+    val isFloatingBarRunning: Boolean = false,
+    val isScreenTranslateRunning: Boolean = false,
+    val isLiveSubtitleRunning: Boolean = false,
+    val hasOverlayPermission: Boolean = false,
+    val targetLangCode: String = "vi",
+    val subtitleFontSizeSp: Float = 14f,
+    val subtitleOpacity: Float = 0.88f,
+    val isDownloadingModel: Boolean = false,
+    val modelStatusLabel: String = ""
+)
+
+@Composable
+fun ToolScreen(
+    uiState: ToolUiState,
+    isVietnamese: Boolean = true,
+    onToggleFloatingBar: (Boolean) -> Unit,
+    onStartLiveSubtitle: () -> Unit,
+    onStartScreenTranslate: () -> Unit,
+    onOpenCameraTranslate: () -> Unit,
+    onOpenConversationTranslate: () -> Unit,
+    onSelectTargetLang: (String) -> Unit,
+    onDownloadModels: () -> Unit,
+    onSubtitleFontSizeChange: (Float) -> Unit,
+    onSubtitleOpacityChange: (Float) -> Unit,
+    onPinTranslateTile: () -> Unit,
+    onOpenOverlaySettings: () -> Unit,
+    onOpenVoiceInputSettings: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalLiquidPalette.current
+    var showLangPicker by remember { mutableStateOf(false) }
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val horizontalInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+    val selectedLangLabel = remember(uiState.targetLangCode, isVietnamese) {
+        MlKitTranslateEngine.displayName(uiState.targetLangCode, isVietnamese)
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .windowInsetsPadding(horizontalInsets),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .widthIn(max = 620.dp)
+                .fillMaxSize()
+                .testTag("tool_screen_list"),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 8.dp,
+                bottom = 112.dp + navBarBottom
+            ),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Section 1: Floating Translation & Live Subtitle Bar
+            item(key = "tool_floating_translate") {
+                LiquidGlassCard(
+                    cornerRadius = 24.dp,
+                    elevated = true,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(palette.accentCyan.copy(alpha = 0.16f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Translate,
+                                    contentDescription = "Dịch thuật",
+                                    tint = palette.accentCyan,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Thanh dịch & Phụ đề AI",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "100% miễn phí • ML Kit trên thiết bị",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.statusGreen
+                                )
+                            }
+                            Switch(
+                                checked = uiState.isFloatingBarRunning,
+                                onCheckedChange = onToggleFloatingBar,
+                                modifier = Modifier.testTag("tool_floating_bar_switch")
+                            )
+                        }
+
+                        if (!uiState.hasOverlayPermission) {
+                            LiquidGlassButton(
+                                text = "Cấp quyền Hiển thị trên ứng dụng khác",
+                                onClick = onOpenOverlaySettings,
+                                leadingIcon = Icons.Rounded.OpenInNew,
+                                tintColor = palette.statusAmber,
+                                cornerRadius = 16.dp,
+                                minHeight = 48.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("tool_grant_overlay_button")
+                            )
+                        }
+
+                        // Target Language Picker Row
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(palette.glassFill)
+                                .border(1.dp, palette.glassBorderMid.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                                .clickable { showLangPicker = true }
+                                .defaultMinSize(minHeight = 52.dp)
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                                .testTag("tool_language_picker_row"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Ngôn ngữ dịch",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.subtleText
+                                )
+                                Text(
+                                    text = "Tự nhận diện → $selectedLangLabel",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            Text(
+                                text = "Đổi",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.accentCyan
+                            )
+                        }
+
+                        // 4 Quick-Action Buttons Grid (2x2)
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                ToolQuickActionTile(
+                                    icon = Icons.Rounded.GraphicEq,
+                                    title = "Phụ đề AI",
+                                    subtitle = if (uiState.isLiveSubtitleRunning) "Đang chạy" else "Âm thanh / Mic",
+                                    isActive = uiState.isLiveSubtitleRunning,
+                                    onClick = onStartLiveSubtitle,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("tool_action_live_subtitle")
+                                )
+                                ToolQuickActionTile(
+                                    icon = Icons.Rounded.Screenshot,
+                                    title = "Dịch màn hình",
+                                    subtitle = if (uiState.isScreenTranslateRunning) "Đang chạy" else "Phụ đề trực tiếp",
+                                    isActive = uiState.isScreenTranslateRunning,
+                                    onClick = onStartScreenTranslate,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("tool_action_screen_translate")
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                ToolQuickActionTile(
+                                    icon = Icons.Rounded.CameraAlt,
+                                    title = "Dịch camera",
+                                    subtitle = "Quét chữ trực tiếp",
+                                    isActive = false,
+                                    onClick = onOpenCameraTranslate,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("tool_action_camera_translate")
+                                )
+                                ToolQuickActionTile(
+                                    icon = Icons.Rounded.Forum,
+                                    title = "Hội thoại",
+                                    subtitle = "Dịch 2 chiều",
+                                    isActive = false,
+                                    onClick = onOpenConversationTranslate,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("tool_action_conversation_translate")
+                                )
+                            }
+                        }
+
+                        // Offline Model Status + Quick Settings Tile Pin
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            LiquidGlassButton(
+                                text = if (uiState.isDownloadingModel) "Đang tải…" else "Tải gói offline",
+                                onClick = onDownloadModels,
+                                leadingIcon = Icons.Rounded.Download,
+                                enabled = !uiState.isDownloadingModel,
+                                tintColor = palette.accentCyan,
+                                cornerRadius = 16.dp,
+                                minHeight = 48.dp,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("tool_download_models_button")
+                            )
+                            LiquidGlassButton(
+                                text = "Thêm ô Dịch QS",
+                                onClick = onPinTranslateTile,
+                                leadingIcon = Icons.Rounded.DashboardCustomize,
+                                tintColor = palette.accentCyan,
+                                cornerRadius = 16.dp,
+                                minHeight = 48.dp,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("tool_pin_qs_tile_button")
+                            )
+                        }
+
+                        if (uiState.modelStatusLabel.isNotBlank() || uiState.isDownloadingModel) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (uiState.isDownloadingModel) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                        color = palette.accentCyan
+                                    )
+                                }
+                                Text(
+                                    text = uiState.modelStatusLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.subtleText
+                                )
+                            }
+                        }
+
+                        // Subtitle Appearance Sliders
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(palette.glassFill)
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "Cỡ chữ phụ đề: ${uiState.subtitleFontSizeSp.toInt()} sp",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Slider(
+                                value = uiState.subtitleFontSizeSp,
+                                onValueChange = onSubtitleFontSizeChange,
+                                valueRange = 11f..22f,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text(
+                                text = "Độ đậm nền phụ đề: ${(uiState.subtitleOpacity * 100).toInt()}%",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Slider(
+                                value = uiState.subtitleOpacity,
+                                onValueChange = onSubtitleOpacityChange,
+                                valueRange = 0.45f..0.98f,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+
+                        Text(
+                            text = "Mẹo: Thêm ô \"Dịch phụ đề xTer\" vào Trung tâm điều khiển (Quick Settings) để bật/tắt dịch phụ đề màn hình chỉ với 1 chạm.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.subtleText
+                        )
+                    }
+                }
+            }
+
+            // Section 2: Gemini & Screen Context Card
+            item(key = "tool_gemini_context") {
+                LiquidGlassCard(
+                    cornerRadius = 24.dp,
+                    elevated = true,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color(0xFF8B5CF6).copy(alpha = 0.18f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = "Gemini",
+                                    tint = palette.accentCyan,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Gemini & Bối cảnh màn hình",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Thiết lập cử chỉ vuốt góc mở Gemini trên ROM nội địa",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.subtleText
+                                )
+                            }
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(palette.glassFill)
+                                .border(1.dp, palette.glassBorderMid.copy(alpha = 0.40f), RoundedCornerShape(16.dp))
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            val steps = listOf(
+                                "1. Cài ứng dụng Google & Gemini từ CH Play và đăng nhập tài khoản Google.",
+                                "2. Nhấn nút bên dưới để mở cài đặt Voice Input / Ứng dụng trợ lý số mặc định.",
+                                "3. Chuyển mục Default Digital Assistant app từ \"None\" sang \"Google\".",
+                                "4. Vuốt từ góc dưới trái hoặc phải màn hình hướng vào giữa để gọi Gemini đọc bối cảnh màn hình."
+                            )
+                            steps.forEach { step ->
+                                Text(
+                                    text = step,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    lineHeight = 19.sp
+                                )
+                            }
+                        }
+
+                        LiquidGlassButton(
+                            text = "Mở cài đặt Bối cảnh màn hình (Voice Input / Default Assistant)",
+                            onClick = onOpenVoiceInputSettings,
+                            leadingIcon = Icons.Rounded.OpenInNew,
+                            tintColor = palette.accentCyan,
+                            cornerRadius = 16.dp,
+                            minHeight = 52.dp,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("tool_open_voice_input_settings_button")
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showLangPicker) {
+        LiquidGlassModalDialog(
+            onDismissRequest = { showLangPicker = false }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Chọn ngôn ngữ đích",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    TextButton(
+                        onClick = { showLangPicker = false },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Đóng",
+                            tint = palette.subtleText
+                        )
+                    }
+                }
+                MlKitTranslateEngine.SUPPORTED_LANGUAGES.forEach { option ->
+                    val selected = option.code.equals(uiState.targetLangCode, ignoreCase = true)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(
+                                if (selected) palette.accentCyan.copy(alpha = 0.22f)
+                                else Color.Transparent
+                            )
+                            .clickable {
+                                onSelectTargetLang(option.code)
+                                showLangPicker = false
+                            }
+                            .defaultMinSize(minHeight = 48.dp)
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = if (isVietnamese) option.labelVi else option.labelEn,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        if (selected) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = palette.accentCyan,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolQuickActionTile(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    isActive: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalLiquidPalette.current
+    val borderColor = if (isActive) {
+        palette.statusGreen.copy(alpha = 0.75f)
+    } else {
+        palette.glassBorderMid.copy(alpha = 0.45f)
+    }
+    val bgColor = if (isActive) {
+        palette.statusGreen.copy(alpha = 0.16f)
+    } else {
+        palette.glassFill
+    }
+
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(bgColor)
+            .border(1.dp, borderColor, RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+            .defaultMinSize(minHeight = 86.dp)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background((if (isActive) palette.statusGreen else palette.accentCyan).copy(alpha = 0.18f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = title,
+                tint = if (isActive) palette.statusGreen else palette.accentCyan,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (isActive) palette.statusGreen else palette.subtleText,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}

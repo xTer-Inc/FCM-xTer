@@ -35,8 +35,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import moe.shizuku.server.IShizukuService
-import rikka.shizuku.Shizuku
 import java.net.InetSocketAddress
 import java.util.Locale
 import javax.net.ssl.SSLSocket
@@ -129,15 +127,13 @@ data class FcmWakeResult(
     val errorMessage: String? = null,
     val vpnPulseExecuted: Boolean = false,
     val externalVpnDetected: Boolean = false,
-    val gmsServicesPoked: Int = 0,
-    val shizukuExecuted: Boolean = false
+    val gmsServicesPoked: Int = 0
 )
 
 enum class ReconnectPipelineStage {
     IDLE,
     STAGE_1_VPN_PULSE,
     STAGE_2_GMS_WAKE,
-    STAGE_3_SHIZUKU_WAKE,
     PROBING_MTALK,
     COMPLETED
 }
@@ -150,10 +146,7 @@ data class FcmReconnectLiveStatus(
     val vpnPrepared: Boolean = false,
     val vpnPulseExecuted: Boolean = false,
     val externalVpnActive: Boolean = false,
-    val gmsServicesPoked: Int = 0,
-    val shizukuRunning: Boolean = false,
-    val shizukuGranted: Boolean = false,
-    val shizukuExecuted: Boolean = false
+    val gmsServicesPoked: Int = 0
 )
 
     // Note: helper classes above; SystemProtectionHelper starts below
@@ -680,50 +673,6 @@ object SystemProtectionHelper {
         poked
     }
 
-    fun isShizukuRunning(): Boolean =
-        runCatching { Shizuku.pingBinder() && !Shizuku.isPreV11() }.getOrDefault(false)
-
-    fun isShizukuGranted(): Boolean =
-        runCatching {
-            isShizukuRunning() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
-        }.getOrDefault(false)
-
-    fun requestShizukuPermissionIfRunning(requestCode: Int = 1002): Boolean {
-        return runCatching {
-            if (isShizukuRunning() && Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
-                Shizuku.requestPermission(requestCode)
-                true
-            } else {
-                false
-            }
-        }.getOrDefault(false)
-    }
-
-    /**
-     * Stage 3: Execute privileged ROM-aware GMS/GSF Doze whitelist, AppOps background allow,
-     * standby-bucket active boost, and heartbeat broadcast via Shizuku remote binder.
-     */
-    suspend fun wakeGmsViaShizuku(): Boolean = withContext(Dispatchers.IO) {
-        if (!isShizukuGranted()) return@withContext false
-        runCatching {
-            val binder = Shizuku.getBinder() ?: return@runCatching false
-            val service = IShizukuService.Stub.asInterface(binder) ?: return@runCatching false
-            val romType = ChineseRomEngine.detectRomProfile().romType
-            val script = ChineseRomEngine.buildPrivilegedShizukuWakeScript(romType)
-            val cmd = arrayOf("sh", "-c", script)
-            val process = service.newProcess(cmd, null, null) ?: return@runCatching false
-            try {
-                runCatching { process.waitForTimeout(3000L, "MILLISECONDS") }
-                runCatching { process.inputStream?.close() }
-                runCatching { process.errorStream?.close() }
-                runCatching { process.outputStream?.close() }
-            } finally {
-                runCatching { process.destroy() }
-            }
-            true
-        }.getOrDefault(false)
-    }
-
     fun isExternalVpnActive(context: Context): Boolean =
         FcmNetworkPulseVpnService.isExternalVpnActive(context)
 
@@ -780,12 +729,6 @@ object SystemProtectionHelper {
         val gmsPoked = pokeGmsServices(context)
         val broadcastsSent = wakeFcmNow(context)
 
-        var shizukuExecuted = false
-        if (isShizukuGranted()) {
-            onStageUpdate(ReconnectPipelineStage.STAGE_3_SHIZUKU_WAKE)
-            shizukuExecuted = wakeGmsViaShizuku()
-        }
-
         onStageUpdate(ReconnectPipelineStage.PROBING_MTALK)
         val (networkConnected, mtalkReachable, latencyMs, errorMessage) = checkNetworkAndProbeMtalk(context)
 
@@ -798,8 +741,7 @@ object SystemProtectionHelper {
             errorMessage = errorMessage,
             vpnPulseExecuted = vpnPulseExecuted,
             externalVpnDetected = externalVpn,
-            gmsServicesPoked = gmsPoked,
-            shizukuExecuted = shizukuExecuted
+            gmsServicesPoked = gmsPoked
         )
     }
 

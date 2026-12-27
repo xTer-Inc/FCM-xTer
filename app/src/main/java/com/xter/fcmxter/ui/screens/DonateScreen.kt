@@ -369,7 +369,7 @@ fun DonateSupportCard(
                                 val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                     type = "image/png"
                                     putExtra(Intent.EXTRA_STREAM, qrUri)
-                                    putExtra(Intent.EXTRA_TEXT, "STK: $BANK_ACCOUNT_NO ($BANK_ACCOUNT_NAME - MB Bank)\nNội dung: Ung ho FCM xTer")
+                                    putExtra(Intent.EXTRA_TEXT, "STK: $BANK_ACCOUNT_NO ($BANK_ACCOUNT_NAME - MB Bank)\nNội dung: Ung ho xTer Flow")
                                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                     appOpt.packageName?.let { pkg ->
                                         setPackage(pkg)

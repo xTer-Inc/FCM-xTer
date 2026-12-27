@@ -8,7 +8,7 @@ import android.content.ComponentName
 import android.content.Context
 import com.xter.fcmxter.cloud.ProtectionFreezeManager
 import com.xter.fcmxter.data.PreferencesRepository
-import com.xter.fcmxter.system.ShizukuShellHelper
+import com.xter.fcmxter.system.GeminiAssistantController
 
 /**
  * Periodic JobService that ensures FcmGuardService and enabled assistant/shield
@@ -39,26 +39,11 @@ class FcmGuardJobService : JobService() {
         if (PreferencesRepository.isKeepAliveEnabledSync(appCtx) && !FcmKeepAliveService.isRunning) {
             FcmKeepAliveService.start(appCtx)
         }
-        if (PreferencesRepository.isAssistantAutoRebindEnabledSync(appCtx)) {
-            AssistantRebindJobService.scheduleImmediate(appCtx, 2_000L)
-        }
-        if ((PreferencesRepository.isUsbDebugShieldEnabledSync(appCtx) ||
-                PreferencesRepository.isForceDarkPerAppEnabledSync(appCtx)) &&
-            !AppHideWatchService.isRunning
-        ) {
-            AppHideWatchService.start(appCtx)
-        }
         if (PreferencesRepository.isCornerOverlayBarEnabledSync(appCtx) &&
-            ShizukuShellHelper.hasOverlayPermission(appCtx) &&
+            GeminiAssistantController.hasOverlayPermission(appCtx) &&
             !GeminiOverlayBarService.isRunning
         ) {
             GeminiOverlayBarService.start(appCtx)
-        }
-        if (PreferencesRepository.isPowerButtonGeminiEnabledSync(appCtx) &&
-            ShizukuShellHelper.hasReadLogsPermission(appCtx) &&
-            !GeminiEventLogService.isRunning
-        ) {
-            GeminiEventLogService.start(appCtx)
         }
         return false
     }

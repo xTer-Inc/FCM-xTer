@@ -60,8 +60,11 @@ import com.xter.fcmxter.cloud.CloudConfigParser
 import com.xter.fcmxter.cloud.DeviceSpecsCollector
 import com.xter.fcmxter.cloud.FirebaseCloudRepository
 import com.xter.fcmxter.service.FcmNetworkPulseVpnService
+import com.xter.fcmxter.service.LiveSubtitleService
+import com.xter.fcmxter.service.ScreenTranslateService
 import com.xter.fcmxter.ui.FcmZeroViewModel
 import com.xter.fcmxter.ui.MainTab
+import com.xter.fcmxter.ui.ScreenCapturePermissionActivity
 import com.xter.fcmxter.ui.components.ForceUpdateDialog
 import com.xter.fcmxter.ui.components.LanguagePickerDialog
 import com.xter.fcmxter.ui.components.LiquidGlassBottomBar
@@ -74,12 +77,15 @@ import com.xter.fcmxter.ui.AppLanguage
 import com.xter.fcmxter.ui.getAppStrings
 import com.xter.fcmxter.ui.resolveLanguage
 import com.xter.fcmxter.ui.screens.AccessBlockedScreen
+import com.xter.fcmxter.ui.screens.AdminChatScreen
 import com.xter.fcmxter.ui.screens.AuthScreen
+import com.xter.fcmxter.ui.screens.CameraTranslateScreen
+import com.xter.fcmxter.ui.screens.ConversationTranslateScreen
 import com.xter.fcmxter.ui.screens.DeviceScreen
-import com.xter.fcmxter.ui.screens.GeminiScreen
 import com.xter.fcmxter.ui.screens.HomeScreen
 import com.xter.fcmxter.ui.screens.ProfileScreen
 import com.xter.fcmxter.ui.screens.SetEditScreen
+import com.xter.fcmxter.ui.screens.ToolScreen
 import com.xter.fcmxter.data.PreferencesRepository
 import com.xter.fcmxter.notification.LocalAlertNotifier
 import com.xter.fcmxter.ui.theme.FCMZeroTheme
@@ -91,14 +97,22 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
+    companion object {
+        const val EXTRA_OPEN_TOOL_TAB = "extra_open_tool_tab"
+        const val EXTRA_OPEN_CAMERA_TRANSLATE = "extra_open_camera_translate"
+        const val EXTRA_OPEN_CONVERSATION_TRANSLATE = "extra_open_conversation_translate"
+    }
+
     private val viewModel: FcmZeroViewModel by viewModels()
     private val pendingNotificationAction = MutableStateFlow<String?>(null)
+    private val pendingToolIntent = MutableStateFlow<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         FirebaseCloudRepository.ensureFirebaseInitialized(applicationContext)
         LocalAlertNotifier.ensureChannel(applicationContext)
         captureNotificationAction(intent)
+        captureToolIntent(intent)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(
                 android.graphics.Color.TRANSPARENT,
@@ -120,7 +134,9 @@ class MainActivity : ComponentActivity() {
             FcmZeroApp(
                 viewModel = viewModel,
                 pendingNotificationActionFlow = pendingNotificationAction.asStateFlow(),
-                onNotificationActionConsumed = { pendingNotificationAction.value = null }
+                onNotificationActionConsumed = { pendingNotificationAction.value = null },
+                pendingToolIntentFlow = pendingToolIntent.asStateFlow(),
+                onToolIntentConsumed = { pendingToolIntent.value = null }
             )
         }
     }
@@ -129,6 +145,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         captureNotificationAction(intent)
+        captureToolIntent(intent)
     }
 
     private fun captureNotificationAction(intent: Intent?) {
@@ -136,6 +153,24 @@ class MainActivity : ComponentActivity() {
         if (!action.isNullOrBlank()) {
             pendingNotificationAction.value = action
             intent.removeExtra(LocalAlertNotifier.EXTRA_NOTIFICATION_ACTION)
+        }
+    }
+
+    private fun captureToolIntent(intent: Intent?) {
+        if (intent == null) return
+        when {
+            intent.getBooleanExtra(EXTRA_OPEN_CAMERA_TRANSLATE, false) -> {
+                pendingToolIntent.value = EXTRA_OPEN_CAMERA_TRANSLATE
+                intent.removeExtra(EXTRA_OPEN_CAMERA_TRANSLATE)
+            }
+            intent.getBooleanExtra(EXTRA_OPEN_CONVERSATION_TRANSLATE, false) -> {
+                pendingToolIntent.value = EXTRA_OPEN_CONVERSATION_TRANSLATE
+                intent.removeExtra(EXTRA_OPEN_CONVERSATION_TRANSLATE)
+            }
+            intent.getBooleanExtra(EXTRA_OPEN_TOOL_TAB, false) -> {
+                pendingToolIntent.value = EXTRA_OPEN_TOOL_TAB
+                intent.removeExtra(EXTRA_OPEN_TOOL_TAB)
+            }
         }
     }
 
@@ -149,7 +184,9 @@ class MainActivity : ComponentActivity() {
 fun FcmZeroApp(
     viewModel: FcmZeroViewModel,
     pendingNotificationActionFlow: StateFlow<String?> = MutableStateFlow(null),
-    onNotificationActionConsumed: () -> Unit = {}
+    onNotificationActionConsumed: () -> Unit = {},
+    pendingToolIntentFlow: StateFlow<String?> = MutableStateFlow(null),
+    onToolIntentConsumed: () -> Unit = {}
 ) {
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
     val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
@@ -164,8 +201,7 @@ fun FcmZeroApp(
     val diagnosticAdbCommand by viewModel.showDiagnosticSheet.collectAsStateWithLifecycle()
     val cloudGate by viewModel.cloudGateState.collectAsStateWithLifecycle()
     val hardwareSpecs by viewModel.hardwareSpecs.collectAsStateWithLifecycle()
-    val usbDebugShieldState by viewModel.usbDebugShieldState.collectAsStateWithLifecycle()
-    val geminiHubState by viewModel.geminiHubState.collectAsStateWithLifecycle()
+    val toolState by viewModel.toolState.collectAsStateWithLifecycle()
 
     val currentLang = remember(prefs.appLanguage) { resolveLanguage(prefs.appLanguage) }
     val strings = remember(currentLang) { getAppStrings(currentLang) }
@@ -176,9 +212,13 @@ fun FcmZeroApp(
     var showLanguagePicker by remember { mutableStateOf(false) }
     var showNotificationsSheet by remember { mutableStateOf(false) }
     var notificationsInitialTab by remember { mutableIntStateOf(0) }
+    var showCameraTranslate by remember { mutableStateOf(false) }
+    var showConversationTranslate by remember { mutableStateOf(false) }
+    var showAdminChat by remember { mutableStateOf(false) }
     var locationRequestedThisSession by remember { mutableStateOf(false) }
     var notificationPermissionRequestedThisSession by remember { mutableStateOf(false) }
     val pendingNotificationAction by pendingNotificationActionFlow.collectAsStateWithLifecycle()
+    val pendingToolIntent by pendingToolIntentFlow.collectAsStateWithLifecycle()
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -413,7 +453,34 @@ fun FcmZeroApp(
         onNotificationActionConsumed()
     }
 
-    BackHandler(enabled = isMainAppUnlocked && currentTab != MainTab.Home && !showNotificationsSheet) {
+    LaunchedEffect(pendingToolIntent, isMainAppUnlocked) {
+        val toolAction = pendingToolIntent ?: return@LaunchedEffect
+        if (!isMainAppUnlocked) return@LaunchedEffect
+        viewModel.selectTab(MainTab.Tool)
+        when (toolAction) {
+            MainActivity.EXTRA_OPEN_CAMERA_TRANSLATE -> showCameraTranslate = true
+            MainActivity.EXTRA_OPEN_CONVERSATION_TRANSLATE -> showConversationTranslate = true
+        }
+        onToolIntentConsumed()
+    }
+
+    LaunchedEffect(isMainAppUnlocked) {
+        if (!isMainAppUnlocked) {
+            showCameraTranslate = false
+            showConversationTranslate = false
+            showAdminChat = false
+            showNotificationsSheet = false
+        }
+    }
+
+    BackHandler(
+        enabled = isMainAppUnlocked &&
+            currentTab != MainTab.Home &&
+            !showNotificationsSheet &&
+            !showCameraTranslate &&
+            !showConversationTranslate &&
+            !showAdminChat
+    ) {
         viewModel.selectTab(MainTab.Home)
     }
 
@@ -528,33 +595,45 @@ fun FcmZeroApp(
                                                     onRefresh = viewModel::loadSettingsForCurrentTable,
                                                     onRequestWriteSettings = viewModel::openManageWriteSettings
                                                 )
-                                                MainTab.Gemini -> GeminiScreen(
+                                                MainTab.Tool -> ToolScreen(
+                                                    uiState = toolState,
                                                     isVietnamese = currentLang == AppLanguage.VI,
-                                                    romProfile = snapshot.romProfile,
-                                                    uiState = geminiHubState,
-                                                    onToggleCircleToSearch = viewModel::toggleCircleToSearch,
-                                                    onTriggerCircleToSearch = viewModel::triggerCircleToSearchNow,
-                                                    onToggleCornerSwipe = viewModel::toggleCornerSwipe,
-                                                    onToggleCornerOverlayBar = viewModel::toggleCornerOverlayBar,
-                                                    onOpenOverlayPermission = viewModel::openOverlayPermissionSettings,
-                                                    onOpenOemGestureSettings = viewModel::openOemGestureSettings,
-                                                    onRunAssistantRebindNow = viewModel::runAssistantRebindNow,
-                                                    onToggleAssistantAutoRebind = viewModel::toggleAssistantAutoRebind,
-                                                    onOpenVoiceInputSettings = viewModel::openVoiceInputSettings,
-                                                    onTogglePowerButtonOverride = viewModel::togglePowerButtonOverride,
-                                                    onOpenPowerButtonSettings = viewModel::openOemPowerButtonSettings,
-                                                    onAddGeminiTile = viewModel::requestAddGeminiTile,
-                                                    onAddCircleTile = viewModel::requestAddCircleTile,
-                                                    onAddKeepAliveTile = viewModel::requestAddKeepAliveTile,
-                                                    onRequestShizukuPermission = viewModel::requestShizukuPermission,
-                                                    onGrantAllPermissionsViaShizuku = viewModel::grantAllPermissionsViaShizuku,
-                                                    onOpenShizukuApp = viewModel::openShizukuApp,
-                                                    onOpenDeviceShieldTab = { viewModel.selectTab(MainTab.Device) },
-                                                    onShowMessage = { msg ->
-                                                        coroutineScope.launch {
-                                                            snackbarHostState.showSnackbar(msg)
+                                                    onToggleFloatingBar = viewModel::toggleFloatingTranslate,
+                                                    onStartLiveSubtitle = {
+                                                        if (LiveSubtitleService.isRunning) {
+                                                            LiveSubtitleService.stop(context)
+                                                            viewModel.refreshToolState()
+                                                        } else {
+                                                            context.startActivity(
+                                                                ScreenCapturePermissionActivity.createIntent(
+                                                                    context,
+                                                                    ScreenCapturePermissionActivity.MODE_LIVE_SUBTITLE
+                                                                )
+                                                            )
                                                         }
-                                                    }
+                                                    },
+                                                    onStartScreenTranslate = {
+                                                        if (ScreenTranslateService.isRunning) {
+                                                            ScreenTranslateService.stop(context)
+                                                            viewModel.refreshToolState()
+                                                        } else {
+                                                            context.startActivity(
+                                                                ScreenCapturePermissionActivity.createIntent(
+                                                                    context,
+                                                                    ScreenCapturePermissionActivity.MODE_SCREEN_TRANSLATE
+                                                                )
+                                                            )
+                                                        }
+                                                    },
+                                                    onOpenCameraTranslate = { showCameraTranslate = true },
+                                                    onOpenConversationTranslate = { showConversationTranslate = true },
+                                                    onSelectTargetLang = viewModel::selectTranslateTargetLang,
+                                                    onDownloadModels = viewModel::downloadTranslateModels,
+                                                    onSubtitleFontSizeChange = viewModel::setSubtitleFontSize,
+                                                    onSubtitleOpacityChange = viewModel::setSubtitleOpacity,
+                                                    onPinTranslateTile = viewModel::requestAddTranslateTile,
+                                                    onOpenOverlaySettings = viewModel::openOverlayPermissionSettings,
+                                                    onOpenVoiceInputSettings = viewModel::openVoiceInputSettings
                                                 )
                                                 MainTab.Device -> DeviceScreen(
                                                     strings = strings,
@@ -573,14 +652,7 @@ fun FcmZeroApp(
                                                     onOpenGmsBatterySettings = viewModel::openGmsBatterySettings,
                                                     onCopyWhitelist = viewModel::copyMilletWhitelistToClipboard,
                                                     onRequestWriteSettings = viewModel::openManageWriteSettings,
-                                                    onRequestIgnoreBattery = viewModel::requestIgnoreBatteryOptimizations,
-                                                    usbDebugShieldState = usbDebugShieldState,
-                                                    isVietnamese = currentLang == AppLanguage.VI,
-                                                    onToggleUsbDebugShield = viewModel::toggleUsbDebugShield,
-                                                    onToggleForceDarkPerApp = viewModel::toggleForceDarkPerApp,
-                                                    onToggleUsbDebugShieldPackage = viewModel::toggleUsbDebugShieldPackage,
-                                                    onOpenUsageAccessSettings = viewModel::openUsageAccessSettings,
-                                                    onRestoreUsbDebugShieldNow = viewModel::restoreUsbDebugShieldNow
+                                                    onRequestIgnoreBattery = viewModel::requestIgnoreBatteryOptimizations
                                                 )
                                                 MainTab.Profile -> ProfileScreen(
                                                     strings = strings,
@@ -594,6 +666,9 @@ fun FcmZeroApp(
                                                     onOpenInbox = {
                                                         notificationsInitialTab = 1
                                                         showNotificationsSheet = true
+                                                    },
+                                                    onOpenAdminChat = {
+                                                        showAdminChat = true
                                                     },
                                                     onSignOut = { viewModel.signOutCloud(context) },
                                                     onSaveQrToGallery = viewModel::saveDonateQrToGallery,
@@ -690,12 +765,35 @@ fun FcmZeroApp(
                 onDismiss = { showNotificationsSheet = false }
             )
         }
+        if (showAdminChat) {
+            AdminChatScreen(
+                strings = strings,
+                deviceMessages = cloudGate.deviceMessages,
+                isSendingMessage = cloudGate.isSendingInboxMessage,
+                isDarkTheme = prefs.isDarkTheme,
+                onMarkDeviceMessagesRead = viewModel::markDeviceMessagesRead,
+                onSendDeviceMessage = viewModel::sendDeviceMessage,
+                onBack = { showAdminChat = false }
+            )
+        }
+        if (showCameraTranslate) {
+            CameraTranslateScreen(
+                targetLangCode = toolState.targetLangCode,
+                isVietnamese = currentLang == AppLanguage.VI,
+                onBack = { showCameraTranslate = false }
+            )
+        }
+        if (showConversationTranslate) {
+            ConversationTranslateScreen(
+                defaultTargetLang = toolState.targetLangCode,
+                isVietnamese = currentLang == AppLanguage.VI,
+                onBack = { showConversationTranslate = false }
+            )
+        }
         diagnosticAdbCommand?.let { adbCmd ->
             MilletDiagnosticBottomSheet(
                 strings = strings,
                 adbCommand = adbCmd,
-                onRunViaShizuku = viewModel::runMilletViaShizuku,
-                onOpenShizukuApp = viewModel::openShizukuApp,
                 onCopyAdbCommand = viewModel::copyAdbCommandToClipboard,
                 onDismiss = viewModel::dismissDiagnosticSheet
             )

@@ -18,11 +18,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -47,8 +44,6 @@ import com.xter.fcmxter.ui.theme.MonoFontFamily
 fun MilletDiagnosticBottomSheet(
     strings: AppStrings,
     adbCommand: String,
-    onRunViaShizuku: () -> Unit,
-    onOpenShizukuApp: () -> Unit,
     onCopyAdbCommand: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -111,41 +106,6 @@ fun MilletDiagnosticBottomSheet(
                     color = palette.accentCyan,
                     modifier = Modifier.testTag("diagnostic_adb_command_text")
                 )
-            }
-
-            Button(
-                onClick = onRunViaShizuku,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("diagnostic_run_shizuku_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Bolt,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(strings.diagnosticRunShizukuButton)
-            }
-
-            OutlinedButton(
-                onClick = onOpenShizukuApp,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("diagnostic_open_shizuku_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.OpenInNew,
-                    contentDescription = null,
-                    tint = palette.accentCyan,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(strings.diagnosticOpenShizukuButton, color = palette.accentCyan)
             }
 
             OutlinedButton(

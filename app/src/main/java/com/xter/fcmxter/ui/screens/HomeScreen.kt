@@ -73,7 +73,7 @@ fun HomeScreen(
             contentPadding = PaddingValues(top = 8.dp, bottom = 112.dp + navBottom),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 1. Short Introduction about FCM xTer
+            // 1. Short Introduction about xTer Flow
             item(key = "home_intro_card") {
                 LiquidGlassCard(
                     elevated = true,

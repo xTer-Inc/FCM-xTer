@@ -115,7 +115,7 @@ class FcmNetworkPulseVpnService : VpnService() {
                 closeTunQuietly()
                 pulseActive.set(true)
                 val builder = Builder()
-                    .setSession("FCM xTer Network Pulse")
+                    .setSession("xTer Flow Network Pulse")
                     .addAddress(LOCAL_TUN_IP, LOCAL_TUN_PREFIX)
                     .setMtu(LOCAL_TUN_MTU)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

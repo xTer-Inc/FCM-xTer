@@ -85,7 +85,6 @@ class AccessFreezeRobolectricTest {
         assertFalse(milletRes.writeSucceeded)
 
         assertFalse(SetEditSettingsHelper.putSystemSettingDirect(context, "screen_off_timeout", "60000"))
-        assertFalse(SetEditSettingsHelper.runShizukuImmediateWake(context))
         assertFalse(SetEditRepository.putSetting(context, SettingTable.SYSTEM, "screen_off_timeout", "60000"))
         assertFalse(SetEditRepository.deleteSetting(context, SettingTable.SYSTEM, "screen_off_timeout"))
 

@@ -51,6 +51,7 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.rounded.Build
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -531,7 +532,7 @@ fun LiquidGlassBottomBar(
         listOf(
             MainTab.Home,
             MainTab.SetEdit,
-            MainTab.Gemini,
+            MainTab.Tool,
             MainTab.Device,
             MainTab.Profile
         )
@@ -817,10 +818,10 @@ fun LiquidGlassBottomBar(
                                 strings.tabSetEdit,
                                 "nav_tab_setedit"
                             )
-                            MainTab.Gemini -> Triple(
-                                null,
-                                "Gemini",
-                                "nav_tab_gemini"
+                            MainTab.Tool -> Triple(
+                                Icons.Rounded.Build,
+                                strings.tabTool,
+                                "nav_tab_tool"
                             )
                             MainTab.Device -> Triple(
                                 if (isPreviewHighlighted) Icons.Filled.Security else Icons.Outlined.Security,
@@ -863,18 +864,11 @@ fun LiquidGlassBottomBar(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            if (tab == MainTab.Gemini) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.ic_gemini),
-                                    contentDescription = label,
-                                    tint = if (isPreviewHighlighted) palette.accentCyan else contentColor,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            } else if (icon != null) {
+                            if (icon != null) {
                                 Icon(
                                     imageVector = icon,
                                     contentDescription = label,
-                                    tint = contentColor,
+                                    tint = if (tab == MainTab.Tool && isPreviewHighlighted) palette.accentCyan else contentColor,
                                     modifier = Modifier.size(21.dp)
                                 )
                             }
@@ -884,7 +878,7 @@ fun LiquidGlassBottomBar(
                                 fontSize = 10.sp,
                                 lineHeight = 12.sp,
                                 fontWeight = if (isPreviewHighlighted) FontWeight.Bold else FontWeight.Medium,
-                                color = if (tab == MainTab.Gemini && isPreviewHighlighted) palette.accentCyan else contentColor,
+                                color = if (tab == MainTab.Tool && isPreviewHighlighted) palette.accentCyan else contentColor,
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis

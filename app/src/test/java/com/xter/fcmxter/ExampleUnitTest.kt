@@ -186,7 +186,7 @@ class ExampleUnitTest {
 
         for (lang in languages) {
             val strings = getAppStrings(lang)
-            assertEquals("FCM xTer", strings.appTitle)
+            assertEquals("xTer Flow", strings.appTitle)
             assertEquals("© 2026 xTer", strings.copyrightFooter)
             assertNotNull(strings.tabHome)
             assertNotNull(strings.tabSetEdit)
@@ -199,8 +199,8 @@ class ExampleUnitTest {
 
         val en = getAppStrings(AppLanguage.EN)
         val vi = getAppStrings(AppLanguage.VI)
-        assertEquals("Fix China ROM Notifications", en.appSubtitle)
-        assertEquals("Fix thông báo ROM China", vi.appSubtitle)
+        assertEquals("FCM Keep-Alive & AI Translate", en.appSubtitle)
+        assertEquals("FCM Keep-Alive & Dịch thuật AI", vi.appSubtitle)
         assertEquals("SetEdit", en.tabSetEdit)
         assertEquals("SetEdit", vi.tabSetEdit)
         assertTrue(en.fcmDiagnosticsCardTitle.contains("FCM"))
@@ -277,12 +277,6 @@ class ExampleUnitTest {
         assertEquals(ChineseRomType.COLOROS_REALME, colorOs.romType)
         assertFalse(colorOs.usesMilletTable)
         assertTrue(colorOs.oemDisplayName.contains("Realme"))
-
-        val hyperOsScript = ChineseRomEngine.buildPrivilegedShizukuWakeScript(ChineseRomType.HYPEROS_MIUI)
-        assertTrue(hyperOsScript.contains("cmd deviceidle whitelist +com.google.android.gms"))
-        assertTrue(hyperOsScript.contains("cmd deviceidle whitelist +com.xiaomi.location.fused"))
-        assertTrue(hyperOsScript.contains("RUN_ANY_IN_BACKGROUND allow"))
-        assertTrue(hyperOsScript.contains("am set-standby-bucket com.google.android.gms active"))
     }
 
     @Test
@@ -423,7 +417,7 @@ class ExampleUnitTest {
 
         val viStrings = getAppStrings(AppLanguage.VI)
         assertEquals(
-            "Thiết bị này (ID: abc123def456) đã bị Admin cấm và đóng băng mọi tính năng fix thông báo.",
+            "Các chức năng của ứng dụng đã dừng hoạt động và không thể sử dụng. Vui lòng chờ Admin phê duyệt lại tài khoản của bạn.",
             viStrings.gateBannedMessageWithId("abc123def456")
         )
     }

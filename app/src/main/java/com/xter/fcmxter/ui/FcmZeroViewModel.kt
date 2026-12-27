@@ -26,17 +26,15 @@ import com.xter.fcmxter.cloud.ProtectionFreezeManager
 import com.xter.fcmxter.data.PreferencesRepository
 import com.xter.fcmxter.data.UserPreferences
 import com.xter.fcmxter.notification.LocalAlertNotifier
-import com.xter.fcmxter.service.AppHideWatchService
-import com.xter.fcmxter.service.AssistantRebindJobService
-import com.xter.fcmxter.service.CircleToSearchTileService
 import com.xter.fcmxter.service.FcmGuardJobService
 import com.xter.fcmxter.service.FcmGuardService
 import com.xter.fcmxter.service.FcmKeepAliveService
 import com.xter.fcmxter.service.FcmNetworkPulseVpnService
-import com.xter.fcmxter.service.GeminiEventLogService
-import com.xter.fcmxter.service.GeminiOverlayBarService
-import com.xter.fcmxter.service.GeminiShortcutTileService
+import com.xter.fcmxter.service.FloatingTranslateService
 import com.xter.fcmxter.service.KeepAliveTileService
+import com.xter.fcmxter.service.LiveSubtitleService
+import com.xter.fcmxter.service.ScreenTranslateService
+import com.xter.fcmxter.service.SubtitleTranslateTileService
 import com.xter.fcmxter.service.WatchdogJobService
 import com.xter.fcmxter.setedit.SetEditRepository
 import com.xter.fcmxter.setedit.SetEditSettingsHelper
@@ -52,12 +50,10 @@ import com.xter.fcmxter.system.GeminiAssistantController
 import com.xter.fcmxter.system.GmsDiagnosticStatus
 import com.xter.fcmxter.system.InstalledAppInfo
 import com.xter.fcmxter.system.ReconnectPipelineStage
-import com.xter.fcmxter.system.ShizukuShellHelper
 import com.xter.fcmxter.system.SystemProtectionHelper
-import com.xter.fcmxter.system.UsbDebugShieldManager
 import com.xter.fcmxter.system.VietnamRegionDetector
-import com.xter.fcmxter.ui.components.UsbDebugShieldUiState
-import com.xter.fcmxter.ui.screens.GeminiHubUiState
+import com.xter.fcmxter.translate.MlKitTranslateEngine
+import com.xter.fcmxter.ui.screens.ToolUiState
 import com.xter.fcmxter.update.GitHubReleaseInfo
 import com.xter.fcmxter.update.GitHubUpdateManager
 import com.xter.fcmxter.update.OtaUpdateState
@@ -76,7 +72,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class MainTab {
-    Home, SetEdit, Gemini, Device, Profile
+    Home, SetEdit, Tool, Device, Profile
 }
 
 data class HomeUiState(
@@ -155,46 +151,24 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
     private val _reconnectStatus = MutableStateFlow(
         FcmReconnectLiveStatus(
             vpnPrepared = false,
-            externalVpnActive = SystemProtectionHelper.isExternalVpnActive(application),
-            shizukuRunning = SystemProtectionHelper.isShizukuRunning(),
-            shizukuGranted = SystemProtectionHelper.isShizukuGranted()
+            externalVpnActive = SystemProtectionHelper.isExternalVpnActive(application)
         )
     )
     val reconnectStatus: StateFlow<FcmReconnectLiveStatus> = _reconnectStatus.asStateFlow()
 
-    private val _usbDebugShieldState = MutableStateFlow(
-        UsbDebugShieldUiState(
-            enabled = PreferencesRepository.isUsbDebugShieldEnabledSync(application),
-            forceDarkEnabled = PreferencesRepository.isForceDarkPerAppEnabledSync(application),
-            forceDarkActive = PreferencesRepository.isForceDarkActiveSync(application),
-            selectedPackages = PreferencesRepository.getUsbDebugShieldPackagesSync(application),
-            usageStatsGranted = UsbDebugShieldManager.hasUsageStatsPermission(application),
-            writeSecureGranted = UsbDebugShieldManager.hasWriteSecureSettings(application),
-            shizukuGranted = SystemProtectionHelper.isShizukuGranted(),
-            isCurrentlyShielded = PreferencesRepository.isUsbDebugCurrentlyShieldedSync(application)
+    private val _toolState = MutableStateFlow(
+        ToolUiState(
+            isFloatingBarRunning = FloatingTranslateService.isRunning ||
+                PreferencesRepository.isFloatingTranslateEnabledSync(application),
+            isScreenTranslateRunning = ScreenTranslateService.isRunning,
+            isLiveSubtitleRunning = LiveSubtitleService.isRunning,
+            hasOverlayPermission = GeminiAssistantController.hasOverlayPermission(application),
+            targetLangCode = PreferencesRepository.getTranslateTargetLangSync(application),
+            subtitleFontSizeSp = PreferencesRepository.getSubtitleFontSizeSpSync(application),
+            subtitleOpacity = PreferencesRepository.getSubtitleOpacitySync(application)
         )
     )
-    val usbDebugShieldState: StateFlow<UsbDebugShieldUiState> = _usbDebugShieldState.asStateFlow()
-
-    private val _geminiHubState = MutableStateFlow(
-        GeminiHubUiState(
-            circleToSearchEnabled = PreferencesRepository.isCircleToSearchEnabledSync(application),
-            cornerSwipeEnabled = PreferencesRepository.isCornerSwipeEnabledSync(application),
-            cornerOverlayBarEnabled = PreferencesRepository.isCornerOverlayBarEnabledSync(application),
-            cornerOverlayBarRunning = GeminiOverlayBarService.isRunning,
-            assistantAutoRebindEnabled = PreferencesRepository.isAssistantAutoRebindEnabledSync(application),
-            currentAssistantValue = "none",
-            powerButtonOverrideEnabled = PreferencesRepository.isPowerButtonGeminiEnabledSync(application),
-            eventLogServiceRunning = GeminiEventLogService.isRunning,
-            shizukuRunning = ShizukuShellHelper.isShizukuRunning(),
-            shizukuGranted = ShizukuShellHelper.isShizukuGranted(),
-            writeSecureGranted = SystemProtectionHelper.hasWriteSecureSettings(application),
-            readLogsGranted = ShizukuShellHelper.hasReadLogsPermission(application),
-            overlayGranted = ShizukuShellHelper.hasOverlayPermission(application),
-            usageStatsGranted = UsbDebugShieldManager.hasUsageStatsPermission(application)
-        )
-    )
-    val geminiHubState: StateFlow<GeminiHubUiState> = _geminiHubState.asStateFlow()
+    val toolState: StateFlow<ToolUiState> = _toolState.asStateFlow()
 
     private val _events = MutableSharedFlow<String>()
     val events: SharedFlow<String> = _events.asSharedFlow()
@@ -276,8 +250,6 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
             return
         }
         val persisted = PreferencesRepository.isKeepAliveEnabledSync(app)
-        val shieldEnabled = PreferencesRepository.isUsbDebugShieldEnabledSync(app) ||
-            PreferencesRepository.isForceDarkPerAppEnabledSync(app)
         val guardNeeded = PreferencesRepository.isAnyBackgroundGuardNeededSync(app)
         if (persisted) {
             WatchdogJobService.schedule(app)
@@ -291,20 +263,11 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
                 FcmGuardService.start(app)
             }
         }
-        if (shieldEnabled && !AppHideWatchService.isRunning) {
-            AppHideWatchService.start(app)
-        }
-        if (PreferencesRepository.isCornerOverlayBarEnabledSync(app) &&
-            ShizukuShellHelper.hasOverlayPermission(app) &&
-            !GeminiOverlayBarService.isRunning
+        if (PreferencesRepository.isFloatingTranslateEnabledSync(app) &&
+            GeminiAssistantController.hasOverlayPermission(app) &&
+            !FloatingTranslateService.isRunning
         ) {
-            GeminiOverlayBarService.start(app)
-        }
-        if (PreferencesRepository.isPowerButtonGeminiEnabledSync(app) &&
-            ShizukuShellHelper.hasReadLogsPermission(app) &&
-            !GeminiEventLogService.isRunning
-        ) {
-            GeminiEventLogService.start(app)
+            FloatingTranslateService.start(app)
         }
     }
 
@@ -521,6 +484,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
                     _reconnectStatus.update { it.copy(isRunning = false) }
                     refreshSnapshot()
                 } else if (prevStatus != AccessGateStatus.APPROVED && liveResult.checkedFromNetwork) {
+                    ProtectionFreezeManager.refreshQuickSettingsTiles(app)
                     ensureKeepAliveServiceSynced(app)
                     autoMergeMilletIfPermitted()
                     refreshSnapshot()
@@ -849,15 +813,15 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
             val targetUrl = cfg.resolveDownloadUrl(BuildConfig.FLAVOR)
             val verName = cfg.latestVersionName.ifBlank { cfg.latestVersionCode.toString() }
             val expectedApkName = if (BuildConfig.FLAVOR.equals("android14", ignoreCase = true)) {
-                "FCM-xTer-v$verName-android14-compat.apk"
+                "xTer-Flow-v$verName-android14-compat.apk"
             } else {
-                "FCM-xTer-v$verName.apk"
+                "xTer-Flow-v$verName.apk"
             }
             val releaseForDownload = if (targetUrl.endsWith(".apk", ignoreCase = true)) {
                 GitHubReleaseInfo(
                     tagName = "v$verName",
                     normalizedVersion = verName.removePrefix("v"),
-                    releaseName = "FCM xTer v$verName",
+                    releaseName = "xTer Flow v$verName",
                     changelog = cfg.message,
                     apkName = expectedApkName,
                     apkDownloadUrl = targetUrl,
@@ -869,7 +833,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
                 latestRes.getOrNull()?.takeIf { it.apkDownloadUrl.isNotBlank() } ?: GitHubReleaseInfo(
                     tagName = "v$verName",
                     normalizedVersion = verName.removePrefix("v"),
-                    releaseName = "FCM xTer v$verName",
+                    releaseName = "xTer Flow v$verName",
                     changelog = cfg.message,
                     apkName = expectedApkName,
                     apkDownloadUrl = targetUrl,
@@ -1007,9 +971,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
                     },
                     completedTrail = if (externalVpn) str.externalVpnSafeWakeStatus else "",
                     vpnPrepared = isPrepared,
-                    externalVpnActive = externalVpn,
-                    shizukuRunning = SystemProtectionHelper.isShizukuRunning(),
-                    shizukuGranted = SystemProtectionHelper.isShizukuGranted()
+                    externalVpnActive = externalVpn
                 )
             }
 
@@ -1031,10 +993,6 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
                             trailParts.add(curStr.reconnectTrailReset)
                         }
                         curStr.reconnectStage2GmsWake
-                    }
-                    ReconnectPipelineStage.STAGE_3_SHIZUKU_WAKE -> {
-                        trailParts.add("Shizuku")
-                        curStr.reconnectStage3Shizuku
                     }
                     ReconnectPipelineStage.PROBING_MTALK -> curStr.reconnectProbingMtalk
                     ReconnectPipelineStage.COMPLETED, ReconnectPipelineStage.IDLE -> ""
@@ -1077,10 +1035,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
                     vpnPrepared = if (!externalVpn) FcmNetworkPulseVpnService.isPrepared(app) else false,
                     vpnPulseExecuted = result.vpnPulseExecuted,
                     externalVpnActive = externalVpn || result.externalVpnDetected,
-                    gmsServicesPoked = result.gmsServicesPoked,
-                    shizukuRunning = SystemProtectionHelper.isShizukuRunning(),
-                    shizukuGranted = SystemProtectionHelper.isShizukuGranted(),
-                    shizukuExecuted = result.shizukuExecuted
+                    gmsServicesPoked = result.gmsServicesPoked
                 )
             }
             refreshSnapshot()
@@ -1218,48 +1173,26 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
                 )
                 val gms = SystemProtectionHelper.checkGmsAndLocationStatus(app)
                 val vpn = SystemProtectionHelper.isExternalVpnActive(app)
-                val shizRunning = SystemProtectionHelper.isShizukuRunning()
-                val shizGranted = SystemProtectionHelper.isShizukuGranted()
-                val shieldState = UsbDebugShieldUiState(
-                    enabled = PreferencesRepository.isUsbDebugShieldEnabledSync(app),
-                    forceDarkEnabled = PreferencesRepository.isForceDarkPerAppEnabledSync(app),
-                    forceDarkActive = PreferencesRepository.isForceDarkActiveSync(app),
-                    selectedPackages = PreferencesRepository.getUsbDebugShieldPackagesSync(app),
-                    usageStatsGranted = UsbDebugShieldManager.hasUsageStatsPermission(app),
-                    writeSecureGranted = UsbDebugShieldManager.hasWriteSecureSettings(app),
-                    shizukuGranted = shizGranted,
-                    isCurrentlyShielded = PreferencesRepository.isUsbDebugCurrentlyShieldedSync(app)
+                val nextToolState = ToolUiState(
+                    isFloatingBarRunning = FloatingTranslateService.isRunning ||
+                        PreferencesRepository.isFloatingTranslateEnabledSync(app),
+                    isScreenTranslateRunning = ScreenTranslateService.isRunning,
+                    isLiveSubtitleRunning = LiveSubtitleService.isRunning,
+                    hasOverlayPermission = GeminiAssistantController.hasOverlayPermission(app),
+                    targetLangCode = PreferencesRepository.getTranslateTargetLangSync(app),
+                    subtitleFontSizeSp = PreferencesRepository.getSubtitleFontSizeSpSync(app),
+                    subtitleOpacity = PreferencesRepository.getSubtitleOpacitySync(app),
+                    isDownloadingModel = _toolState.value.isDownloadingModel,
+                    modelStatusLabel = _toolState.value.modelStatusLabel
                 )
-                val geminiState = GeminiHubUiState(
-                    circleToSearchEnabled = PreferencesRepository.isCircleToSearchEnabledSync(app),
-                    cornerSwipeEnabled = PreferencesRepository.isCornerSwipeEnabledSync(app),
-                    cornerOverlayBarEnabled = PreferencesRepository.isCornerOverlayBarEnabledSync(app),
-                    cornerOverlayBarRunning = GeminiOverlayBarService.isRunning,
-                    assistantAutoRebindEnabled = PreferencesRepository.isAssistantAutoRebindEnabledSync(app),
-                    currentAssistantValue = GeminiAssistantController.getCurrentAssistantValue(app),
-                    powerButtonOverrideEnabled = PreferencesRepository.isPowerButtonGeminiEnabledSync(app),
-                    eventLogServiceRunning = GeminiEventLogService.isRunning,
-                    shizukuRunning = shizRunning,
-                    shizukuGranted = shizGranted,
-                    writeSecureGranted = SystemProtectionHelper.hasWriteSecureSettings(app),
-                    readLogsGranted = ShizukuShellHelper.hasReadLogsPermission(app),
-                    overlayGranted = ShizukuShellHelper.hasOverlayPermission(app),
-                    usageStatsGranted = UsbDebugShieldManager.hasUsageStatsPermission(app),
-                    isRebindingAssistant = _geminiHubState.value.isRebindingAssistant
-                )
-                SnapshotBundle(snap, gms, vpn, shizRunning, shizGranted, shieldState, geminiState)
+                SnapshotBundle(snap, gms, vpn, nextToolState)
             }
             _protectionSnapshot.value = bundle.snapshot
             _homeState.update { it.copy(gmsStatus = bundle.gmsStatus) }
             _reconnectStatus.update {
-                it.copy(
-                    externalVpnActive = bundle.vpnActive,
-                    shizukuRunning = bundle.shizukuRunning,
-                    shizukuGranted = bundle.shizukuGranted
-                )
+                it.copy(externalVpnActive = bundle.vpnActive)
             }
-            _usbDebugShieldState.value = bundle.usbDebugShieldState
-            _geminiHubState.value = bundle.geminiHubState
+            _toolState.value = bundle.toolState
         }
     }
 
@@ -1267,10 +1200,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         val snapshot: DeviceProtectionSnapshot,
         val gmsStatus: GmsDiagnosticStatus,
         val vpnActive: Boolean,
-        val shizukuRunning: Boolean,
-        val shizukuGranted: Boolean,
-        val usbDebugShieldState: UsbDebugShieldUiState,
-        val geminiHubState: GeminiHubUiState
+        val toolState: ToolUiState
     )
 
     fun toggleAutoProtection(enabled: Boolean) {
@@ -1323,284 +1253,133 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun toggleUsbDebugShield(enabled: Boolean) {
+    // --- Tool: Translation, Live Subtitles & Gemini Setup Methods ---
+
+    fun refreshToolState() {
+        val app = getApplication<Application>()
+        _toolState.update {
+            it.copy(
+                isFloatingBarRunning = FloatingTranslateService.isRunning ||
+                    PreferencesRepository.isFloatingTranslateEnabledSync(app),
+                isScreenTranslateRunning = ScreenTranslateService.isRunning,
+                isLiveSubtitleRunning = LiveSubtitleService.isRunning,
+                hasOverlayPermission = GeminiAssistantController.hasOverlayPermission(app),
+                targetLangCode = PreferencesRepository.getTranslateTargetLangSync(app),
+                subtitleFontSizeSp = PreferencesRepository.getSubtitleFontSizeSpSync(app),
+                subtitleOpacity = PreferencesRepository.getSubtitleOpacitySync(app)
+            )
+        }
+    }
+
+    fun toggleFloatingTranslate(enabled: Boolean) {
         val app = getApplication<Application>()
         if (PreferencesRepository.isAccessBlockedSync(app)) {
             ProtectionFreezeManager.freezeAll(app)
+            refreshToolState()
             return
         }
-        PreferencesRepository.setUsbDebugShieldEnabledSync(app, enabled)
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                if (enabled) {
-                    WatchdogJobService.schedule(app)
-                    FcmGuardJobService.schedule(app)
-                    AppHideWatchService.start(app)
-                    UsbDebugShieldManager.checkAndApplyOnce(app)
-                } else {
-                    UsbDebugShieldManager.restoreIfShielded(app)
-                    if (!PreferencesRepository.isForceDarkPerAppEnabledSync(app)) {
-                        AppHideWatchService.stop(app)
-                    }
-                    if (!PreferencesRepository.isAnyBackgroundGuardNeededSync(app)) {
-                        FcmGuardService.stop(app)
-                        FcmGuardJobService.cancel(app)
-                        WatchdogJobService.cancel(app)
-                    }
-                }
-            }
-            refreshSnapshot()
-            if (enabled && !UsbDebugShieldManager.hasUsageStatsPermission(app)) {
+        if (enabled && !GeminiAssistantController.hasOverlayPermission(app)) {
+            GeminiAssistantController.openOverlaySettings(app)
+            viewModelScope.launch {
                 _events.emit(
                     if (isVietnameseUi()) {
-                        "Vui lòng cấp Quyền sử dụng để tự động ẩn USB Debug"
+                        "Vui lòng cấp quyền Hiển thị trên ứng dụng khác"
                     } else {
-                        "Please grant Usage Access to enable USB Debug auto-hide"
+                        "Please grant Display Over Other Apps permission"
                     }
                 )
             }
+            refreshToolState()
+            return
         }
+        PreferencesRepository.setFloatingTranslateEnabledSync(app, enabled)
+        if (enabled) {
+            FloatingTranslateService.start(app)
+        } else {
+            FloatingTranslateService.stop(app)
+        }
+        refreshToolState()
     }
 
-    fun toggleForceDarkPerApp(enabled: Boolean) {
+    fun selectTranslateTargetLang(langCode: String) {
+        val app = getApplication<Application>()
+        PreferencesRepository.setTranslateTargetLangSync(app, langCode)
+        _toolState.update { it.copy(targetLangCode = langCode.ifBlank { "vi" }) }
+    }
+
+    fun downloadTranslateModels() {
         val app = getApplication<Application>()
         if (PreferencesRepository.isAccessBlockedSync(app)) return
-        PreferencesRepository.setForceDarkPerAppEnabledSync(app, enabled)
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                if (enabled) {
-                    AppHideWatchService.start(app)
-                    FcmGuardJobService.schedule(app)
-                    UsbDebugShieldManager.checkAndApplyOnce(app)
-                } else {
-                    UsbDebugShieldManager.restoreIfShielded(app)
-                    if (!PreferencesRepository.isUsbDebugShieldEnabledSync(app)) {
-                        AppHideWatchService.stop(app)
-                    }
-                }
-            }
-            refreshSnapshot()
-            if (enabled && !ShizukuShellHelper.isShizukuGranted()) {
-                _events.emit(
-                    if (isVietnameseUi()) {
-                        "Cần cấp quyền Shizuku để tự động bật Force Dark theo app"
-                    } else {
-                        "Grant Shizuku permission to enable per-app Force Dark Mode"
-                    }
-                )
-            }
-        }
-    }
-
-    fun toggleUsbDebugShieldPackage(packageName: String) {
-        val app = getApplication<Application>()
-        if (PreferencesRepository.isAccessBlockedSync(app)) return
-        val current = PreferencesRepository.getUsbDebugShieldPackagesSync(app).toMutableSet()
-        if (!current.add(packageName)) {
-            current.remove(packageName)
-        }
-        PreferencesRepository.setUsbDebugShieldPackagesSync(app, current)
-        _usbDebugShieldState.update { it.copy(selectedPackages = current.toSet()) }
-        viewModelScope.launch(Dispatchers.IO) {
-            if (PreferencesRepository.isUsbDebugShieldEnabledSync(app) ||
-                PreferencesRepository.isForceDarkPerAppEnabledSync(app)
-            ) {
-                UsbDebugShieldManager.checkAndApplyOnce(app)
-            }
-        }
-    }
-
-    fun openUsageAccessSettings() {
-        UsbDebugShieldManager.openUsageAccessSettings(getApplication())
-    }
-
-    fun restoreUsbDebugShieldNow() {
-        val app = getApplication<Application>()
-        viewModelScope.launch {
-            val restored = withContext(Dispatchers.IO) {
-                UsbDebugShieldManager.restoreIfShielded(app)
-            }
-            refreshSnapshot()
-            _events.emit(
-                if (restored) {
-                    if (isVietnameseUi()) "Đã khôi phục cài đặt USB Debug / Force Dark" else "USB Debug & Force Dark restored"
-                } else {
-                    if (isVietnameseUi()) "Không thể khôi phục (thiếu quyền WRITE_SECURE / Shizuku)" else "Unable to restore (missing WRITE_SECURE / Shizuku)"
-                }
+        if (_toolState.value.isDownloadingModel) return
+        val target = _toolState.value.targetLangCode.ifBlank { "vi" }
+        val src = if (target.equals("en", ignoreCase = true)) "vi" else "en"
+        _toolState.update {
+            it.copy(
+                isDownloadingModel = true,
+                modelStatusLabel = if (isVietnameseUi()) "Đang tải gói dịch offline…" else "Downloading offline model…"
             )
         }
-    }
-
-    // --- Gemini & Assistant Hub Methods ---
-
-    fun toggleCircleToSearch(enabled: Boolean) {
-        val app = getApplication<Application>()
         viewModelScope.launch {
             val ok = withContext(Dispatchers.IO) {
-                GeminiAssistantController.applyCircleToSearchSetting(app, enabled)
+                MlKitTranslateEngine.predownloadPair(src, target)
             }
-            refreshSnapshot()
-            if (!ok) {
-                _events.emit(
-                    if (isVietnameseUi()) {
-                        "Đã lưu tùy chọn — cấp Shizuku/WRITE_SECURE hoặc bật thủ công trong Cài đặt cử chỉ"
-                    } else {
-                        "Saved — grant Shizuku/WRITE_SECURE or toggle manually in Gesture Settings"
-                    }
-                )
+            val label = if (ok) {
+                if (isVietnameseUi()) {
+                    "Đã sẵn sàng gói offline (${src.uppercase()} ↔ ${target.uppercase()})"
+                } else {
+                    "Offline model ready (${src.uppercase()} ↔ ${target.uppercase()})"
+                }
+            } else {
+                if (isVietnameseUi()) {
+                    "Không thể tải gói offline — kiểm tra kết nối mạng"
+                } else {
+                    "Download failed — check network connection"
+                }
             }
+            _toolState.update { it.copy(isDownloadingModel = false, modelStatusLabel = label) }
+            _events.emit(label)
         }
     }
 
-    fun triggerCircleToSearchNow() {
+    fun setSubtitleFontSize(sizeSp: Float) {
         val app = getApplication<Application>()
-        val ok = GeminiAssistantController.triggerCircleToSearch(app)
-        if (!ok) {
-            viewModelScope.launch {
-                _events.emit(
-                    if (isVietnameseUi()) "Không tìm thấy Google / Circle to Search trên máy" else "Google / Circle to Search not found"
-                )
-            }
-        }
+        val clamped = sizeSp.coerceIn(11f, 22f)
+        PreferencesRepository.setSubtitleFontSizeSpSync(app, clamped)
+        _toolState.update { it.copy(subtitleFontSizeSp = clamped) }
     }
 
-    fun toggleCornerSwipe(enabled: Boolean) {
+    fun setSubtitleOpacity(opacity: Float) {
         val app = getApplication<Application>()
-        viewModelScope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                GeminiAssistantController.applyCornerSwipeSetting(app, enabled)
-            }
-            refreshSnapshot()
-            if (!ok) {
-                _events.emit(
-                    if (isVietnameseUi()) {
-                        "ROM có thể ẩn cử chỉ gốc — hãy bật Thanh phủ góc màn hình ẩn hoặc cấp Shizuku"
-                    } else {
-                        "ROM may hide native swipe — enable Invisible Corner Overlay Bar or grant Shizuku"
-                    }
-                )
-            }
-        }
-    }
-
-    fun toggleCornerOverlayBar(enabled: Boolean) {
-        val app = getApplication<Application>()
-        if (enabled && !ShizukuShellHelper.hasOverlayPermission(app)) {
-            ShizukuShellHelper.openOverlaySettings(app)
-            viewModelScope.launch {
-                _events.emit(
-                    if (isVietnameseUi()) "Vui lòng cấp quyền Hiển thị trên ứng dụng khác" else "Please grant Draw Over Other Apps permission"
-                )
-            }
-            return
-        }
-        PreferencesRepository.setCornerOverlayBarEnabledSync(app, enabled)
-        if (enabled) {
-            FcmGuardJobService.schedule(app)
-            GeminiOverlayBarService.start(app)
-        } else {
-            GeminiOverlayBarService.stop(app)
-        }
-        refreshSnapshot()
+        val clamped = opacity.coerceIn(0.45f, 0.98f)
+        PreferencesRepository.setSubtitleOpacitySync(app, clamped)
+        _toolState.update { it.copy(subtitleOpacity = clamped) }
     }
 
     fun openOverlayPermissionSettings() {
-        ShizukuShellHelper.openOverlaySettings(getApplication())
-    }
-
-    fun openOemGestureSettings() {
-        GeminiAssistantController.openOemNavigationGestureSettings(getApplication())
-    }
-
-    fun runAssistantRebindNow() {
-        val app = getApplication<Application>()
-        if (_geminiHubState.value.isRebindingAssistant) return
-        _geminiHubState.update { it.copy(isRebindingAssistant = true) }
-        viewModelScope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                ShizukuShellHelper.rebindGoogleAssistant(app)
-            }
-            _geminiHubState.update { it.copy(isRebindingAssistant = false) }
-            refreshSnapshot()
-            _events.emit(
-                if (ok) {
-                    if (isVietnameseUi()) "Đã khôi phục Gemini Bối cảnh trên màn hình (none → Google)" else "Gemini screen context restored (none → Google)"
-                } else {
-                    if (isVietnameseUi()) "Cần quyền WRITE_SECURE_SETTINGS hoặc Shizuku để re-bind" else "Requires WRITE_SECURE_SETTINGS or Shizuku to rebind"
-                }
-            )
-        }
-    }
-
-    fun toggleAssistantAutoRebind(enabled: Boolean) {
-        val app = getApplication<Application>()
-        PreferencesRepository.setAssistantAutoRebindEnabledSync(app, enabled)
-        if (enabled) {
-            FcmGuardJobService.schedule(app)
-            AssistantRebindJobService.scheduleImmediate(app, 2_000L)
-        } else {
-            AssistantRebindJobService.cancel(app)
-        }
-        refreshSnapshot()
+        GeminiAssistantController.openOverlaySettings(getApplication())
     }
 
     fun openVoiceInputSettings() {
-        ShizukuShellHelper.openVoiceInputSettings(getApplication())
+        GeminiAssistantController.openVoiceInputSettings(getApplication())
     }
 
-    fun togglePowerButtonOverride(enabled: Boolean) {
+    fun requestAddTranslateTile() {
         val app = getApplication<Application>()
-        if (enabled && !ShizukuShellHelper.hasReadLogsPermission(app)) {
-            viewModelScope.launch {
-                _events.emit(
-                    if (isVietnameseUi()) "Cần quyền READ_LOGS (cấp nhanh qua Shizuku hoặc Wireless ADB)" else "Requires READ_LOGS (grant via Shizuku or Wireless ADB)"
-                )
-            }
-            return
-        }
-        PreferencesRepository.setPowerButtonGeminiEnabledSync(app, enabled)
-        if (enabled) {
-            FcmGuardJobService.schedule(app)
-            GeminiEventLogService.start(app)
-        } else {
-            GeminiEventLogService.stop(app)
-        }
-        refreshSnapshot()
-    }
-
-    fun openOemPowerButtonSettings() {
-        GeminiAssistantController.openOemPowerButtonSettings(getApplication())
-    }
-
-    fun requestAddGeminiTile() {
-        val app = getApplication<Application>()
+        if (PreferencesRepository.isAccessBlockedSync(app)) return
         val ok = GeminiAssistantController.requestAddQuickSettingsTile(
             app,
-            GeminiShortcutTileService::class.java,
-            app.getString(com.xter.fcmxter.R.string.qs_tile_gemini_label),
-            com.xter.fcmxter.R.drawable.ic_gemini
+            SubtitleTranslateTileService::class.java,
+            app.getString(com.xter.fcmxter.R.string.qs_tile_translate_label),
+            com.xter.fcmxter.R.drawable.ic_translate
         )
         if (!ok) {
             viewModelScope.launch {
                 _events.emit(
-                    if (isVietnameseUi()) "Kéo thanh Trung tâm điều khiển → Chỉnh sửa → Thêm ô Gemini" else "Pull down Control Center → Edit → Add Gemini tile"
-                )
-            }
-        }
-    }
-
-    fun requestAddCircleTile() {
-        val app = getApplication<Application>()
-        val ok = GeminiAssistantController.requestAddQuickSettingsTile(
-            app,
-            CircleToSearchTileService::class.java,
-            app.getString(com.xter.fcmxter.R.string.qs_tile_circle_label),
-            com.xter.fcmxter.R.drawable.ic_search
-        )
-        if (!ok) {
-            viewModelScope.launch {
-                _events.emit(
-                    if (isVietnameseUi()) "Kéo thanh Trung tâm điều khiển → Chỉnh sửa → Thêm ô Circle to Search" else "Pull down Control Center → Edit → Add Circle to Search tile"
+                    if (isVietnameseUi()) {
+                        "Kéo thanh Trung tâm điều khiển → Chỉnh sửa → Thêm ô \"Dịch phụ đề xTer\""
+                    } else {
+                        "Pull down Quick Settings → Edit → Add \"Dịch phụ đề xTer\" tile"
+                    }
                 )
             }
         }
@@ -1608,6 +1387,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
 
     fun requestAddKeepAliveTile() {
         val app = getApplication<Application>()
+        if (PreferencesRepository.isAccessBlockedSync(app)) return
         val ok = GeminiAssistantController.requestAddQuickSettingsTile(
             app,
             KeepAliveTileService::class.java,
@@ -1617,30 +1397,13 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         if (!ok) {
             viewModelScope.launch {
                 _events.emit(
-                    if (isVietnameseUi()) "Kéo thanh Trung tâm điều khiển → Chỉnh sửa → Thêm ô FCM xTer" else "Pull down Control Center → Edit → Add FCM xTer tile"
+                    if (isVietnameseUi()) {
+                        "Kéo thanh Trung tâm điều khiển → Chỉnh sửa → Thêm ô xTer Flow"
+                    } else {
+                        "Pull down Quick Settings → Edit → Add xTer Flow tile"
+                    }
                 )
             }
-        }
-    }
-
-    fun requestShizukuPermission() {
-        ShizukuShellHelper.requestShizukuPermission()
-    }
-
-    fun grantAllPermissionsViaShizuku() {
-        val app = getApplication<Application>()
-        viewModelScope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                ShizukuShellHelper.grantAllSelfPermissionsViaShizuku(app)
-            }
-            refreshSnapshot()
-            _events.emit(
-                if (ok) {
-                    if (isVietnameseUi()) "Đã tự cấp quyền WRITE_SECURE, READ_LOGS, Usage & Overlay qua Shizuku" else "Granted WRITE_SECURE, READ_LOGS, Usage & Overlay via Shizuku"
-                } else {
-                    if (isVietnameseUi()) "Không thể cấp quyền — kiểm tra Shizuku đã chạy và cấp phép" else "Failed — verify Shizuku is running and authorized"
-                }
-            )
         }
     }
 
@@ -1679,35 +1442,6 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
 
     fun dismissDiagnosticSheet() {
         _showDiagnosticSheet.value = null
-    }
-
-    fun runMilletViaShizuku() {
-        val app = getApplication<Application>()
-        if (PreferencesRepository.isAccessBlockedSync(app)) return
-        viewModelScope.launch {
-            val str = currentStrings()
-            if (SystemProtectionHelper.isShizukuGranted()) {
-                val ok = withContext(Dispatchers.IO) {
-                    SetEditSettingsHelper.runShizukuImmediateWake(app)
-                }
-                refreshSnapshot()
-                if (ok && SystemProtectionHelper.hasAllMandatoryCorePackages(app)) {
-                    _showDiagnosticSheet.value = null
-                    _events.emit(str.diagnosticShizukuSuccessToast)
-                } else {
-                    _events.emit(str.diagnosticShizukuNotReadyToast)
-                }
-            } else if (SystemProtectionHelper.isShizukuRunning()) {
-                SystemProtectionHelper.requestShizukuPermissionIfRunning()
-                _events.emit(str.diagnosticShizukuNotReadyToast)
-            } else {
-                _events.emit(str.diagnosticShizukuNotReadyToast)
-            }
-        }
-    }
-
-    fun openShizukuApp() {
-        SetEditSettingsHelper.openShizukuApp(getApplication())
     }
 
     fun copyAdbCommandToClipboard() {
@@ -1784,8 +1518,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
                 openManageWriteSettings()
                 _events.emit(str.heroNeedsAttentionDesc)
             } else {
-                val showFallback = !SystemProtectionHelper.hasWriteSecureSettings(app) &&
-                    !SystemProtectionHelper.isShizukuGranted()
+                val showFallback = !SystemProtectionHelper.hasWriteSecureSettings(app)
                 if (showFallback && _protectionSnapshot.value.romProfile.usesMilletTable) {
                     _showDiagnosticSheet.value = SetEditSettingsHelper.generateAdbCommand(app)
                 }
@@ -1887,16 +1620,16 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
                 .ifBlank { cfg.latestVersionCode.toString() }
             val targetUrl = cfg.resolveDownloadUrl(BuildConfig.FLAVOR)
             val expectedApkName = if (BuildConfig.FLAVOR.equals("android14", ignoreCase = true)) {
-                "FCM-xTer-v$verName-android14-compat.apk"
+                "xTer-Flow-v$verName-android14-compat.apk"
             } else {
-                "FCM-xTer-v$verName.apk"
+                "xTer-Flow-v$verName.apk"
             }
             if (targetUrl.isNotBlank()) {
                 _otaUpdateState.value = OtaUpdateState.UpdateAvailable(
                     GitHubReleaseInfo(
                         tagName = "v$verName",
                         normalizedVersion = verName,
-                        releaseName = "FCM xTer v$verName",
+                        releaseName = "xTer Flow v$verName",
                         changelog = cfg.message,
                         apkName = expectedApkName,
                         apkDownloadUrl = targetUrl,

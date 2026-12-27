@@ -282,37 +282,6 @@ object ChineseRomEngine {
         return friendlyBase to regionModel
     }
 
-    /**
-     * Builds the privileged Shizuku shell command tailored to the active Chinese ROM.
-     */
-    fun buildPrivilegedShizukuWakeScript(romType: ChineseRomType): String {
-        val commonCommands = listOf(
-            "am broadcast --user 0 -a com.google.android.intent.action.GTALK_HEARTBEAT",
-            "am broadcast --user 0 -a com.google.android.intent.action.MCS_MCS_CONNECTION_SERVICE",
-            "cmd deviceidle whitelist +com.google.android.gms",
-            "cmd deviceidle whitelist +com.google.android.gsf",
-            "appops set com.google.android.gms RUN_IN_BACKGROUND allow",
-            "appops set com.google.android.gms RUN_ANY_IN_BACKGROUND allow",
-            "am set-standby-bucket com.google.android.gms active"
-        )
-        val romSpecific = when (romType) {
-            ChineseRomType.HYPEROS_MIUI -> listOf(
-                "cmd deviceidle whitelist +com.xiaomi.location.fused",
-                "appops set com.xter.fcmxter RUN_ANY_IN_BACKGROUND allow"
-            )
-            ChineseRomType.ORIGINOS_FUNTOUCH -> listOf(
-                "am set-standby-bucket com.google.android.gsf active",
-                "appops set com.xter.fcmxter RUN_ANY_IN_BACKGROUND allow"
-            )
-            ChineseRomType.COLOROS_REALME -> listOf(
-                "am set-standby-bucket com.google.android.gsf active",
-                "appops set com.xter.fcmxter RUN_ANY_IN_BACKGROUND allow"
-            )
-            ChineseRomType.GENERIC_ANDROID -> emptyList()
-        }
-        return (commonCommands + romSpecific).joinToString(" ; ")
-    }
-
     fun openOemBackgroundPowerSettings(context: Context, romType: ChineseRomType): Boolean {
         val candidates: List<Intent> = when (romType) {
             ChineseRomType.HYPEROS_MIUI -> listOf(

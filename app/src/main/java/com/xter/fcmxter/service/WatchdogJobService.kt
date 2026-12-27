@@ -10,10 +10,6 @@ import android.os.Build
 import android.os.UserManager
 import com.xter.fcmxter.cloud.ProtectionFreezeManager
 import com.xter.fcmxter.data.PreferencesRepository
-import com.xter.fcmxter.system.UsbDebugShieldManager
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 
 /**
  * Lightweight periodic JobService watchdog that verifies FcmKeepAliveService stays alive
@@ -42,18 +38,9 @@ class WatchdogJobService : JobService() {
         }
 
         val keepAliveEnabled = PreferencesRepository.isKeepAliveEnabledSync(appCtx)
-        val shieldEnabled = PreferencesRepository.isUsbDebugShieldEnabledSync(appCtx)
 
-        if ((keepAliveEnabled || shieldEnabled) && !FcmKeepAliveService.isRunning) {
+        if (keepAliveEnabled && !FcmKeepAliveService.isRunning) {
             FcmKeepAliveService.start(appCtx)
-        }
-
-        if (shieldEnabled) {
-            CoroutineScope(Dispatchers.IO).launch {
-                runCatching { UsbDebugShieldManager.checkAndApplyOnce(appCtx) }
-                runCatching { jobFinished(params, false) }
-            }
-            return true
         }
 
         return false

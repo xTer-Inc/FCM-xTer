@@ -82,9 +82,9 @@ object LocalAlertNotifier {
             .ifBlank { config.latestVersionCode.toString() }
 
         val title = if (isVietnamese) {
-            "FCM xTer — Có bản cập nhật mới"
+            "xTer Flow — Có bản cập nhật mới"
         } else {
-            "FCM xTer — New Update Available"
+            "xTer Flow — New Update Available"
         }
         val body = if (isVietnamese) {
             "Đã có phiên bản mới (v$cleanVersion). Nhấn để cập nhật ngay."
