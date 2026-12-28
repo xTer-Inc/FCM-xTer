@@ -105,20 +105,14 @@ object WeatherRepository {
             }
         }
         val finalLoc = best ?: return null
+        val saved = loadSavedLocation(context)
         val city = resolveCityName(context, finalLoc.latitude, finalLoc.longitude)
-            ?: loadSavedLocation(context).third
+            ?: saved.third
         return Triple(finalLoc.latitude, finalLoc.longitude, city)
     }
 
     private fun resolveCityName(context: Context, lat: Double, lon: Double): String? {
-        return try {
-            @Suppress("DEPRECATION")
-            val list = Geocoder(context, Locale("vi", "VN")).getFromLocation(lat, lon, 1)
-            val addr = list?.firstOrNull() ?: return null
-            addr.locality ?: addr.subAdminArea ?: addr.adminArea
-        } catch (_: Throwable) {
-            null
-        }
+        return VietnamLocationResolver.reverseGeocodeWardProvince(context, lat, lon)
     }
 
     fun fetchWeather(
@@ -127,21 +121,51 @@ object WeatherRepository {
         overrideLocation: Triple<Double, Double, String>? = null
     ): Result<WeatherData> {
         val config = loadConfig(context)
+        val saved = loadSavedLocation(context)
         val location = when {
             overrideLocation != null -> {
-                saveLocation(context, overrideLocation.first, overrideLocation.second, overrideLocation.third)
-                overrideLocation
+                val formatted = VietnamLocationResolver.normalizeDisplayLocation(overrideLocation.third)
+                val next = Triple(overrideLocation.first, overrideLocation.second, formatted)
+                saveLocation(context, next.first, next.second, next.third)
+                next
             }
-            useGpsIfEnabled && config.autoGpsSync -> {
+            useGpsIfEnabled -> {
                 val gps = resolveBestGpsLocation(context)
                 if (gps != null) {
-                    saveLocation(context, gps.first, gps.second, gps.third)
-                    gps
+                    val movedMeters = VietnamLocationResolver.distanceMeters(
+                        saved.first, saved.second, gps.first, gps.second
+                    )
+                    val shouldUpdateName = !config.autoFollowLocation ||
+                        movedMeters >= 800f ||
+                        VietnamLocationResolver.isCoarseOrUnaccented(saved.third)
+                    val resolvedName = if (shouldUpdateName) {
+                        VietnamLocationResolver.normalizeDisplayLocation(gps.third)
+                    } else {
+                        saved.third
+                    }
+                    val next = Triple(gps.first, gps.second, resolvedName)
+                    saveLocation(context, next.first, next.second, next.third)
+                    next
                 } else {
-                    loadSavedLocation(context)
+                    val upgraded = if (VietnamLocationResolver.isCoarseOrUnaccented(saved.third)) {
+                        resolveCityName(context, saved.first, saved.second)?.let {
+                            val next = Triple(saved.first, saved.second, it)
+                            saveLocation(context, next.first, next.second, next.third)
+                            next
+                        } ?: saved
+                    } else saved
+                    upgraded
                 }
             }
-            else -> loadSavedLocation(context)
+            else -> {
+                if (VietnamLocationResolver.isCoarseOrUnaccented(saved.third)) {
+                    resolveCityName(context, saved.first, saved.second)?.let {
+                        val next = Triple(saved.first, saved.second, it)
+                        saveLocation(context, next.first, next.second, next.third)
+                        next
+                    } ?: saved
+                } else saved
+            }
         }
 
         val lat = location.first
@@ -171,30 +195,7 @@ object WeatherRepository {
     }
 
     fun searchCities(query: String): List<CityOption> {
-        val clean = query.trim()
-        if (clean.length < 2) return emptyList()
-        return try {
-            val encoded = URLEncoder.encode(clean, "UTF-8")
-            val urlStr = "https://geocoding-api.open-meteo.com/v1/search?name=$encoded&count=8&language=vi&format=json"
-            val json = JSONObject(httpGet(urlStr))
-            val arr = json.optJSONArray("results") ?: return emptyList()
-            val out = ArrayList<CityOption>(arr.length())
-            for (i in 0 until arr.length()) {
-                val obj = arr.optJSONObject(i) ?: continue
-                out.add(
-                    CityOption(
-                        name = obj.optString("name"),
-                        region = obj.optString("admin1"),
-                        country = obj.optString("country"),
-                        latitude = obj.optDouble("latitude"),
-                        longitude = obj.optDouble("longitude")
-                    )
-                )
-            }
-            out
-        } catch (_: Throwable) {
-            emptyList()
-        }
+        return VietnamLocationResolver.searchVietnamLocations(query)
     }
 
     private fun httpGet(urlString: String): String {
@@ -416,6 +417,8 @@ object WeatherRepository {
         .put("alertRainEnabled", c.alertRainEnabled)
         .put("alertUvEnabled", c.alertUvEnabled)
         .put("alertExtremeTempEnabled", c.alertExtremeTempEnabled)
+        .put("autoFollowLocation", c.autoFollowLocation)
+        .put("fastLocationInterval", c.fastLocationInterval)
         .toString()
 
     private fun parseConfigJson(raw: String): WeatherWidgetConfig = try {
@@ -451,7 +454,9 @@ object WeatherRepository {
             alignment = WidgetAlignment.fromId(o.optString("alignment")),
             alertRainEnabled = o.optBoolean("alertRainEnabled", true),
             alertUvEnabled = o.optBoolean("alertUvEnabled", true),
-            alertExtremeTempEnabled = o.optBoolean("alertExtremeTempEnabled", true)
+            alertExtremeTempEnabled = o.optBoolean("alertExtremeTempEnabled", true),
+            autoFollowLocation = o.optBoolean("autoFollowLocation", false),
+            fastLocationInterval = o.optBoolean("fastLocationInterval", false)
         )
     } catch (_: Throwable) {
         WeatherWidgetConfig()

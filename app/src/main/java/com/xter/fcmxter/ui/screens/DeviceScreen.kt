@@ -35,6 +35,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -104,6 +106,7 @@ fun DeviceScreen(
     onCopyWhitelist: () -> Unit,
     onRequestWriteSettings: () -> Unit,
     onRequestIgnoreBattery: () -> Unit,
+    onOpenSetEdit: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLiquidPalette.current
@@ -244,6 +247,68 @@ fun DeviceScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("device_grant_full_permissions_button")
+                        )
+                    }
+                }
+            }
+
+            // 2.5. SetEdit Entry Card (relocated from main navigation bar)
+            item(key = "device_setedit_entry_card") {
+                LiquidGlassCard(
+                    cornerRadius = 24.dp,
+                    elevated = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenSetEdit)
+                        .testTag("device_open_setedit_card")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(46.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(palette.accentCyan.copy(alpha = 0.16f))
+                                .border(
+                                    1.dp,
+                                    palette.accentCyan.copy(alpha = 0.38f),
+                                    RoundedCornerShape(14.dp)
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Tune,
+                                contentDescription = strings.tabSetEdit,
+                                tint = palette.accentCyan,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = strings.tabSetEdit,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Chỉnh sửa System / Secure / Global & danh sách Auto-Start",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.subtleText,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = "Mở SetEdit",
+                            tint = palette.subtleText,
+                            modifier = Modifier.size(24.dp)
                         )
                     }
                 }

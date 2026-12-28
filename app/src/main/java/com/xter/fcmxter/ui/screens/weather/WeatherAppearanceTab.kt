@@ -8,8 +8,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -31,25 +35,27 @@ import com.xter.fcmxter.weather.WeatherWidgetConfig
 import com.xter.fcmxter.weather.WidgetAlignment
 import com.xter.fcmxter.weather.WidgetIconStyle
 import com.xter.fcmxter.weather.WidgetStylePreset
-import com.xter.fcmxter.ui.theme.LocalLiquidPalette
 
 /**
- * Tab 2 — Giao diện: 4 quick style presets, granular sliders (opacity, blur, corner radius),
+ * Tab 2 — Giao diện: 4 quick style presets, granular dark-styled sliders (opacity, blur, corner radius),
  * text colors (primary/secondary/accent), separate font sizes & weights, icon style, and alignment.
  */
 @Composable
 fun WeatherAppearanceTab(
     config: WeatherWidgetConfig,
     weather: WeatherData?,
+    isEmbeddedTab: Boolean = false,
     onUpdateConfig: ((WeatherWidgetConfig) -> WeatherWidgetConfig) -> Unit
 ) {
-    val palette = LocalLiquidPalette.current
+    val colors = rememberWeatherColors()
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottomPadding = if (isEmbeddedTab) 116.dp + navBottom else 36.dp
 
     LazyColumn(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("weather_appearance_tab"),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 36.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item(key = "appearance_preview") {
@@ -79,10 +85,10 @@ fun WeatherAppearanceTab(
                                         .weight(1f)
                                         .defaultMinSize(minHeight = 52.dp)
                                         .clip(RoundedCornerShape(16.dp))
-                                        .background(chipBg.copy(alpha = 0.85f))
+                                        .background(chipBg.copy(alpha = 0.90f))
                                         .border(
                                             width = if (selected) 2.dp else 1.dp,
-                                            color = if (selected) palette.accentCyan else palette.glassBorderMid.copy(alpha = 0.45f),
+                                            color = if (selected) colors.accent else colors.chipBorder,
                                             shape = RoundedCornerShape(16.dp)
                                         )
                                         .clickable {
@@ -105,7 +111,7 @@ fun WeatherAppearanceTab(
                                     Text(
                                         text = preset.label,
                                         style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                                         color = chipFg
                                     )
                                 }
@@ -219,7 +225,8 @@ fun WeatherAppearanceTab(
                 Text(
                     text = "Phong cách biểu tượng thời tiết",
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.primaryText
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -232,10 +239,10 @@ fun WeatherAppearanceTab(
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 44.dp)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(if (selected) palette.accentCyan.copy(alpha = 0.24f) else palette.glassFill)
+                                .background(if (selected) colors.selectedChipBg else colors.chipBg)
                                 .border(
                                     1.dp,
-                                    if (selected) palette.accentCyan.copy(alpha = 0.8f) else palette.glassBorderMid.copy(alpha = 0.4f),
+                                    if (selected) colors.selectedChipBorder else colors.chipBorder,
                                     RoundedCornerShape(14.dp)
                                 )
                                 .clickable { onUpdateConfig { it.copy(iconStyle = style) } },
@@ -245,7 +252,7 @@ fun WeatherAppearanceTab(
                                 text = style.label,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) palette.accentCyan else MaterialTheme.colorScheme.onSurface
+                                color = if (selected) colors.accent else colors.primaryText
                             )
                         }
                     }
@@ -254,7 +261,8 @@ fun WeatherAppearanceTab(
                 Text(
                     text = "Căn lề nội dung",
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.primaryText
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -267,10 +275,10 @@ fun WeatherAppearanceTab(
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 44.dp)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(if (selected) palette.accentCyan.copy(alpha = 0.24f) else palette.glassFill)
+                                .background(if (selected) colors.selectedChipBg else colors.chipBg)
                                 .border(
                                     1.dp,
-                                    if (selected) palette.accentCyan.copy(alpha = 0.8f) else palette.glassBorderMid.copy(alpha = 0.4f),
+                                    if (selected) colors.selectedChipBorder else colors.chipBorder,
                                     RoundedCornerShape(14.dp)
                                 )
                                 .clickable { onUpdateConfig { it.copy(alignment = al) } },
@@ -280,7 +288,7 @@ fun WeatherAppearanceTab(
                                 text = al.label,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) palette.accentCyan else MaterialTheme.colorScheme.onSurface
+                                color = if (selected) colors.accent else colors.primaryText
                             )
                         }
                     }
@@ -297,17 +305,23 @@ private fun LabeledSlider(
     range: ClosedFloatingPointRange<Float>,
     onChange: (Float) -> Unit
 ) {
+    val colors = rememberWeatherColors()
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface
+            fontWeight = FontWeight.SemiBold,
+            color = colors.primaryText
         )
         Slider(
             value = value,
             onValueChange = onChange,
             valueRange = range,
+            colors = SliderDefaults.colors(
+                thumbColor = if (colors.isDark) Color(0xFFFFFFFF) else colors.accent,
+                activeTrackColor = colors.sliderActive,
+                inactiveTrackColor = colors.sliderInactive
+            ),
             modifier = Modifier.fillMaxWidth()
         )
     }
@@ -320,12 +334,13 @@ private fun ColorSwatchRow(
     swatches: List<String>,
     onPick: (String) -> Unit
 ) {
-    val palette = LocalLiquidPalette.current
+    val colors = rememberWeatherColors()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = title,
             style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurface
+            fontWeight = FontWeight.SemiBold,
+            color = colors.primaryText
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             swatches.forEach { hex ->
@@ -345,7 +360,7 @@ private fun ColorSwatchRow(
                             .background(color)
                             .border(
                                 width = if (selected) 2.5.dp else 1.dp,
-                                color = if (selected) palette.accentCyan else Color.White.copy(alpha = 0.45f),
+                                color = if (selected) colors.accent else colors.chipBorder,
                                 shape = CircleShape
                             )
                     )

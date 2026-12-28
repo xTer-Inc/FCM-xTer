@@ -21,7 +21,11 @@ class WeatherRefreshWorker(
         if (PreferencesRepository.isAccessBlockedSync(applicationContext)) {
             return Result.success()
         }
-        WeatherRepository.fetchWeather(applicationContext, useGpsIfEnabled = true)
+        val config = WeatherRepository.loadConfig(applicationContext)
+        WeatherRepository.fetchWeather(
+            applicationContext,
+            useGpsIfEnabled = config.autoFollowLocation
+        )
         xTerWeatherWidgetProvider.updateAllWidgets(applicationContext)
         return Result.success()
     }

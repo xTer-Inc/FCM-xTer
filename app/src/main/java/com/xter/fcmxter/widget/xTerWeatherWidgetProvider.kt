@@ -193,7 +193,7 @@ class xTerWeatherWidgetProvider : AppWidgetProvider() {
             val lunarLine = buildString {
                 append("${lunar.day}/${lunar.month}${if (lunar.isLeap) "N" else ""} ÂL")
                 if (config.showCanChi && layoutRes != R.layout.widget_weather_small) {
-                    append(" • $canChi ($yearCanChi)")
+                    append(" • $canChi • Năm $yearCanChi")
                 }
             }
             rv.setTextViewText(R.id.widget_solar_date, solarLine)

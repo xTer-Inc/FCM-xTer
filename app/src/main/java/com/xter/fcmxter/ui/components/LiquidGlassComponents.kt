@@ -47,10 +47,12 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.Icon
@@ -531,7 +533,7 @@ fun LiquidGlassBottomBar(
     val tabs = remember {
         listOf(
             MainTab.Home,
-            MainTab.SetEdit,
+            MainTab.Weather,
             MainTab.Tool,
             MainTab.Device,
             MainTab.Profile
@@ -813,10 +815,10 @@ fun LiquidGlassBottomBar(
                                 strings.tabHome,
                                 "nav_tab_home"
                             )
-                            MainTab.SetEdit -> Triple(
-                                if (isPreviewHighlighted) Icons.Filled.Tune else Icons.Outlined.Tune,
-                                strings.tabSetEdit,
-                                "nav_tab_setedit"
+                            MainTab.Weather -> Triple(
+                                if (isPreviewHighlighted) Icons.Filled.WbSunny else Icons.Outlined.WbSunny,
+                                "Thời tiết",
+                                "nav_tab_weather"
                             )
                             MainTab.Tool -> Triple(
                                 Icons.Rounded.Build,

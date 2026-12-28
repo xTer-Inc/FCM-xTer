@@ -10,16 +10,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AddToHomeScreen
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,13 +39,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xter.fcmxter.calendar.LunarConverter
+import com.xter.fcmxter.ui.components.LiquidGlassButton
 import com.xter.fcmxter.weather.WeatherData
 import com.xter.fcmxter.weather.WeatherRepository
 import com.xter.fcmxter.weather.WeatherWidgetConfig
 import com.xter.fcmxter.weather.WidgetAlignment
 import com.xter.fcmxter.weather.WidgetLayoutType
-import com.xter.fcmxter.ui.components.LiquidGlassButton
-import com.xter.fcmxter.ui.theme.LocalLiquidPalette
 import java.util.Calendar
 import java.util.TimeZone
 
@@ -54,23 +56,26 @@ import java.util.TimeZone
 fun WeatherWidgetTab(
     config: WeatherWidgetConfig,
     weather: WeatherData?,
+    isEmbeddedTab: Boolean = false,
     onUpdateConfig: ((WeatherWidgetConfig) -> WeatherWidgetConfig) -> Unit,
     onPinWidget: () -> Unit
 ) {
-    val palette = LocalLiquidPalette.current
+    val colors = rememberWeatherColors()
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottomPadding = if (isEmbeddedTab) 116.dp + navBottom else 36.dp
 
     LazyColumn(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("weather_widget_tab"),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 36.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Real-time Live Preview
         item(key = "widget_preview") {
             WeatherSectionCard(
                 title = "Xem trước trực tiếp",
-                subtitle = "Chạm giờ → Đồng hồ • Chạm ngày/âm → Lịch • Chạm thời tiết → Thời tiết chung"
+                subtitle = "Chạm giờ → Đồng hồ • Chạm ngày/âm → Lịch • Chạm thời tiết → Thời tiết"
             ) {
                 WidgetLivePreviewCard(config = config, weather = weather)
 
@@ -85,16 +90,12 @@ fun WeatherWidgetTab(
                         val selected = config.layoutType == layout
                         Box(
                             modifier = Modifier
-                                .defaultMinSize(minHeight = 40.dp)
+                                .defaultMinSize(minHeight = 42.dp)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(
-                                    if (selected) palette.accentCyan.copy(alpha = 0.24f)
-                                    else palette.glassFill
-                                )
+                                .background(if (selected) colors.selectedChipBg else colors.chipBg)
                                 .border(
                                     1.dp,
-                                    if (selected) palette.accentCyan.copy(alpha = 0.8f)
-                                    else palette.glassBorderMid.copy(alpha = 0.4f),
+                                    if (selected) colors.selectedChipBorder else colors.chipBorder,
                                     RoundedCornerShape(14.dp)
                                 )
                                 .clickable {
@@ -105,14 +106,14 @@ fun WeatherWidgetTab(
                                         )
                                     }
                                 }
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                .padding(horizontal = 13.dp, vertical = 8.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = layout.shortLabel,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) palette.accentCyan else MaterialTheme.colorScheme.onSurface
+                                color = if (selected) colors.accent else colors.primaryText
                             )
                         }
                     }
@@ -121,8 +122,8 @@ fun WeatherWidgetTab(
                 LiquidGlassButton(
                     text = "Ghim widget lên màn hình chính",
                     onClick = onPinWidget,
-                    leadingIcon = Icons.Rounded.AddToHomeScreen,
-                    tintColor = palette.accentCyan,
+                    leadingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
+                    tintColor = colors.accent,
                     cornerRadius = 16.dp,
                     minHeight = 50.dp,
                     modifier = Modifier
@@ -177,7 +178,7 @@ fun WeatherWidgetTab(
                 )
                 WeatherToggleRow(
                     title = "Hiển thị Can Chi",
-                    subtitle = "Ví dụ: Giáp Tý • Bính Ngọ khi đủ không gian",
+                    subtitle = "Ví dụ: Bính Tý • Năm Bính Ngọ khi đủ không gian",
                     checked = config.showCanChi,
                     onCheckedChange = { v -> onUpdateConfig { it.copy(showCanChi = v) } }
                 )
@@ -210,7 +211,7 @@ fun WeatherWidgetTab(
                     text = "Chu kỳ tự làm mới dữ liệu Open-Meteo",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = colors.primaryText
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -224,14 +225,10 @@ fun WeatherWidgetTab(
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 44.dp)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(
-                                    if (selected) palette.accentCyan.copy(alpha = 0.24f)
-                                    else palette.glassFill
-                                )
+                                .background(if (selected) colors.selectedChipBg else colors.chipBg)
                                 .border(
                                     1.dp,
-                                    if (selected) palette.accentCyan.copy(alpha = 0.8f)
-                                    else palette.glassBorderMid.copy(alpha = 0.4f),
+                                    if (selected) colors.selectedChipBorder else colors.chipBorder,
                                     RoundedCornerShape(14.dp)
                                 )
                                 .clickable { onUpdateConfig { it.copy(refreshIntervalMinutes = mins) } },
@@ -241,7 +238,7 @@ fun WeatherWidgetTab(
                                 text = label,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) palette.accentCyan else MaterialTheme.colorScheme.onSurface
+                                color = if (selected) colors.accent else colors.primaryText
                             )
                         }
                     }
@@ -273,7 +270,7 @@ internal fun WidgetLivePreviewCard(
     }
     val secondaryColor = remember(config.secondaryTextColorHex) {
         runCatching { Color(android.graphics.Color.parseColor(config.secondaryTextColorHex)) }
-            .getOrDefault(Color(0xFFCBD5E1))
+            .getOrDefault(Color(0xFFD1D5DB))
     }
     val accentColor = remember(config.accentTextColorHex) {
         runCatching { Color(android.graphics.Color.parseColor(config.accentTextColorHex)) }
@@ -380,14 +377,14 @@ internal fun WidgetLivePreviewCard(
                             text = buildString {
                                 append("${lunar.day}/${lunar.month}${if (lunar.isLeap) "N" else ""} ÂL")
                                 if (config.showCanChi && config.layoutType != WidgetLayoutType.SMALL) {
-                                    append(" • $canChi ($yearCanChi)")
+                                    append(" • $canChi • Năm $yearCanChi")
                                 }
                             },
                             fontSize = config.lunarFontSizeSp.coerceIn(10, 16).sp,
+                            lineHeight = (config.lunarFontSizeSp.coerceIn(10, 16) + 4).sp,
                             fontWeight = if (config.lunarBold) FontWeight.Bold else FontWeight.Medium,
                             color = accentColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = 2
                         )
                     }
                 }
@@ -418,8 +415,8 @@ internal fun WidgetLivePreviewCard(
                             text = weather?.cityName ?: "TP. Hồ Chí Minh",
                             fontSize = 11.sp,
                             color = secondaryColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = 2,
+                            textAlign = TextAlign.End
                         )
                     }
                 }

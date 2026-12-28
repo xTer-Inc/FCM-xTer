@@ -35,7 +35,6 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.Download
@@ -46,7 +45,6 @@ import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Screenshot
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -109,7 +107,6 @@ fun ToolScreen(
     onOpenOverlaySettings: () -> Unit,
     onOpenVoiceInputSettings: () -> Unit,
     onCheckGeminiContext: () -> Unit = {},
-    onOpenWeatherHub: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLiquidPalette.current
@@ -139,84 +136,6 @@ fun ToolScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Section 0: Thời tiết & Lịch Việt Hub
-            item(key = "tool_weather_hub") {
-                LiquidGlassCard(
-                    cornerRadius = 24.dp,
-                    elevated = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onOpenWeatherHub)
-                        .testTag("tool_open_weather_hub")
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 76.dp)
-                            .padding(horizontal = 18.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(46.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(palette.statusAmber.copy(alpha = 0.16f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.WbSunny,
-                                contentDescription = "Thời tiết và Lịch Việt",
-                                tint = palette.statusAmber,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = "Thời tiết & Lịch Việt",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(palette.accentCyan.copy(alpha = 0.16f))
-                                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                                ) {
-                                    Text(
-                                        text = "MỚI",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = palette.accentCyan
-                                    )
-                                }
-                            }
-                            Text(
-                                text = "Widget • Open-Meteo • Lịch Âm UTC+7 • Lịch của tôi",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.subtleText,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Icon(
-                            imageVector = Icons.Rounded.ChevronRight,
-                            contentDescription = "Mở Thời tiết & Lịch Việt",
-                            tint = palette.subtleText,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
-            }
-
             // Section 1: Floating Translation & Live Subtitle Bar
             item(key = "tool_floating_translate") {
                 LiquidGlassCard(

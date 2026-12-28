@@ -131,7 +131,9 @@ data class WeatherWidgetConfig(
     val alignment: WidgetAlignment = WidgetAlignment.LEFT,
     val alertRainEnabled: Boolean = true,
     val alertUvEnabled: Boolean = true,
-    val alertExtremeTempEnabled: Boolean = true
+    val alertExtremeTempEnabled: Boolean = true,
+    val autoFollowLocation: Boolean = false,
+    val fastLocationInterval: Boolean = false
 )
 
 data class HourlyForecast(

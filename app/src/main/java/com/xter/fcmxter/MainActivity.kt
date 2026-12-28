@@ -68,11 +68,25 @@ import com.xter.fcmxter.ui.ScreenCapturePermissionActivity
 import com.xter.fcmxter.ui.components.ForceUpdateDialog
 import com.xter.fcmxter.ui.components.LanguagePickerDialog
 import com.xter.fcmxter.ui.components.LiquidGlassBottomBar
+import com.xter.fcmxter.ui.components.LiquidGlassCircleBackButton
 import com.xter.fcmxter.ui.components.LiquidGlassTopBar
 import com.xter.fcmxter.ui.components.LiquidMeshBackground
 import com.xter.fcmxter.ui.components.MilletDiagnosticBottomSheet
 import com.xter.fcmxter.ui.components.NotificationCenterSheet
 import com.xter.fcmxter.ui.components.OtaUpdateModalDialog
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.font.FontWeight
 import com.xter.fcmxter.ui.AppLanguage
 import com.xter.fcmxter.ui.getAppStrings
 import com.xter.fcmxter.ui.resolveLanguage
@@ -233,8 +247,8 @@ fun FcmZeroApp(
     var showCameraTranslate by remember { mutableStateOf(false) }
     var showConversationTranslate by remember { mutableStateOf(false) }
     var showAdminChat by remember { mutableStateOf(false) }
-    var showWeatherHub by remember { mutableStateOf(false) }
-    var weatherInitialTab by remember { mutableStateOf(WeatherHubTab.WIDGET) }
+    var showSetEditSubScreen by remember { mutableStateOf(false) }
+    var weatherActiveTab by remember { mutableStateOf(WeatherHubTab.WIDGET) }
     var locationRequestedThisSession by remember { mutableStateOf(false) }
     var notificationPermissionRequestedThisSession by remember { mutableStateOf(false) }
     val pendingNotificationAction by pendingNotificationActionFlow.collectAsStateWithLifecycle()
@@ -488,8 +502,10 @@ fun FcmZeroApp(
     LaunchedEffect(pendingWeatherTab, isMainAppUnlocked) {
         val tabId = pendingWeatherTab ?: return@LaunchedEffect
         if (!isMainAppUnlocked) return@LaunchedEffect
-        weatherInitialTab = WeatherHubTab.fromId(tabId)
-        showWeatherHub = true
+        weatherActiveTab = WeatherHubTab.fromId(tabId)
+        showSetEditSubScreen = false
+        viewModel.setSetEditActive(false)
+        viewModel.selectTab(MainTab.Weather)
         onWeatherTabConsumed()
     }
 
@@ -498,7 +514,8 @@ fun FcmZeroApp(
             showCameraTranslate = false
             showConversationTranslate = false
             showAdminChat = false
-            showWeatherHub = false
+            showSetEditSubScreen = false
+            viewModel.setSetEditActive(false)
             showNotificationsSheet = false
         }
     }
@@ -510,7 +527,7 @@ fun FcmZeroApp(
             !showCameraTranslate &&
             !showConversationTranslate &&
             !showAdminChat &&
-            !showWeatherHub
+            !showSetEditSubScreen
     ) {
         viewModel.selectTab(MainTab.Home)
     }
@@ -605,26 +622,10 @@ fun FcmZeroApp(
                                                     deviceRegionModel = hardwareSpecs.deviceRegionModel,
                                                     romProfile = snapshot.romProfile
                                                 )
-                                                MainTab.SetEdit -> SetEditScreen(
-                                                    strings = strings,
-                                                    uiState = setEditState,
-                                                    homeState = homeState,
-                                                    snapshot = snapshot,
-                                                    selectedPackages = prefs.selectedPackages,
-                                                    onSearchAppsChange = viewModel::updateSearchQuery,
-                                                    onToggleShowSystemApps = viewModel::toggleShowSystemApps,
-                                                    onTogglePackage = viewModel::togglePackage,
-                                                    onOpenAppDetails = viewModel::openAppDetails,
-                                                    onSelectTable = viewModel::selectSetEditTable,
-                                                    onSearchQueryChange = viewModel::updateSetEditSearch,
-                                                    onOpenEditDialog = viewModel::openEditSettingDialog,
-                                                    onCloseEditDialog = viewModel::closeEditSettingDialog,
-                                                    onOpenAddDialog = viewModel::openAddSettingDialog,
-                                                    onCloseAddDialog = viewModel::closeAddSettingDialog,
-                                                    onSaveSetting = viewModel::saveSetting,
-                                                    onDeleteSetting = viewModel::deleteSetting,
-                                                    onRefresh = viewModel::loadSettingsForCurrentTable,
-                                                    onRequestWriteSettings = viewModel::openManageWriteSettings
+                                                MainTab.Weather -> WeatherHubScreen(
+                                                    initialTab = weatherActiveTab,
+                                                    isEmbeddedTab = true,
+                                                    onTabSelected = { weatherActiveTab = it }
                                                 )
                                                 MainTab.Tool -> ToolScreen(
                                                     uiState = toolState,
@@ -665,11 +666,7 @@ fun FcmZeroApp(
                                                     onPinTranslateTile = viewModel::requestAddTranslateTile,
                                                     onOpenOverlaySettings = viewModel::openOverlayPermissionSettings,
                                                     onOpenVoiceInputSettings = viewModel::openVoiceInputSettings,
-                                                    onCheckGeminiContext = viewModel::checkGeminiContextHealth,
-                                                    onOpenWeatherHub = {
-                                                        weatherInitialTab = WeatherHubTab.WIDGET
-                                                        showWeatherHub = true
-                                                    }
+                                                    onCheckGeminiContext = viewModel::checkGeminiContextHealth
                                                 )
                                                 MainTab.Device -> DeviceScreen(
                                                     strings = strings,
@@ -688,7 +685,11 @@ fun FcmZeroApp(
                                                     onOpenGmsBatterySettings = viewModel::openGmsBatterySettings,
                                                     onCopyWhitelist = viewModel::copyMilletWhitelistToClipboard,
                                                     onRequestWriteSettings = viewModel::openManageWriteSettings,
-                                                    onRequestIgnoreBattery = viewModel::requestIgnoreBatteryOptimizations
+                                                    onRequestIgnoreBattery = viewModel::requestIgnoreBatteryOptimizations,
+                                                    onOpenSetEdit = {
+                                                        showSetEditSubScreen = true
+                                                        viewModel.setSetEditActive(true)
+                                                    }
                                                 )
                                                 MainTab.Profile -> ProfileScreen(
                                                     strings = strings,
@@ -705,10 +706,6 @@ fun FcmZeroApp(
                                                     },
                                                     onOpenAdminChat = {
                                                         showAdminChat = true
-                                                    },
-                                                    onOpenWeatherHub = {
-                                                        weatherInitialTab = WeatherHubTab.WIDGET
-                                                        showWeatherHub = true
                                                     },
                                                     onSignOut = { viewModel.signOutCloud(context) },
                                                     onSaveQrToGallery = viewModel::saveDonateQrToGallery,
@@ -739,6 +736,63 @@ fun FcmZeroApp(
                                 modifier = Modifier.align(Alignment.BottomCenter)
                             )
                         }
+                    }
+                }
+            }
+            if (isMainAppUnlocked && showSetEditSubScreen) {
+                BackHandler {
+                    showSetEditSubScreen = false
+                    viewModel.setSetEditActive(false)
+                }
+                LiquidMeshBackground {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            LiquidGlassCircleBackButton(
+                                onClick = {
+                                    showSetEditSubScreen = false
+                                    viewModel.setSetEditActive(false)
+                                },
+                                contentDescription = "Quay lại Thiết bị"
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = strings.tabSetEdit,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        SetEditScreen(
+                            strings = strings,
+                            uiState = setEditState,
+                            homeState = homeState,
+                            snapshot = snapshot,
+                            selectedPackages = prefs.selectedPackages,
+                            onSearchAppsChange = viewModel::updateSearchQuery,
+                            onToggleShowSystemApps = viewModel::toggleShowSystemApps,
+                            onTogglePackage = viewModel::togglePackage,
+                            onOpenAppDetails = viewModel::openAppDetails,
+                            onSelectTable = viewModel::selectSetEditTable,
+                            onSearchQueryChange = viewModel::updateSetEditSearch,
+                            onOpenEditDialog = viewModel::openEditSettingDialog,
+                            onCloseEditDialog = viewModel::closeEditSettingDialog,
+                            onOpenAddDialog = viewModel::openAddSettingDialog,
+                            onCloseAddDialog = viewModel::closeAddSettingDialog,
+                            onSaveSetting = viewModel::saveSetting,
+                            onDeleteSetting = viewModel::deleteSetting,
+                            onRefresh = viewModel::loadSettingsForCurrentTable,
+                            onRequestWriteSettings = viewModel::openManageWriteSettings,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }
@@ -828,12 +882,6 @@ fun FcmZeroApp(
                 defaultTargetLang = toolState.targetLangCode,
                 isVietnamese = currentLang == AppLanguage.VI,
                 onBack = { showConversationTranslate = false }
-            )
-        }
-        if (showWeatherHub) {
-            WeatherHubScreen(
-                initialTab = weatherInitialTab,
-                onBack = { showWeatherHub = false }
             )
         }
         diagnosticAdbCommand?.let { adbCmd ->

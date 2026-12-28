@@ -67,4 +67,20 @@ class LunarCalendarUnitTest {
         )
         assertTrue(hungVuong.any { it.isPublicHoliday && it.name.contains("Giỗ Tổ Hùng Vương") })
     }
+
+    @Test
+    fun vietnamLocationFormattingPostMerger() {
+        assertEquals(
+            "Phường Dương Nỗ, Huế",
+            com.xter.fcmxter.weather.VietnamLocationResolver.normalizeDisplayLocation(
+                "Phường Dương Nỗ, Tỉnh Thừa Thiên Huế"
+            )
+        )
+        assertEquals(
+            "Huế",
+            com.xter.fcmxter.weather.VietnamLocationResolver.normalizeDisplayLocation("Thanh pho Hue")
+        )
+        assertTrue(com.xter.fcmxter.weather.VietnamLocationResolver.isCoarseOrUnaccented("Thanh pho Hue"))
+        assertFalse(com.xter.fcmxter.weather.VietnamLocationResolver.isCoarseOrUnaccented("Phường Dương Nỗ, Huế"))
+    }
 }

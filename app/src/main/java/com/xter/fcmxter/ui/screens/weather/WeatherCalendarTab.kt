@@ -9,9 +9,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -50,25 +53,27 @@ import com.xter.fcmxter.calendar.PersonalEvent
 import com.xter.fcmxter.calendar.PersonalEventsRepository
 import com.xter.fcmxter.calendar.VietnamHolidays
 import com.xter.fcmxter.ui.components.LiquidGlassButton
-import com.xter.fcmxter.ui.theme.LocalLiquidPalette
 import java.util.Calendar
 
 private val HolidayDotRed = Color(0xFFEF4444)
 private val PersonalDotBlue = Color(0xFF3B82F6)
 
 /**
- * Tab 4 — Lịch: Monthly Solar/Lunar grid with RED (#EF4444) holiday dot & BLUE (#3B82F6)
- * personal event dot directly under each day cell, Day Detail Card (Can Chi, Tiết khí,
- * tháng đủ/thiếu), Quick Solar<->Lunar Converter, and "Lịch của tôi" countdown manager.
+ * Tab 4 — Lịch: Monthly Solar/Lunar grid with vivid coral/red holidays (#F87171 dark / #DC2626 light),
+ * red (#EF4444) holiday dot & blue (#3B82F6) personal event dot directly under each day cell,
+ * crisp high-contrast selected day pill, Day Detail Card, Quick Solar<->Lunar Converter, and "Lịch của tôi".
  */
 @Composable
 fun WeatherCalendarTab(
     events: List<PersonalEvent>,
+    isEmbeddedTab: Boolean = false,
     onSaveEvent: (PersonalEvent) -> Unit,
     onDeleteEvent: (String) -> Unit
 ) {
-    val palette = LocalLiquidPalette.current
+    val colors = rememberWeatherColors()
     val today = remember { PersonalEventsRepository.todayTriple() }
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottomPadding = if (isEmbeddedTab) 116.dp + navBottom else 36.dp
 
     var displayMonth by remember { mutableIntStateOf(today.second) }
     var displayYear by remember { mutableIntStateOf(today.third) }
@@ -98,7 +103,7 @@ fun WeatherCalendarTab(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("weather_calendar_tab"),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 36.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // 1. Monthly Calendar Grid
@@ -123,7 +128,7 @@ fun WeatherCalendarTab(
                         Icon(
                             Icons.Rounded.ChevronLeft,
                             contentDescription = "Tháng trước",
-                            tint = palette.accentCyan
+                            tint = colors.accent
                         )
                     }
 
@@ -134,7 +139,7 @@ fun WeatherCalendarTab(
                             displayYear = today.third
                             selectedDate = today
                         },
-                        tintColor = palette.accentCyan,
+                        tintColor = colors.accent,
                         cornerRadius = 14.dp,
                         minHeight = 40.dp
                     )
@@ -150,7 +155,7 @@ fun WeatherCalendarTab(
                         Icon(
                             Icons.Rounded.ChevronRight,
                             contentDescription = "Tháng sau",
-                            tint = palette.accentCyan
+                            tint = colors.accent
                         )
                     }
                 }
@@ -163,7 +168,7 @@ fun WeatherCalendarTab(
                             textAlign = TextAlign.Center,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = if (idx == 6) HolidayDotRed else palette.subtleText,
+                            color = if (idx == 6) colors.danger else colors.secondaryText,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -210,16 +215,16 @@ fun WeatherCalendarTab(
                                             .clip(RoundedCornerShape(12.dp))
                                             .background(
                                                 when {
-                                                    isSelected -> palette.accentCyan.copy(alpha = 0.28f)
-                                                    isToday -> palette.accentCyan.copy(alpha = 0.14f)
+                                                    isSelected -> colors.accent
+                                                    isToday -> colors.selectedChipBg
                                                     else -> Color.Transparent
                                                 }
                                             )
                                             .border(
                                                 width = if (isSelected || isToday) 1.dp else 0.dp,
                                                 color = when {
-                                                    isSelected -> palette.accentCyan
-                                                    isToday -> palette.accentCyan.copy(alpha = 0.55f)
+                                                    isSelected -> colors.accent
+                                                    isToday -> colors.selectedChipBorder
                                                     else -> Color.Transparent
                                                 },
                                                 shape = RoundedCornerShape(12.dp)
@@ -234,15 +239,20 @@ fun WeatherCalendarTab(
                                             fontSize = 14.sp,
                                             fontWeight = if (isToday || isSelected) FontWeight.Bold else FontWeight.SemiBold,
                                             color = when {
-                                                hasHolidayDot || isSunday -> HolidayDotRed
-                                                else -> MaterialTheme.colorScheme.onSurface
+                                                isSelected -> Color.White
+                                                hasHolidayDot || isSunday -> colors.danger
+                                                else -> colors.primaryText
                                             }
                                         )
                                         Text(
                                             text = lunar.formatShort(showMonthAlways = lunar.day == 1),
                                             fontSize = 10.sp,
                                             fontWeight = if (lunar.day == 1 || lunar.day == 15) FontWeight.Bold else FontWeight.Normal,
-                                            color = if (lunar.day == 1 || lunar.day == 15) palette.accentCyan else palette.subtleText
+                                            color = when {
+                                                isSelected -> Color.White.copy(alpha = 0.90f)
+                                                lunar.day == 1 || lunar.day == 15 -> colors.accent
+                                                else -> colors.mutedText
+                                            }
                                         )
                                         Row(
                                             horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -254,7 +264,7 @@ fun WeatherCalendarTab(
                                                     modifier = Modifier
                                                         .size(5.dp)
                                                         .clip(CircleShape)
-                                                        .background(HolidayDotRed)
+                                                        .background(if (isSelected) Color.White else HolidayDotRed)
                                                 )
                                             }
                                             if (hasPersonalDot) {
@@ -262,7 +272,7 @@ fun WeatherCalendarTab(
                                                     modifier = Modifier
                                                         .size(5.dp)
                                                         .clip(CircleShape)
-                                                        .background(PersonalDotBlue)
+                                                        .background(if (isSelected) Color(0xFFDBEAFE) else PersonalDotBlue)
                                                 )
                                             }
                                         }
@@ -301,11 +311,11 @@ fun WeatherCalendarTab(
                     text = "Tiết khí: $tietKhi",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = palette.accentCyan
+                    color = colors.accent
                 )
 
                 if (selectedHolidays.isNotEmpty()) {
-                    HorizontalDivider(color = palette.glassBorderMid.copy(alpha = 0.25f))
+                    HorizontalDivider(color = colors.divider)
                     selectedHolidays.forEach { h ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -315,20 +325,20 @@ fun WeatherCalendarTab(
                                 modifier = Modifier
                                     .size(8.dp)
                                     .clip(CircleShape)
-                                    .background(if (h.isMajorDotHoliday) HolidayDotRed else palette.accentCyan)
+                                    .background(if (h.isMajorDotHoliday) HolidayDotRed else colors.accent)
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = h.name,
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = colors.primaryText
                                 )
                                 if (h.note.isNotBlank()) {
                                     Text(
                                         text = if (h.isPublicHoliday) "${h.note} • Được nghỉ" else h.note,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = palette.subtleText
+                                        color = colors.secondaryText
                                     )
                                 }
                             }
@@ -337,7 +347,7 @@ fun WeatherCalendarTab(
                 }
 
                 if (selectedPersonalEvents.isNotEmpty()) {
-                    HorizontalDivider(color = palette.glassBorderMid.copy(alpha = 0.25f))
+                    HorizontalDivider(color = colors.divider)
                     selectedPersonalEvents.forEach { ev ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -354,7 +364,7 @@ fun WeatherCalendarTab(
                                     text = ev.title,
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = colors.primaryText
                                 )
                                 Text(
                                     text = buildString {
@@ -362,7 +372,7 @@ fun WeatherCalendarTab(
                                         if (ev.note.isNotBlank()) append(" • ${ev.note}")
                                     },
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = palette.subtleText
+                                    color = colors.secondaryText
                                 )
                             }
                         }
@@ -373,7 +383,7 @@ fun WeatherCalendarTab(
                     Text(
                         text = "Không có ngày lễ hoặc sự kiện cá nhân trong ngày này.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = palette.subtleText
+                        color = colors.mutedText
                     )
                 }
             }
@@ -404,7 +414,7 @@ fun WeatherCalendarTab(
                     Text(
                         text = "Chưa có sự kiện nào. Nhấn \"+ Thêm sự kiện\" để lưu ngày giỗ, sinh nhật, mùng 1 hoặc ngày kỷ niệm theo Dương/Âm lịch.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = palette.subtleText
+                        color = colors.secondaryText
                     )
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -412,17 +422,17 @@ fun WeatherCalendarTab(
                             val badge = ev.formatCountdownBadge(today)
                             val daysLeft = ev.countdownDays(today) ?: -1L
                             val badgeColor = when {
-                                daysLeft == 0L -> HolidayDotRed
-                                daysLeft == 1L -> palette.statusAmber
-                                daysLeft > 1L -> PersonalDotBlue
-                                else -> palette.subtleText
+                                daysLeft == 0L -> colors.danger
+                                daysLeft == 1L -> colors.warning
+                                daysLeft > 1L -> colors.accentAlt
+                                else -> colors.mutedText
                             }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(16.dp))
-                                    .background(palette.glassFill)
-                                    .border(1.dp, palette.glassBorderMid.copy(alpha = 0.38f), RoundedCornerShape(16.dp))
+                                    .background(colors.pillBg)
+                                    .border(1.dp, colors.chipBorder, RoundedCornerShape(16.dp))
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -438,21 +448,21 @@ fun WeatherCalendarTab(
                                         text = ev.title,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        color = colors.primaryText,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = ev.formatDisplayDate(),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = palette.subtleText
+                                        color = colors.secondaryText
                                     )
                                 }
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(10.dp))
                                         .background(badgeColor.copy(alpha = 0.16f))
-                                        .border(1.dp, badgeColor.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                                        .border(1.dp, badgeColor.copy(alpha = 0.50f), RoundedCornerShape(10.dp))
                                         .padding(horizontal = 8.dp, vertical = 4.dp)
                                 ) {
                                     Text(
@@ -468,10 +478,10 @@ fun WeatherCalendarTab(
                                         showEventDialog = true
                                     }
                                 ) {
-                                    Icon(Icons.Rounded.Edit, contentDescription = "Sửa", tint = palette.accentCyan, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.Edit, contentDescription = "Sửa", tint = colors.accent, modifier = Modifier.size(18.dp))
                                 }
                                 IconButton(onClick = { onDeleteEvent(ev.id) }) {
-                                    Icon(Icons.Rounded.Delete, contentDescription = "Xóa", tint = HolidayDotRed, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.Delete, contentDescription = "Xóa", tint = colors.danger, modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
@@ -515,10 +525,10 @@ fun WeatherCalendarTab(
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 44.dp)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(if (selected) palette.accentCyan.copy(alpha = 0.24f) else palette.glassFill)
+                                .background(if (selected) colors.selectedChipBg else colors.chipBg)
                                 .border(
                                     1.dp,
-                                    if (selected) palette.accentCyan.copy(alpha = 0.8f) else palette.glassBorderMid.copy(alpha = 0.4f),
+                                    if (selected) colors.selectedChipBorder else colors.chipBorder,
                                     RoundedCornerShape(14.dp)
                                 )
                                 .clickable { convIsLunar = lunarMode },
@@ -528,7 +538,7 @@ fun WeatherCalendarTab(
                                 text = label,
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) palette.accentCyan else MaterialTheme.colorScheme.onSurface
+                                color = if (selected) colors.accent else colors.primaryText
                             )
                         }
                     }
@@ -545,15 +555,15 @@ fun WeatherCalendarTab(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .background(palette.accentCyan.copy(alpha = 0.12f))
-                        .border(1.dp, palette.accentCyan.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+                        .background(colors.selectedChipBg.copy(alpha = 0.55f))
+                        .border(1.dp, colors.selectedChipBorder.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
                         .padding(12.dp)
                 ) {
                     Text(
                         text = convOutput,
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = colors.primaryText,
                         lineHeight = 20.sp
                     )
                 }
@@ -580,21 +590,21 @@ fun WeatherCalendarTab(
 
 @Composable
 private fun InfoPill(label: String, value: String, modifier: Modifier = Modifier) {
-    val palette = LocalLiquidPalette.current
+    val colors = rememberWeatherColors()
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
-            .background(palette.glassFill)
-            .border(1.dp, palette.glassBorderMid.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+            .background(colors.pillBg)
+            .border(1.dp, colors.chipBorder, RoundedCornerShape(12.dp))
             .padding(horizontal = 8.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(text = label, fontSize = 10.sp, color = palette.subtleText)
+        Text(text = label, fontSize = 10.sp, color = colors.mutedText)
         Text(
             text = value,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = colors.primaryText,
             maxLines = 1
         )
     }
@@ -608,16 +618,16 @@ private fun ConverterStepper(
     onInc: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val palette = LocalLiquidPalette.current
+    val colors = rememberWeatherColors()
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
-            .background(palette.glassFill)
-            .border(1.dp, palette.glassBorderMid.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+            .background(colors.pillBg)
+            .border(1.dp, colors.chipBorder, RoundedCornerShape(14.dp))
             .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(label, fontSize = 10.sp, color = palette.subtleText)
+        Text(label, fontSize = 10.sp, color = colors.mutedText)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
@@ -625,13 +635,13 @@ private fun ConverterStepper(
                     .clickable(onClick = onDec),
                 contentAlignment = Alignment.Center
             ) {
-                Text("−", fontWeight = FontWeight.Bold, color = palette.accentCyan)
+                Text("−", fontWeight = FontWeight.Bold, color = colors.accent)
             }
             Text(
                 text = value.toString(),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
+                color = colors.primaryText
             )
             Box(
                 modifier = Modifier
@@ -639,7 +649,7 @@ private fun ConverterStepper(
                     .clickable(onClick = onInc),
                 contentAlignment = Alignment.Center
             ) {
-                Text("+", fontWeight = FontWeight.Bold, color = palette.accentCyan)
+                Text("+", fontWeight = FontWeight.Bold, color = colors.accent)
             }
         }
     }

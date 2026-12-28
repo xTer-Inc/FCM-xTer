@@ -72,7 +72,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class MainTab {
-    Home, SetEdit, Tool, Device, Profile
+    Home, Weather, Tool, Device, Profile
 }
 
 data class HomeUiState(
@@ -336,7 +336,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
                         }
                     }
                     refreshSnapshot()
-                    if (currentTab.value == MainTab.SetEdit) {
+                    if (isSetEditActive) {
                         loadSettingsForCurrentTable()
                     }
                 }
@@ -399,7 +399,7 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         }
         refreshSnapshot()
         _isVietnamRegion.value = VietnamRegionDetector.detectFastSync(app)
-        if (currentTab.value == MainTab.SetEdit) {
+        if (isSetEditActive) {
             loadSettingsForCurrentTable()
         }
         refreshCloudGateAndSync()
@@ -875,11 +875,18 @@ class FcmZeroViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun selectTab(tab: MainTab) {
-        _currentTab.value = tab
-        if (tab == MainTab.SetEdit && _setEditState.value.settingsList.isEmpty()) {
+    @Volatile
+    private var isSetEditActive: Boolean = false
+
+    fun setSetEditActive(active: Boolean) {
+        isSetEditActive = active
+        if (active && _setEditState.value.settingsList.isEmpty()) {
             loadSettingsForCurrentTable()
         }
+    }
+
+    fun selectTab(tab: MainTab) {
+        _currentTab.value = tab
     }
 
     fun updateSearchQuery(query: String) {

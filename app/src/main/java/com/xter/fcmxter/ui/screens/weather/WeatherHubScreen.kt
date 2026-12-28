@@ -30,8 +30,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -49,8 +52,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xter.fcmxter.calendar.PersonalEvent
 import com.xter.fcmxter.calendar.PersonalEventsRepository
+import com.xter.fcmxter.ui.components.LiquidGlassCard
+import com.xter.fcmxter.ui.components.LiquidGlassCircleBackButton
+import com.xter.fcmxter.ui.components.LiquidMeshBackground
+import com.xter.fcmxter.ui.theme.LocalLiquidPalette
 import com.xter.fcmxter.weather.CityOption
-import com.xter.fcmxter.weather.WeatherData
+import com.xter.fcmxter.weather.VietnamLocationResolver
 import com.xter.fcmxter.weather.WeatherRefreshWorker
 import com.xter.fcmxter.weather.WeatherRepository
 import com.xter.fcmxter.weather.WeatherWidgetConfig
@@ -58,15 +65,11 @@ import com.xter.fcmxter.widget.xTerWeatherWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.xter.fcmxter.ui.components.LiquidGlassCard
-import com.xter.fcmxter.ui.components.LiquidGlassCircleBackButton
-import com.xter.fcmxter.ui.components.LiquidMeshBackground
-import com.xter.fcmxter.ui.theme.LocalLiquidPalette
 
 enum class WeatherHubTab(val id: String, val label: String) {
     WIDGET("widget", "Widget"),
     APPEARANCE("appearance", "Giao diện"),
-    GENERAL("general", "Thời tiết chung"),
+    GENERAL("general", "Chung"),
     CALENDAR("calendar", "Lịch");
 
     companion object {
@@ -75,18 +78,92 @@ enum class WeatherHubTab(val id: String, val label: String) {
     }
 }
 
+@Immutable
+internal data class WeatherContrastColors(
+    val isDark: Boolean,
+    val primaryText: Color,
+    val secondaryText: Color,
+    val mutedText: Color,
+    val accent: Color,
+    val accentAlt: Color,
+    val danger: Color,
+    val success: Color,
+    val warning: Color,
+    val chipBg: Color,
+    val chipBorder: Color,
+    val selectedChipBg: Color,
+    val selectedChipBorder: Color,
+    val divider: Color,
+    val sliderActive: Color,
+    val sliderInactive: Color,
+    val pillBg: Color,
+    val tabTrackBg: Color
+)
+
+@Composable
+internal fun rememberWeatherColors(): WeatherContrastColors {
+    val isDark = LocalLiquidPalette.current.isDark
+    return remember(isDark) {
+        if (isDark) {
+            WeatherContrastColors(
+                isDark = true,
+                primaryText = Color(0xFFFFFFFF),
+                secondaryText = Color(0xFFD1D5DB),
+                mutedText = Color(0xFF9CA3AF),
+                accent = Color(0xFF38BDF8),
+                accentAlt = Color(0xFF60A5FA),
+                danger = Color(0xFFF87171),
+                success = Color(0xFF34D399),
+                warning = Color(0xFFFBBF24),
+                chipBg = Color.White.copy(alpha = 0.08f),
+                chipBorder = Color.White.copy(alpha = 0.20f),
+                selectedChipBg = Color(0xFF38BDF8).copy(alpha = 0.24f),
+                selectedChipBorder = Color(0xFF38BDF8).copy(alpha = 0.85f),
+                divider = Color.White.copy(alpha = 0.14f),
+                sliderActive = Color(0xFF38BDF8),
+                sliderInactive = Color.White.copy(alpha = 0.22f),
+                pillBg = Color.White.copy(alpha = 0.08f),
+                tabTrackBg = Color(0xFF0F172A).copy(alpha = 0.56f)
+            )
+        } else {
+            WeatherContrastColors(
+                isDark = false,
+                primaryText = Color(0xFF0F172A),
+                secondaryText = Color(0xFF334155),
+                mutedText = Color(0xFF64748B),
+                accent = Color(0xFF0284C7),
+                accentAlt = Color(0xFF2563EB),
+                danger = Color(0xFFDC2626),
+                success = Color(0xFF059669),
+                warning = Color(0xFFD97706),
+                chipBg = Color(0xFF0F172A).copy(alpha = 0.06f),
+                chipBorder = Color(0xFF0F172A).copy(alpha = 0.18f),
+                selectedChipBg = Color(0xFF0284C7).copy(alpha = 0.16f),
+                selectedChipBorder = Color(0xFF0284C7).copy(alpha = 0.80f),
+                divider = Color(0xFF0F172A).copy(alpha = 0.12f),
+                sliderActive = Color(0xFF0284C7),
+                sliderInactive = Color(0xFF0F172A).copy(alpha = 0.16f),
+                pillBg = Color(0xFF0F172A).copy(alpha = 0.05f),
+                tabTrackBg = Color(0xFFFFFFFF).copy(alpha = 0.72f)
+            )
+        }
+    }
+}
+
 /**
- * Full-screen 4-tab "Thời tiết" hub designed to mirror the exact iOS Liquid Glass
- * colors, rounded 24.dp cards, padding, typography, section headers, switches, and
- * row layout of xTer Flow's Profile ("Hồ sơ") screen.
+ * 4-tab "Thời tiết" hub designed for both top-level tab embedding (inside LiquidGlassBottomBar)
+ * and standalone overlay usage, with strict high-contrast theme-aware colors across every text,
+ * icon, chip, switch, slider, forecast row, and calendar cell.
  */
 @Composable
 fun WeatherHubScreen(
     initialTab: WeatherHubTab = WeatherHubTab.WIDGET,
-    onBack: () -> Unit
+    isEmbeddedTab: Boolean = false,
+    onTabSelected: (WeatherHubTab) -> Unit = {},
+    onBack: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
-    val palette = LocalLiquidPalette.current
+    val colors = rememberWeatherColors()
     val scope = rememberCoroutineScope()
 
     var activeTab by remember(initialTab) { mutableStateOf(initialTab) }
@@ -98,7 +175,9 @@ fun WeatherHubScreen(
         mutableStateOf(PersonalEventsRepository.sortByCountdown(PersonalEventsRepository.loadAll(context)))
     }
 
-    BackHandler(onBack = onBack)
+    if (!isEmbeddedTab && onBack != null) {
+        BackHandler(onBack = onBack)
+    }
 
     fun updateConfig(transform: (WeatherWidgetConfig) -> WeatherWidgetConfig) {
         val next = transform(config)
@@ -109,7 +188,7 @@ fun WeatherHubScreen(
     }
 
     fun refreshWeather(
-        useGps: Boolean = config.autoGpsSync,
+        useGps: Boolean = config.autoFollowLocation,
         overrideCity: CityOption? = null
     ) {
         if (isRefreshing) return
@@ -118,7 +197,11 @@ fun WeatherHubScreen(
         scope.launch {
             val overrideLoc = overrideCity?.let { Triple(it.latitude, it.longitude, it.name) }
             val result = withContext(Dispatchers.IO) {
-                WeatherRepository.fetchWeather(context, useGpsIfEnabled = useGps, overrideLocation = overrideLoc)
+                WeatherRepository.fetchWeather(
+                    context,
+                    useGpsIfEnabled = useGps,
+                    overrideLocation = overrideLoc
+                )
             }
             isRefreshing = false
             result.onSuccess { data ->
@@ -131,21 +214,26 @@ fun WeatherHubScreen(
     }
 
     LaunchedEffect(Unit) {
-        if (weatherData == null) {
-            refreshWeather()
+        val cached = weatherData
+        if (cached == null || VietnamLocationResolver.isCoarseOrUnaccented(cached.cityName)) {
+            refreshWeather(useGps = config.autoFollowLocation)
         }
     }
 
-    val safeTopInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout)
-    val navBottomInsets = WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
-
-    LiquidMeshBackground {
+    val bodyContent: @Composable () -> Unit = {
+        val horizontalInsets = WindowInsets.statusBars.only(WindowInsetsSides.Horizontal)
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(safeTopInsets)
-                .windowInsetsPadding(navBottomInsets)
-                .windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Horizontal)),
+                .then(
+                    if (isEmbeddedTab) {
+                        Modifier.windowInsetsPadding(horizontalInsets)
+                    } else {
+                        Modifier
+                            .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
+                            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+                    }
+                ),
             contentAlignment = Alignment.TopCenter
         ) {
             Column(
@@ -153,42 +241,49 @@ fun WeatherHubScreen(
                     .widthIn(max = 640.dp)
                     .fillMaxSize()
             ) {
-                // Header synced with ProfileScreen sub-pages
+                // Header
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                        .padding(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = if (isEmbeddedTab) 6.dp else 10.dp,
+                            bottom = 10.dp
+                        ),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    LiquidGlassCircleBackButton(
-                        onClick = onBack,
-                        contentDescription = "Quay lại",
-                        modifier = Modifier.testTag("weather_hub_back_button")
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
+                    if (!isEmbeddedTab && onBack != null) {
+                        LiquidGlassCircleBackButton(
+                            onClick = onBack,
+                            contentDescription = "Quay lại",
+                            modifier = Modifier.testTag("weather_hub_back_button")
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                    }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Thời tiết & Lịch Việt",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = colors.primaryText
                         )
                         Text(
                             text = "Open-Meteo • Lịch Âm UTC+7 • Miễn phí 100%",
                             style = MaterialTheme.typography.labelSmall,
-                            color = palette.accentCyan
+                            color = colors.accent
                         )
                     }
                 }
 
-                // 4-Tab Segmented Switcher
+                // 4-Tab Segmented Switcher (Widget | Giao diện | Chung | Lịch)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
                         .clip(RoundedCornerShape(18.dp))
-                        .background(palette.glassFill)
-                        .border(1.dp, palette.glassBorderMid.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+                        .background(colors.tabTrackBg)
+                        .border(1.dp, colors.chipBorder, RoundedCornerShape(18.dp))
                         .padding(4.dp)
                         .testTag("weather_hub_tab_bar"),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -201,27 +296,29 @@ fun WeatherHubScreen(
                                 .defaultMinSize(minHeight = 44.dp)
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(
-                                    if (selected) palette.accentCyan.copy(alpha = if (palette.isDark) 0.28f else 0.22f)
-                                    else androidx.compose.ui.graphics.Color.Transparent
+                                    if (selected) colors.selectedChipBg else Color.Transparent
                                 )
                                 .border(
                                     width = if (selected) 1.dp else 0.dp,
-                                    color = if (selected) palette.accentCyan.copy(alpha = 0.72f)
-                                    else androidx.compose.ui.graphics.Color.Transparent,
+                                    color = if (selected) colors.selectedChipBorder else Color.Transparent,
                                     shape = RoundedCornerShape(14.dp)
                                 )
-                                .clickable { activeTab = tab }
-                                .padding(horizontal = 4.dp, vertical = 8.dp)
+                                .clickable {
+                                    activeTab = tab
+                                    onTabSelected(tab)
+                                }
+                                .padding(horizontal = 6.dp, vertical = 8.dp)
                                 .testTag("weather_tab_${tab.id}"),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = tab.label,
-                                fontSize = if (tab == WeatherHubTab.GENERAL) 11.sp else 12.sp,
+                                fontSize = 12.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) palette.accentCyan else palette.subtleText,
+                                color = if (selected) colors.accent else colors.secondaryText,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                softWrap = false,
+                                overflow = TextOverflow.Clip
                             )
                         }
                     }
@@ -235,6 +332,7 @@ fun WeatherHubScreen(
                         WeatherHubTab.WIDGET -> WeatherWidgetTab(
                             config = config,
                             weather = weatherData,
+                            isEmbeddedTab = isEmbeddedTab,
                             onUpdateConfig = ::updateConfig,
                             onPinWidget = {
                                 val pinned = xTerWeatherWidgetProvider.requestPinWidget(context)
@@ -249,6 +347,7 @@ fun WeatherHubScreen(
                         WeatherHubTab.APPEARANCE -> WeatherAppearanceTab(
                             config = config,
                             weather = weatherData,
+                            isEmbeddedTab = isEmbeddedTab,
                             onUpdateConfig = ::updateConfig
                         )
                         WeatherHubTab.GENERAL -> WeatherGeneralTab(
@@ -256,16 +355,15 @@ fun WeatherHubScreen(
                             weather = weatherData,
                             isRefreshing = isRefreshing,
                             errorMessage = weatherError,
-                            onRefresh = { refreshWeather(useGps = config.autoGpsSync) },
+                            isEmbeddedTab = isEmbeddedTab,
+                            onRefresh = { refreshWeather(useGps = false) },
                             onSelectCity = { city -> refreshWeather(useGps = false, overrideCity = city) },
-                            onUseGps = {
-                                updateConfig { it.copy(autoGpsSync = true) }
-                                refreshWeather(useGps = true)
-                            },
+                            onUseCurrentLocation = { refreshWeather(useGps = true) },
                             onUpdateConfig = ::updateConfig
                         )
                         WeatherHubTab.CALENDAR -> WeatherCalendarTab(
                             events = personalEvents,
+                            isEmbeddedTab = isEmbeddedTab,
                             onSaveEvent = { ev: PersonalEvent ->
                                 personalEvents = PersonalEventsRepository.upsert(context, ev)
                                 Toast.makeText(context, "Đã lưu sự kiện \"${ev.title}\"", Toast.LENGTH_SHORT).show()
@@ -280,6 +378,14 @@ fun WeatherHubScreen(
             }
         }
     }
+
+    if (isEmbeddedTab) {
+        bodyContent()
+    } else {
+        LiquidMeshBackground {
+            bodyContent()
+        }
+    }
 }
 
 @Composable
@@ -289,7 +395,7 @@ internal fun WeatherSectionCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val palette = LocalLiquidPalette.current
+    val colors = rememberWeatherColors()
     LiquidGlassCard(
         cornerRadius = 24.dp,
         elevated = true,
@@ -306,13 +412,13 @@ internal fun WeatherSectionCard(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = colors.primaryText
                 )
                 if (!subtitle.isNullOrBlank()) {
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = palette.subtleText
+                        color = colors.secondaryText
                     )
                 }
             }
@@ -330,7 +436,7 @@ internal fun WeatherToggleRow(
     showDivider: Boolean = true,
     testTag: String? = null
 ) {
-    val palette = LocalLiquidPalette.current
+    val colors = rememberWeatherColors()
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -345,25 +451,32 @@ internal fun WeatherToggleRow(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.primaryText
                 )
                 if (!subtitle.isNullOrBlank()) {
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.labelSmall,
-                        color = palette.subtleText
+                        color = colors.mutedText
                     )
                 }
             }
             Switch(
                 checked = checked,
                 onCheckedChange = onCheckedChange,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = colors.accent,
+                    uncheckedThumbColor = if (colors.isDark) Color(0xFFE2E8F0) else Color(0xFF475569),
+                    uncheckedTrackColor = colors.sliderInactive,
+                    uncheckedBorderColor = colors.chipBorder
+                ),
                 modifier = if (testTag != null) Modifier.testTag(testTag) else Modifier
             )
         }
         if (showDivider) {
-            HorizontalDivider(color = palette.glassBorderMid.copy(alpha = 0.25f))
+            HorizontalDivider(color = colors.divider)
         }
     }
 }
