@@ -5,11 +5,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RectF
 import com.xter.fcmxter.calendar.LunarConverter
 import com.xter.fcmxter.receiver.EventReminderReceiver
 import java.util.Calendar
@@ -18,7 +13,6 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
-import kotlin.math.sqrt
 
 enum class SkyTimeOfDay {
     DAWN, MORNING, NOON, GOLDEN_HOUR, DUSK, NIGHT
@@ -30,7 +24,9 @@ data class SunStatus(
     val sunriseText: String,
     val sunsetText: String,
     val phaseLabel: String,
-    val skyTime: SkyTimeOfDay
+    val skyTime: SkyTimeOfDay,
+    val altitudeDeg: Int = 0,
+    val statusSummary: String = ""
 )
 
 data class MoonPhaseInfo(
@@ -39,6 +35,16 @@ data class MoonPhaseInfo(
     val illuminationPercent: Int,
     val phaseNameVi: String,
     val isWaxing: Boolean
+)
+
+data class MoonArcStatus(
+    val isVisible: Boolean,
+    val progress: Float, // 0f = moonrise, 1f = moonset
+    val moonriseText: String,
+    val moonsetText: String,
+    val statusLabel: String,
+    val altitudeDeg: Int,
+    val directionLabel: String
 )
 
 enum class EclipseKind(val labelVi: String) {
@@ -67,9 +73,9 @@ data class UpcomingEclipseAlert(
 
 /**
  * Pure Kotlin, offline celestial engine calculating:
- * 1. Daytime Sun arc progress & sky time-of-day for the selected city's timezone.
- * 2. Exact synodic lunar phase & illumination from LunarConverter (UTC+7).
- * 3. Procedural Moon Phase Bitmap for RemoteViews widgets.
+ * 1. Daytime Sun arc progress, solar elevation & sky time-of-day for the selected city's timezone.
+ * 2. Exact synodic lunar phase, illumination, Moonrise/Moonset & live Moon arc position.
+ * 3. Photorealistic Moon & Sun Bitmaps via RealisticCelestialRenderer.
  * 4. Offline 2026–2030 Vietnam-visible Solar & Lunar Eclipse schedule with 7-day alerts.
  */
 object CelestialTracker {
@@ -103,12 +109,13 @@ object CelestialTracker {
         val ssMin = parseHourMinute(sunset, defaultMin = 18 * 60)
         val span = (ssMin - srMin).coerceAtLeast(60)
         val rawProgress = (nowMin - srMin).toFloat() / span.toFloat()
+        val clampedProg = rawProgress.coerceIn(0f, 1f)
         val isDay = nowMin in srMin..ssMin
 
         val skyTime = when {
             nowMin in (srMin - 35)..(srMin + 40) -> SkyTimeOfDay.DAWN
-            nowMin in (srMin + 41)..(srMin + (span * 0.30f).toInt()) -> SkyTimeOfDay.MORNING
-            nowMin in (srMin + (span * 0.30f).toInt() + 1)..(ssMin - 75) -> SkyTimeOfDay.NOON
+            nowMin in (srMin + 41)..(srMin + (span * 0.32f).toInt()) -> SkyTimeOfDay.MORNING
+            nowMin in (srMin + (span * 0.32f).toInt() + 1)..(ssMin - 75) -> SkyTimeOfDay.NOON
             nowMin in (ssMin - 74)..(ssMin - 10) -> SkyTimeOfDay.GOLDEN_HOUR
             nowMin in (ssMin - 9)..(ssMin + 40) -> SkyTimeOfDay.DUSK
             else -> SkyTimeOfDay.NIGHT
@@ -116,19 +123,34 @@ object CelestialTracker {
 
         val phaseLabel = when {
             !isDay -> "Ban đêm"
-            rawProgress < 0.18f -> "Mặt trời mọc"
-            rawProgress < 0.62f -> "Ngang đỉnh"
-            rawProgress < 0.88f -> "Nắng xế"
-            else -> "Hoàng hôn"
+            rawProgress < 0.14f -> "Đang mọc"
+            rawProgress < 0.38f -> "Buổi sáng"
+            rawProgress < 0.62f -> "Gần đỉnh trời"
+            rawProgress < 0.86f -> "Xế chiều"
+            else -> "Sắp lặn"
+        }
+
+        val altDeg = if (isDay) {
+            (sin(clampedProg * PI) * 76.0).roundToInt().coerceIn(2, 85)
+        } else {
+            0
+        }
+
+        val summary = when {
+            !isDay -> "Dưới chân trời • Ban đêm"
+            rawProgress in 0.40f..0.60f -> "Ban ngày • Giữa trưa (~${altDeg}°)"
+            else -> "Ban ngày • $phaseLabel (~${altDeg}°)"
         }
 
         return SunStatus(
             isDaytime = isDay,
-            progress = rawProgress.coerceIn(0f, 1f),
+            progress = clampedProg,
             sunriseText = sunrise.ifBlank { "06:00" },
             sunsetText = sunset.ifBlank { "18:00" },
             phaseLabel = phaseLabel,
-            skyTime = skyTime
+            skyTime = skyTime,
+            altitudeDeg = altDeg,
+            statusSummary = summary
         )
     }
 
@@ -167,75 +189,98 @@ object CelestialTracker {
     }
 
     /**
-     * Render a crisp translucent procedural Moon Phase Bitmap for RemoteViews widgets.
+     * Compute real-time moonrise, moonset, live position progress along the Moon arc,
+     * and estimated angular elevation above the horizon.
      */
-    fun renderMoonPhaseBitmap(info: MoonPhaseInfo, sizePx: Int = 96): Bitmap {
-        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bmp)
-        val cx = sizePx / 2f
-        val cy = sizePx / 2f
-        val r = sizePx * 0.40f
+    fun computeMoonArcStatus(
+        moonPhase: MoonPhaseInfo,
+        timezoneId: String,
+        nowMillis: Long = System.currentTimeMillis()
+    ): MoonArcStatus {
+        val tz = runCatching { TimeZone.getTimeZone(timezoneId.ifBlank { "Asia/Ho_Chi_Minh" }) }
+            .getOrDefault(TimeZone.getTimeZone("Asia/Ho_Chi_Minh"))
+        val cal = Calendar.getInstance(tz).apply { timeInMillis = nowMillis }
+        val nowMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
 
-        // Subtle outer moonlight halo
-        val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(46, 226, 232, 240)
-            style = Paint.Style.FILL
-        }
-        canvas.drawCircle(cx, cy, r * 1.20f, haloPaint)
+        // Synodic lag: New Moon rises ~06:00, First Quarter ~12:00, Full Moon ~18:00, Last Quarter ~00:00
+        val moonriseMin = (6 * 60 + (moonPhase.lunarAgeNormalized * 24f * 60f).roundToInt()) % 1440
+        val moonDurationMin = 12 * 60 + 25 // Average lunar visible arc ~12h25m
+        val moonsetMin = (moonriseMin + moonDurationMin) % 1440
 
-        // Base dark side of moon
-        val darkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(180, 30, 41, 59)
-            style = Paint.Style.FILL
-        }
-        canvas.drawCircle(cx, cy, r, darkPaint)
-
-        // Lit portion using exact phase angle
-        val phase = info.lunarAgeNormalized
-        val litPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(245, 248, 250, 252)
-            style = Paint.Style.FILL
-        }
-        val path = Path()
-        val rect = RectF(cx - r, cy - r, cx + r, cy + r)
-        val termX = (cos(2.0 * PI * phase) * r).toFloat()
-
-        if (phase <= 0.5f) {
-            // Waxing: right semicircle lit
-            path.arcTo(rect, -90f, 180f, true)
-            val steps = 32
-            for (i in steps downTo 0) {
-                val y = cy - r + (2f * r * i / steps)
-                val normY = ((y - cy) / r).coerceIn(-1f, 1f)
-                val x = cx + termX * sqrt((1f - normY * normY).coerceAtLeast(0f))
-                path.lineTo(x, y)
-            }
-            path.close()
+        val elapsedMin = (nowMin - moonriseMin + 1440) % 1440
+        val isVisible = elapsedMin <= moonDurationMin
+        val progress = if (isVisible) {
+            (elapsedMin.toFloat() / moonDurationMin.toFloat()).coerceIn(0f, 1f)
         } else {
-            // Waning: left semicircle lit
-            path.arcTo(rect, 90f, 180f, true)
-            val steps = 32
-            for (i in 0..steps) {
-                val y = cy - r + (2f * r * i / steps)
-                val normY = ((y - cy) / r).coerceIn(-1f, 1f)
-                val x = cx - termX * sqrt((1f - normY * normY).coerceAtLeast(0f))
-                path.lineTo(x, y)
-            }
-            path.close()
+            // Night fallback proportion so arc still shows where moon lies relative to night window
+            val nightStart = 18 * 60
+            val nightElapsed = (nowMin - nightStart + 1440) % 1440
+            if (nightElapsed <= 12 * 60) (nightElapsed.toFloat() / (12f * 60f)).coerceIn(0.05f, 0.95f) else 0f
         }
-        canvas.drawPath(path, litPaint)
 
-        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(90, 255, 255, 255)
-            style = Paint.Style.STROKE
-            strokeWidth = 2f
+        val altDeg = if (isVisible) {
+            (sin(progress * PI) * 74.0).roundToInt().coerceIn(3, 82)
+        } else {
+            0
         }
-        canvas.drawCircle(cx, cy, r, ringPaint)
-        return bmp
+
+        val statusLabel = when {
+            !isVisible -> "Trăng dưới đường chân trời"
+            progress < 0.16f -> "Trăng đang mọc (~${altDeg}°)"
+            progress < 0.38f -> "Trăng lên cao (~${altDeg}°)"
+            progress < 0.62f -> "Gần thiên đỉnh (~${altDeg}°)"
+            progress < 0.85f -> "Trăng xế chiều (~${altDeg}°)"
+            else -> "Trăng sắp lặn (~${altDeg}°)"
+        }
+
+        val dirLabel = when {
+            moonPhase.lunarDay in 14..16 -> "Cực đại • Tròn đầy"
+            moonPhase.isWaxing -> "Tròn dần (Đầu tháng)"
+            else -> "Khuyết dần (Cuối tháng)"
+        }
+
+        return MoonArcStatus(
+            isVisible = isVisible,
+            progress = progress,
+            moonriseText = formatMinutes(moonriseMin),
+            moonsetText = formatMinutes(moonsetMin),
+            statusLabel = statusLabel,
+            altitudeDeg = altDeg,
+            directionLabel = dirLabel
+        )
     }
 
     /**
-     * Find any Solar or Lunar Eclipse visible in Vietnam occurring today or within the next 7 days.
+     * Returns overlapping eclipse fraction (0f if none today; 0.35f..0.92f on a Solar Eclipse day).
+     */
+    fun getActiveSolarEclipseProgress(nowMillis: Long = System.currentTimeMillis()): Float {
+        val alert = getUpcomingEclipseAlert(nowMillis = nowMillis, windowDays = 0) ?: return 0f
+        if (alert.event.kind != EclipseKind.SOLAR_TOTAL && alert.event.kind != EclipseKind.SOLAR_PARTIAL) {
+            return 0f
+        }
+        val cal = Calendar.getInstance(TimeZone.getTimeZone("Asia/Ho_Chi_Minh")).apply {
+            timeInMillis = nowMillis
+        }
+        val nowMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        val peakMin = parseHourMinute(alert.event.peakTimeVi, defaultMin = 12 * 60)
+        val delta = kotlin.math.abs(nowMin - peakMin)
+        val intensity = (1f - (delta / 180f)).coerceIn(0.35f, 1f)
+        return if (alert.event.kind == EclipseKind.SOLAR_TOTAL) intensity else intensity * 0.72f
+    }
+
+    /**
+     * Render photorealistic textured Moon Phase Bitmap for RemoteViews widgets and Compose UI.
+     */
+    fun renderMoonPhaseBitmap(info: MoonPhaseInfo, sizePx: Int = 128): Bitmap {
+        return RealisticCelestialRenderer.renderMoonBitmap(
+            info = info,
+            sizePx = sizePx,
+            includeHalo = true
+        )
+    }
+
+    /**
+     * Find any Solar or Lunar Eclipse visible in Vietnam occurring today or within the next windowDays.
      */
     fun getUpcomingEclipseAlert(
         nowMillis: Long = System.currentTimeMillis(),
@@ -280,10 +325,12 @@ object CelestialTracker {
             .mapNotNull { ev ->
                 val diff = LunarConverter.jdFromDate(ev.day, ev.month, ev.year) - todayJd
                 if (diff >= 0L) {
+                    val dd = ev.day.toString().padStart(2, '0')
+                    val mm = ev.month.toString().padStart(2, '0')
                     val badge = if (diff == 0L) {
                         "${ev.kind.labelVi} • ${ev.peakTimeVi} hôm nay"
                     } else {
-                        "${ev.kind.labelVi} • ${ev.day}/${ev.month}/${ev.year} (${ev.peakTimeVi})"
+                        "${ev.kind.labelVi} • $dd/$mm/${ev.year} (${ev.peakTimeVi})"
                     }
                     UpcomingEclipseAlert(ev, diff, badge)
                 } else null
@@ -306,7 +353,10 @@ object CelestialTracker {
             putExtra(EventReminderReceiver.EXTRA_EVENT_ID, alert.event.id)
             putExtra(EventReminderReceiver.EXTRA_EVENT_TITLE, alert.event.kind.labelVi)
             putExtra(EventReminderReceiver.EXTRA_EVENT_NOTE, alert.event.visibilityNote)
-            putExtra(EventReminderReceiver.EXTRA_EVENT_DATE_LABEL, "Cực đại lúc ${alert.event.peakTimeVi} • ${alert.event.day}/${alert.event.month}/${alert.event.year}")
+            putExtra(
+                EventReminderReceiver.EXTRA_EVENT_DATE_LABEL,
+                "Cực đại lúc ${alert.event.peakTimeVi} • ${alert.event.day}/${alert.event.month}/${alert.event.year}"
+            )
         }
         val pi = PendingIntent.getBroadcast(
             context,
@@ -318,6 +368,13 @@ object CelestialTracker {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
             true
         }.getOrDefault(false)
+    }
+
+    private fun formatMinutes(totalMin: Int): String {
+        val clean = ((totalMin % 1440) + 1440) % 1440
+        val h = clean / 60
+        val m = clean % 60
+        return "${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}"
     }
 
     private fun parseHourMinute(raw: String, defaultMin: Int): Int {

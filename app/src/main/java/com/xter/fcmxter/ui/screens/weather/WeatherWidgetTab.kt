@@ -1,5 +1,6 @@
 package com.xter.fcmxter.ui.screens.weather
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
@@ -32,7 +34,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,16 +45,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xter.fcmxter.calendar.LunarConverter
 import com.xter.fcmxter.ui.components.LiquidGlassButton
+import com.xter.fcmxter.weather.CelestialTracker
+import com.xter.fcmxter.weather.RealisticCelestialRenderer
+import com.xter.fcmxter.weather.SkyTimeOfDay
 import com.xter.fcmxter.weather.WeatherData
 import com.xter.fcmxter.weather.WeatherRepository
 import com.xter.fcmxter.weather.WeatherWidgetConfig
 import com.xter.fcmxter.weather.WidgetAlignment
 import com.xter.fcmxter.weather.WidgetLayoutType
+import com.xter.fcmxter.weather.WidgetStylePreset
 import java.util.Calendar
 import java.util.TimeZone
 
 /**
- * Tab 1 — Widget: Live Preview across all 8 widget layouts, one-tap pin button,
+ * Tab 1 — Widget: Live Preview across all 8 widget layouts & 8 synced themes with crisp
+ * vector weather icons and photorealistic Moon Phase / Eclipse preview, one-tap pin button,
  * granular visibility toggles, refresh interval, and GPS sync toggle.
  */
 @Composable
@@ -178,7 +188,7 @@ fun WeatherWidgetTab(
                 )
                 WeatherToggleRow(
                     title = "Hiển thị Can Chi",
-                    subtitle = "Ví dụ: Bính Tý • Năm Bính Ngọ khi đủ không gian",
+                    subtitle = "Ví dụ: Bính Ngọ khi đủ không gian",
                     checked = config.showCanChi,
                     onCheckedChange = { v -> onUpdateConfig { it.copy(showCanChi = v) } }
                 )
@@ -283,8 +293,23 @@ internal fun WidgetLivePreviewCard(
     val yy = cal.get(Calendar.YEAR)
     val wd = WeatherRepository.vietnameseWeekdayShort(cal.get(Calendar.DAY_OF_WEEK))
     val lunar = remember(dd, mm, yy) { LunarConverter.convertSolar2Lunar(dd, mm, yy) }
-    val canChi = remember(lunar.jd) { LunarConverter.getDayCanChi(lunar.jd) }
     val yearCanChi = remember(lunar.year) { LunarConverter.getYearCanChi(lunar.year) }
+
+    val tzId = weather?.timezoneId?.takeIf { it.isNotBlank() } ?: "Asia/Ho_Chi_Minh"
+    val sunStatus = remember(weather?.sunriseToday, weather?.sunsetToday, tzId) {
+        CelestialTracker.computeSunStatus(
+            sunrise = weather?.sunriseToday.orEmpty(),
+            sunset = weather?.sunsetToday.orEmpty(),
+            timezoneId = tzId
+        )
+    }
+    val moonInfo = remember(dd, mm, yy) { CelestialTracker.computeMoonPhase() }
+    val isNight = !sunStatus.isDaytime
+    val weatherCode = weather?.weatherCode ?: 1
+
+    val moonPreviewBitmap = remember(moonInfo.lunarDay, moonInfo.illuminationPercent) {
+        RealisticCelestialRenderer.renderMoonBitmap(moonInfo, sizePx = 96, includeHalo = true).asImageBitmap()
+    }
 
     val hour = if (config.is24Hour) {
         cal.get(Calendar.HOUR_OF_DAY)
@@ -307,6 +332,39 @@ internal fun WidgetLivePreviewCard(
     val showWeek = config.layoutType == WidgetLayoutType.WEEK_COMPACT ||
         config.layoutType == WidgetLayoutType.WEEK_WEATHER
 
+    val cardBrush = when (config.preset) {
+        WidgetStylePreset.DYNAMIC_WEATHER -> {
+            val stormy = weatherCode in listOf(95, 96, 99)
+            val rainy = weatherCode in listOf(51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82)
+            val cols = when {
+                stormy -> listOf(Color(0xFF0F172A), Color(0xFF312E81))
+                rainy -> listOf(Color(0xFF162C47), Color(0xFF334155))
+                sunStatus.skyTime == SkyTimeOfDay.NIGHT -> listOf(Color(0xFF060919), Color(0xFF1E2952))
+                sunStatus.skyTime == SkyTimeOfDay.DAWN || sunStatus.skyTime == SkyTimeOfDay.DUSK ->
+                    listOf(Color(0xFF1E2952), Color(0xFF7E22CE))
+                sunStatus.skyTime == SkyTimeOfDay.GOLDEN_HOUR -> listOf(Color(0xFF1E3A8A), Color(0xFFC2410C))
+                else -> listOf(Color(0xFF0284C7), Color(0xFF1E40AF))
+            }
+            Brush.linearGradient(cols.map { it.copy(alpha = alpha) })
+        }
+        WidgetStylePreset.COSMIC_DARK -> Brush.linearGradient(
+            listOf(Color(0xFF060818).copy(alpha = alpha), Color(0xFF1E1B4B).copy(alpha = alpha))
+        )
+        WidgetStylePreset.SUNSET_GRADIENT -> Brush.linearGradient(
+            listOf(Color(0xFF4A1942).copy(alpha = alpha), Color(0xFFC2410C).copy(alpha = alpha))
+        )
+        WidgetStylePreset.CYBER_NEON -> Brush.linearGradient(
+            listOf(Color(0xFF09061A).copy(alpha = alpha), Color(0xFF1E103C).copy(alpha = alpha))
+        )
+        else -> Brush.linearGradient(listOf(bgBase.copy(alpha = alpha), bgBase.copy(alpha = alpha)))
+    }
+
+    val cardBorderColor = when (config.preset) {
+        WidgetStylePreset.CYBER_NEON -> Color(0x9922D3EE)
+        WidgetStylePreset.MINIMAL_TRANSPARENT -> Color.Transparent
+        else -> Color.White.copy(alpha = 0.24f)
+    }
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -322,8 +380,8 @@ internal fun WidgetLivePreviewCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(corner))
-                .background(bgBase.copy(alpha = alpha))
-                .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(corner))
+                .background(cardBrush)
+                .border(1.dp, cardBorderColor, RoundedCornerShape(corner))
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -365,8 +423,8 @@ internal fun WidgetLivePreviewCard(
                     }
                     if (config.showSolarDate) {
                         Text(
-                            text = "$wd, ${dd.toString().padStart(2, '0')}/${mm.toString().padStart(2, '0')}/$yy",
-                            fontSize = config.lunarFontSizeSp.coerceIn(10, 16).sp,
+                            text = "$wd, $dd tháng $mm",
+                            fontSize = config.lunarFontSizeSp.coerceIn(10, 15).sp,
                             color = secondaryColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -396,16 +454,29 @@ internal fun WidgetLivePreviewCard(
                     modifier = Modifier.padding(start = 10.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (config.showWeatherIcon && (isNight || config.preset == WidgetStylePreset.COSMIC_DARK)) {
+                            Image(
+                                bitmap = moonPreviewBitmap,
+                                contentDescription = moonInfo.phaseNameVi,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                        }
                         if (config.showWeatherIcon) {
-                            Text(
-                                text = weather?.let { WeatherRepository.weatherEmoji(it.weatherCode) } ?: "🌤️",
-                                fontSize = (config.weatherFontSizeSp + 4).coerceIn(16, 28).sp
+                            Image(
+                                painter = painterResource(
+                                    WeatherRepository.weatherDrawableRes(weatherCode, isNight = isNight)
+                                ),
+                                contentDescription = "Biểu tượng thời tiết",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(28.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                         }
                         if (config.showTemperature) {
                             Text(
-                                text = weather?.let { "${it.currentTempC.toInt()}°" } ?: "29°",
+                                text = weather?.let { "${it.currentTempC.toInt()}°" } ?: "25°",
                                 fontSize = config.weatherFontSizeSp.coerceIn(14, 28).sp,
                                 fontWeight = if (config.weatherBold) FontWeight.Bold else FontWeight.Medium,
                                 color = primaryColor
@@ -427,38 +498,41 @@ internal fun WidgetLivePreviewCard(
             if (showWeek) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Row(modifier = Modifier.fillMaxWidth()) {
-                    val start = (cal.clone() as Calendar).apply {
-                        val dow = get(Calendar.DAY_OF_WEEK)
-                        val delta = if (dow == Calendar.SUNDAY) -6 else (Calendar.MONDAY - dow)
-                        add(Calendar.DAY_OF_MONTH, delta)
-                    }
                     for (i in 0 until 7) {
-                        val c = (start.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, i) }
-                        val isToday = c.get(Calendar.DAY_OF_MONTH) == dd && c.get(Calendar.MONTH) + 1 == mm
+                        val c = (cal.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, i) }
                         val forecast = weather?.daily?.getOrNull(i)
                         Column(
                             modifier = Modifier.weight(1f),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Text(
-                                text = WeatherRepository.vietnameseWeekdayShort(c.get(Calendar.DAY_OF_WEEK)),
+                                text = if (i == 0) "Nay" else WeatherRepository.vietnameseWeekdayShort(c.get(Calendar.DAY_OF_WEEK)),
                                 fontSize = 10.sp,
-                                fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isToday) accentColor else secondaryColor
-                            )
-                            Text(
-                                text = c.get(Calendar.DAY_OF_MONTH).toString(),
-                                fontSize = 11.sp,
-                                fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isToday) accentColor else primaryColor,
-                                textAlign = TextAlign.Center
+                                fontWeight = if (i == 0) FontWeight.Bold else FontWeight.Normal,
+                                color = if (i == 0) accentColor else secondaryColor
                             )
                             if (config.layoutType == WidgetLayoutType.WEEK_WEATHER) {
+                                Image(
+                                    painter = painterResource(
+                                        WeatherRepository.weatherDrawableRes(forecast?.weatherCode ?: 1, isNight = false)
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
                                 Text(
-                                    text = forecast?.let { "${WeatherRepository.weatherEmoji(it.weatherCode)}${it.tempMaxC.toInt()}°" } ?: "☀️29°",
-                                    fontSize = 9.sp,
-                                    color = secondaryColor,
+                                    text = forecast?.let { "${it.tempMaxC.toInt()}°/${it.tempMinC.toInt()}°" } ?: "28°/21°",
+                                    fontSize = 8.5.sp,
+                                    color = if (i == 0) primaryColor else secondaryColor,
                                     maxLines = 1
+                                )
+                            } else {
+                                Text(
+                                    text = c.get(Calendar.DAY_OF_MONTH).toString(),
+                                    fontSize = 11.sp,
+                                    fontWeight = if (i == 0) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (i == 0) accentColor else primaryColor,
+                                    textAlign = TextAlign.Center
                                 )
                             }
                         }

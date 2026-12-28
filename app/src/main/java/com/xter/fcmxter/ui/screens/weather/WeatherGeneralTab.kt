@@ -54,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -139,6 +140,12 @@ fun WeatherGeneralTab(
         )
     }
     val moonPhase = remember(weather?.updatedAtMillis) { CelestialTracker.computeMoonPhase() }
+    val moonArcStatus = remember(moonPhase, savedTimezone, weather?.updatedAtMillis) {
+        CelestialTracker.computeMoonArcStatus(moonPhase, savedTimezone)
+    }
+    val solarEclipseProgress = remember(weather?.updatedAtMillis) {
+        CelestialTracker.getActiveSolarEclipseProgress()
+    }
     val eclipseAlert = remember(weather?.updatedAtMillis) { CelestialTracker.getUpcomingEclipseAlert(windowDays = 7) }
     val nextEclipse = remember(weather?.updatedAtMillis) { CelestialTracker.getNextEclipseAfter() }
 
@@ -241,7 +248,8 @@ fun WeatherGeneralTab(
                     weather = weather,
                     sunStatus = sunStatus,
                     moonPhase = moonPhase,
-                    enable3DEffects = config.enable3DWeatherEffects
+                    enable3DEffects = config.enable3DWeatherEffects,
+                    solarEclipseProgress = solarEclipseProgress
                 )
 
                 WeatherSectionCard(
@@ -310,13 +318,55 @@ fun WeatherGeneralTab(
             }
         }
 
-        // 1b. Celestial Card (Sun Arc, Moon Phase & 2026-2030 Vietnam Eclipses)
+        // 1b. Celestial Card (Real-time Sun/Moon Arc, Photorealistic Moon, Live Status Pill & 2026-2030 Eclipses)
         item(key = "general_celestial") {
             WeatherSectionCard(
                 title = "Thiên văn & Pha trăng",
-                subtitle = "Hành trình Mặt trời, pha Mặt trăng thực tế & lịch thiên thực Việt Nam"
+                subtitle = if (sunStatus.isDaytime) {
+                    "Mặt trời trực tiếp • Mọc ${sunStatus.sunriseText} – Lặn ${sunStatus.sunsetText}"
+                } else {
+                    "Cung đường Mặt trăng • Mọc ${moonArcStatus.moonriseText} – Lặn ${moonArcStatus.moonsetText}"
+                }
             ) {
-                SunArcIndicator(sunStatus = sunStatus)
+                CelestialArcIndicator(
+                    sunStatus = sunStatus,
+                    moonArcStatus = moonArcStatus,
+                    moonPhase = moonPhase,
+                    solarEclipseProgress = solarEclipseProgress
+                )
+
+                // Live Celestial Status Pill
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.pillBg)
+                        .border(1.dp, colors.chipBorder, RoundedCornerShape(14.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            text = if (sunStatus.isDaytime) {
+                                "${sunStatus.statusSummary} • Mặt trăng: ${moonPhase.phaseNameVi}"
+                            } else {
+                                "${moonArcStatus.statusLabel} • ${moonArcStatus.directionLabel}"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.accent
+                        )
+                        Text(
+                            text = if (sunStatus.isDaytime) {
+                                "Bình minh ${sunStatus.sunriseText} • Hoàng hôn ${sunStatus.sunsetText} • Trăng sáng ${moonPhase.illuminationPercent}%"
+                            } else {
+                                "${moonPhase.phaseNameVi} • Chiếu sáng ${moonPhase.illuminationPercent}% • Ngày ${moonPhase.lunarDay} Âm lịch"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.secondaryText
+                        )
+                    }
+                }
+
                 HorizontalDivider(color = colors.divider)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -332,9 +382,14 @@ fun WeatherGeneralTab(
                             color = colors.primaryText
                         )
                         Text(
-                            text = "Ngày ${moonPhase.lunarDay} Âm lịch • Chiếu sáng ${moonPhase.illuminationPercent}%",
+                            text = "Ngày ${moonPhase.lunarDay} ÂL • Sáng ${moonPhase.illuminationPercent}% • ${moonArcStatus.directionLabel}",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.secondaryText
+                        )
+                        Text(
+                            text = "Trăng mọc ${moonArcStatus.moonriseText} • Trăng lặn ${moonArcStatus.moonsetText}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.mutedText
                         )
                     }
                 }
@@ -687,16 +742,21 @@ fun WeatherGeneralTab(
             }
         }
 
-        // 5. 10-Day Forecast
+        // 5. 10-Day Forecast with Xiaomi-style Gradient Temperature Range Bars
         if (!weather?.daily.isNullOrEmpty()) {
             item(key = "general_daily_10") {
                 val dailyList = weather?.daily.orEmpty()
+                val globalMin = remember(dailyList) { dailyList.minOfOrNull { it.tempMinC } ?: 0.0 }
+                val globalMax = remember(dailyList) { dailyList.maxOfOrNull { it.tempMaxC } ?: 40.0 }
+                val tempSpan = (globalMax - globalMin).coerceAtLeast(1.0)
                 WeatherSectionCard(
                     title = "Dự báo 10 ngày tới",
-                    subtitle = "Nhiệt độ thấp/cao, khả năng mưa và UV cực đại"
+                    subtitle = "Thanh biên độ nhiệt độ thấp/cao & khả năng mưa"
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         dailyList.forEachIndexed { idx, d ->
+                            val startFrac = ((d.tempMinC - globalMin) / tempSpan).toFloat().coerceIn(0f, 0.92f)
+                            val endFrac = ((d.tempMaxC - globalMin) / tempSpan).toFloat().coerceIn(startFrac + 0.08f, 1f)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -708,30 +768,53 @@ fun WeatherGeneralTab(
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = if (idx == 0) FontWeight.Bold else FontWeight.Medium,
                                     color = colors.primaryText,
-                                    modifier = Modifier.width(86.dp)
+                                    modifier = Modifier.width(76.dp)
                                 )
                                 Text(
                                     text = WeatherRepository.weatherEmoji(d.weatherCode),
-                                    fontSize = 20.sp,
+                                    fontSize = 18.sp,
+                                    modifier = Modifier.width(26.dp)
+                                )
+                                Text(
+                                    text = "${d.precipitationProbMax}%",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.accent,
                                     modifier = Modifier.width(34.dp)
                                 )
                                 Text(
-                                    text = "💧${d.precipitationProbMax}%",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.accent,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Text(
-                                    text = "UV ${d.uvIndexMax.toInt()}",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    text = "${d.tempMinC.toInt()}°",
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = colors.secondaryText,
-                                    modifier = Modifier.width(46.dp)
+                                    modifier = Modifier.width(30.dp)
                                 )
+                                // Sleek horizontal temperature range bar
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(6.dp)
+                                        .padding(horizontal = 4.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(colors.sliderInactive)
+                                ) {
+                                    androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxWidth().height(6.dp)) {
+                                        val x0 = size.width * startFrac
+                                        val x1 = (size.width * endFrac).coerceAtLeast(x0 + 8f)
+                                        drawRoundRect(
+                                            brush = Brush.horizontalGradient(
+                                                listOf(Color(0xFF38BDF8), Color(0xFFFBBF24), Color(0xFFF97316))
+                                            ),
+                                            topLeft = androidx.compose.ui.geometry.Offset(x0, 0f),
+                                            size = androidx.compose.ui.geometry.Size(x1 - x0, size.height),
+                                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(6f, 6f)
+                                        )
+                                    }
+                                }
                                 Text(
-                                    text = "${d.tempMinC.toInt()}° / ${d.tempMaxC.toInt()}°",
+                                    text = "${d.tempMaxC.toInt()}°",
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = colors.primaryText
+                                    color = colors.primaryText,
+                                    modifier = Modifier.padding(start = 6.dp)
                                 )
                             }
                             if (idx < dailyList.lastIndex) {

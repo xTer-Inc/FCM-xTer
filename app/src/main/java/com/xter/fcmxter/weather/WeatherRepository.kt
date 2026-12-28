@@ -302,7 +302,7 @@ object WeatherRepository {
             requestMethod = "GET"
             connectTimeout = 9_000
             readTimeout = 10_000
-            setRequestProperty("User-Agent", "xTerFlow-Android/1.2.33")
+            setRequestProperty("User-Agent", "xTerFlow-Android/1.2.34")
         }
         return try {
             val code = conn.responseCode

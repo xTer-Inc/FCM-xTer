@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -62,11 +63,11 @@ fun WeatherAppearanceTab(
             WidgetLivePreviewCard(config = config, weather = weather)
         }
 
-        // Quick Presets
+        // Quick Presets (8 themes)
         item(key = "appearance_presets") {
             WeatherSectionCard(
-                title = "Bộ giao diện nhanh",
-                subtitle = "Chạm để áp dụng ngay phong cách kính mờ hoặc HyperOS"
+                title = "Bộ sưu tập 8 giao diện Widget",
+                subtitle = "Chạm để áp dụng ngay — hỗ trợ đồng bộ bầu trời thời tiết trực tiếp"
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     WidgetStylePreset.entries.chunked(2).forEach { pair ->
@@ -76,19 +77,41 @@ fun WeatherAppearanceTab(
                         ) {
                             pair.forEach { preset ->
                                 val selected = config.preset == preset
-                                val chipBg = runCatching { Color(android.graphics.Color.parseColor(preset.bgColorHex)) }
-                                    .getOrDefault(Color(0xFF141828))
+                                val chipBrush = when (preset) {
+                                    WidgetStylePreset.DYNAMIC_WEATHER -> Brush.linearGradient(
+                                        listOf(Color(0xFF0284C7), Color(0xFF1E3A8A))
+                                    )
+                                    WidgetStylePreset.COSMIC_DARK -> Brush.linearGradient(
+                                        listOf(Color(0xFF060818), Color(0xFF312E81))
+                                    )
+                                    WidgetStylePreset.SUNSET_GRADIENT -> Brush.linearGradient(
+                                        listOf(Color(0xFF4A1942), Color(0xFFC2410C))
+                                    )
+                                    WidgetStylePreset.CYBER_NEON -> Brush.linearGradient(
+                                        listOf(Color(0xFF09061A), Color(0xFF2E1065))
+                                    )
+                                    else -> {
+                                        val bg = runCatching { Color(android.graphics.Color.parseColor(preset.bgColorHex)) }
+                                            .getOrDefault(Color(0xFF141828))
+                                        Brush.linearGradient(listOf(bg.copy(alpha = 0.92f), bg.copy(alpha = 0.78f)))
+                                    }
+                                }
                                 val chipFg = runCatching { Color(android.graphics.Color.parseColor(preset.primaryColorHex)) }
                                     .getOrDefault(Color.White)
+                                val borderColor = when {
+                                    selected -> colors.accent
+                                    preset == WidgetStylePreset.CYBER_NEON -> Color(0xAA22D3EE)
+                                    else -> colors.chipBorder
+                                }
                                 Row(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .defaultMinSize(minHeight = 52.dp)
+                                        .defaultMinSize(minHeight = 56.dp)
                                         .clip(RoundedCornerShape(16.dp))
-                                        .background(chipBg.copy(alpha = 0.90f))
+                                        .background(chipBrush)
                                         .border(
                                             width = if (selected) 2.dp else 1.dp,
-                                            color = if (selected) colors.accent else colors.chipBorder,
+                                            color = borderColor,
                                             shape = RoundedCornerShape(16.dp)
                                         )
                                         .clickable {
@@ -112,7 +135,8 @@ fun WeatherAppearanceTab(
                                         text = preset.label,
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                                        color = chipFg
+                                        color = chipFg,
+                                        maxLines = 2
                                     )
                                 }
                             }

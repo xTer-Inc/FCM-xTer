@@ -38,6 +38,28 @@ enum class WidgetStylePreset(
         secondaryColorHex = "#CBD5E1",
         accentColorHex = "#38BDF8"
     ),
+    DYNAMIC_WEATHER(
+        id = "dynamic_weather",
+        label = "Bầu trời động (Theo thời tiết)",
+        bgColorHex = "#0F294A",
+        opacityPercent = 82,
+        blurIntensity = 22,
+        cornerRadiusDp = 26,
+        primaryColorHex = "#FFFFFF",
+        secondaryColorHex = "#E0F2FE",
+        accentColorHex = "#7DD3FC"
+    ),
+    COSMIC_DARK(
+        id = "cosmic_dark",
+        label = "Đêm Thiên văn (Cosmic Dark)",
+        bgColorHex = "#090B1E",
+        opacityPercent = 90,
+        blurIntensity = 18,
+        cornerRadiusDp = 26,
+        primaryColorHex = "#F8FAFC",
+        secondaryColorHex = "#C7D2FE",
+        accentColorHex = "#93C5FD"
+    ),
     MINIMAL_TRANSPARENT(
         id = "minimal_transparent",
         label = "Tối giản trong suốt",
@@ -70,6 +92,28 @@ enum class WidgetStylePreset(
         primaryColorHex = "#0F172A",
         secondaryColorHex = "#475569",
         accentColorHex = "#0284C7"
+    ),
+    SUNSET_GRADIENT(
+        id = "sunset_gradient",
+        label = "Hoàng hôn Gradient",
+        bgColorHex = "#4A1942",
+        opacityPercent = 84,
+        blurIntensity = 20,
+        cornerRadiusDp = 26,
+        primaryColorHex = "#FFF7ED",
+        secondaryColorHex = "#FED7AA",
+        accentColorHex = "#FBBF24"
+    ),
+    CYBER_NEON(
+        id = "cyber_neon",
+        label = "Cyber Neon",
+        bgColorHex = "#0B081B",
+        opacityPercent = 92,
+        blurIntensity = 20,
+        cornerRadiusDp = 24,
+        primaryColorHex = "#ECFEFF",
+        secondaryColorHex = "#A5F3FC",
+        accentColorHex = "#22D3EE"
     );
 
     companion object {

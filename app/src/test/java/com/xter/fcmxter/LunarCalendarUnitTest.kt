@@ -113,5 +113,38 @@ class LunarCalendarUnitTest {
         assertEquals("🇻🇳", com.xter.fcmxter.weather.GlobalGeocoder.countryCodeToFlag("VN"))
         assertEquals("", com.xter.fcmxter.weather.GlobalGeocoder.countryCodeToFlag("X"))
     }
+
+    @Test
+    fun moonArcStatusAndEightWidgetPresets() {
+        val fullMoonCal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Ho_Chi_Minh")).apply {
+            set(2026, java.util.Calendar.MARCH, 3, 21, 0, 0)
+        }
+        val moon = com.xter.fcmxter.weather.CelestialTracker.computeMoonPhase(fullMoonCal.timeInMillis)
+        val arc = com.xter.fcmxter.weather.CelestialTracker.computeMoonArcStatus(
+            moonPhase = moon,
+            timezoneId = "Asia/Ho_Chi_Minh",
+            nowMillis = fullMoonCal.timeInMillis
+        )
+        assertTrue(arc.isVisible)
+        assertTrue(arc.altitudeDeg > 0)
+        assertTrue(arc.moonriseText.contains(":"))
+        assertTrue(arc.moonsetText.contains(":"))
+
+        val solarEclipseCal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Ho_Chi_Minh")).apply {
+            set(2027, java.util.Calendar.AUGUST, 2, 17, 0, 0)
+        }
+        val eclipseFrac = com.xter.fcmxter.weather.CelestialTracker.getActiveSolarEclipseProgress(solarEclipseCal.timeInMillis)
+        assertTrue(eclipseFrac > 0.3f)
+
+        assertEquals(8, com.xter.fcmxter.weather.WidgetStylePreset.entries.size)
+        assertEquals(
+            com.xter.fcmxter.weather.WidgetStylePreset.DYNAMIC_WEATHER,
+            com.xter.fcmxter.weather.WidgetStylePreset.fromId("dynamic_weather")
+        )
+        assertEquals(
+            com.xter.fcmxter.weather.WidgetStylePreset.CYBER_NEON,
+            com.xter.fcmxter.weather.WidgetStylePreset.fromId("cyber_neon")
+        )
+    }
 }
 

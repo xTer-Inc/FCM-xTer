@@ -18,12 +18,12 @@ import java.util.Locale
  * e.g., "Phường Dương Nỗ, Huế".
  *
  * Reverse geocoding chain:
- * 1. OpenStreetMap Nominatim (zoom=16, accept-language=vi, User-Agent: xTerFlow/1.2.33)
+ * 1. OpenStreetMap Nominatim (zoom=16, accept-language=vi, User-Agent: xTerFlow/1.2.34)
  * 2. BigDataCloud Free Client Reverse Geocoding (localityLanguage=vi)
  * 3. Android Geocoder (Locale("vi", "VN"))
  */
 object VietnamLocationResolver {
-    private const val USER_AGENT = "xTerFlow/1.2.33 (Android)"
+    private const val USER_AGENT = "xTerFlow/1.2.34 (Android)"
 
     private val PROVINCE_NORMALIZATION = mapOf(
         "tinh thua thien hue" to "Huế",
