@@ -5,14 +5,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
-import android.graphics.Paint
-import android.graphics.RadialGradient
-import android.graphics.RectF
-import android.graphics.Shader
 import android.os.Build
 import android.util.TypedValue
 import android.view.Gravity
@@ -23,7 +16,6 @@ import com.xter.fcmxter.calendar.LunarConverter
 import com.xter.fcmxter.calendar.XiaomiLunarReader
 import com.xter.fcmxter.weather.CelestialTracker
 import com.xter.fcmxter.weather.RealisticCelestialRenderer
-import com.xter.fcmxter.weather.SkyTimeOfDay
 import com.xter.fcmxter.weather.WeatherData
 import com.xter.fcmxter.weather.WeatherRepository
 import com.xter.fcmxter.weather.WeatherWidgetConfig
@@ -100,19 +92,6 @@ class xTerWeatherWidgetProvider : AppWidgetProvider() {
         private fun parseHexColor(hex: String, fallback: Int): Int =
             runCatching { Color.parseColor(hex) }.getOrDefault(fallback)
 
-        private fun blendColor(base: Int, tint: Int, ratio: Float): Int {
-            val inv = 1f - ratio
-            val r = (Color.red(base) * inv + Color.red(tint) * ratio).toInt().coerceIn(0, 255)
-            val g = (Color.green(base) * inv + Color.green(tint) * ratio).toInt().coerceIn(0, 255)
-            val b = (Color.blue(base) * inv + Color.blue(tint) * ratio).toInt().coerceIn(0, 255)
-            return Color.rgb(r, g, b)
-        }
-
-        private fun isLightColor(color: Int): Boolean {
-            val lum = 0.299 * Color.red(color) + 0.587 * Color.green(color) + 0.114 * Color.blue(color)
-            return lum > 175
-        }
-
         private fun vietnameseWeekdayFull(dayOfWeek: Int): String = when (dayOfWeek) {
             Calendar.MONDAY -> "Thứ Hai"
             Calendar.TUESDAY -> "Thứ Ba"
@@ -122,226 +101,6 @@ class xTerWeatherWidgetProvider : AppWidgetProvider() {
             Calendar.SATURDAY -> "Thứ Bảy"
             Calendar.SUNDAY -> "Chủ Nhật"
             else -> "Thứ Hai"
-        }
-
-        private fun renderAtmosphericGlassBitmap(
-            config: WeatherWidgetConfig,
-            weatherCode: Int,
-            skyTime: SkyTimeOfDay
-        ): Bitmap {
-            val w = 800
-            val h = 360
-            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(bmp)
-
-            val userBase = parseHexColor(config.backgroundColorHex, Color.parseColor("#141828"))
-            val alpha = ((config.backgroundOpacity.coerceIn(0, 100) / 100f) * 255).toInt()
-            val radius = config.cornerRadiusDp.coerceIn(0, 36) * 2.3f
-            val rect = RectF(2f, 2f, w - 2f, h - 2f)
-
-            val isRainOrStorm = weatherCode in listOf(51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99)
-            val isCloudyOrFog = weatherCode in listOf(2, 3, 45, 48)
-            val lightTheme = config.preset == WidgetStylePreset.CLEAN_LIGHT ||
-                (config.preset != WidgetStylePreset.DYNAMIC_WEATHER && isLightColor(userBase))
-
-            val (topCol, botCol, glowCol) = when (config.preset) {
-                WidgetStylePreset.DYNAMIC_WEATHER -> when {
-                    weatherCode in listOf(95, 96, 99) -> Triple(
-                        Color.parseColor("#0F172A"),
-                        Color.parseColor("#312E81"),
-                        Color.argb((alpha * 0.30f).toInt(), 129, 140, 248)
-                    )
-                    isRainOrStorm -> Triple(
-                        Color.parseColor("#162C47"),
-                        Color.parseColor("#334155"),
-                        Color.argb((alpha * 0.28f).toInt(), 56, 189, 248)
-                    )
-                    skyTime == SkyTimeOfDay.NIGHT -> Triple(
-                        Color.parseColor("#060919"),
-                        Color.parseColor("#1E2952"),
-                        Color.argb((alpha * 0.26f).toInt(), 148, 163, 184)
-                    )
-                    skyTime == SkyTimeOfDay.DAWN || skyTime == SkyTimeOfDay.DUSK -> Triple(
-                        Color.parseColor("#1E2952"),
-                        Color.parseColor("#7E22CE"),
-                        Color.argb((alpha * 0.36f).toInt(), 251, 146, 60)
-                    )
-                    skyTime == SkyTimeOfDay.GOLDEN_HOUR -> Triple(
-                        Color.parseColor("#1E3A8A"),
-                        Color.parseColor("#C2410C"),
-                        Color.argb((alpha * 0.36f).toInt(), 253, 224, 71)
-                    )
-                    else -> Triple(
-                        Color.parseColor("#0284C7"),
-                        Color.parseColor("#1E40AF"),
-                        Color.argb((alpha * 0.32f).toInt(), 125, 211, 252)
-                    )
-                }
-                WidgetStylePreset.COSMIC_DARK -> Triple(
-                    Color.parseColor("#060818"),
-                    Color.parseColor("#1E1B4B"),
-                    Color.argb((alpha * 0.28f).toInt(), 147, 197, 253)
-                )
-                WidgetStylePreset.SUNSET_GRADIENT -> Triple(
-                    Color.parseColor("#4A1942"),
-                    Color.parseColor("#C2410C"),
-                    Color.argb((alpha * 0.36f).toInt(), 251, 191, 36)
-                )
-                WidgetStylePreset.CYBER_NEON -> Triple(
-                    Color.parseColor("#09061A"),
-                    Color.parseColor("#1E103C"),
-                    Color.argb((alpha * 0.34f).toInt(), 34, 211, 238)
-                )
-                WidgetStylePreset.CLEAN_LIGHT -> Triple(
-                    blendColor(userBase, Color.parseColor("#FFFFFF"), 0.45f),
-                    blendColor(userBase, Color.parseColor("#E0F2FE"), 0.45f),
-                    Color.argb((alpha * 0.20f).toInt(), 56, 189, 248)
-                )
-                WidgetStylePreset.HYPEROS_DARK -> Triple(
-                    blendColor(userBase, Color.parseColor("#0B0D14"), 0.4f),
-                    blendColor(userBase, Color.parseColor("#1E293B"), 0.4f),
-                    Color.argb((alpha * 0.16f).toInt(), 96, 165, 250)
-                )
-                WidgetStylePreset.MINIMAL_TRANSPARENT -> Triple(
-                    userBase,
-                    userBase,
-                    Color.TRANSPARENT
-                )
-                WidgetStylePreset.SOFT_GLASS -> {
-                    val tintTop = if (skyTime == SkyTimeOfDay.NIGHT) Color.parseColor("#0F172A") else Color.parseColor("#0C4A6E")
-                    val tintBot = if (skyTime == SkyTimeOfDay.NIGHT) Color.parseColor("#1E1B4B") else Color.parseColor("#1E3A8A")
-                    Triple(
-                        blendColor(userBase, tintTop, 0.45f),
-                        blendColor(userBase, tintBot, 0.48f),
-                        Color.argb((alpha * 0.22f).toInt(), 56, 189, 248)
-                    )
-                }
-            }
-
-            val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = LinearGradient(
-                    0f, 0f, w.toFloat(), h.toFloat(),
-                    Color.argb(alpha, Color.red(topCol), Color.green(topCol), Color.blue(topCol)),
-                    Color.argb(alpha, Color.red(botCol), Color.green(botCol), Color.blue(botCol)),
-                    Shader.TileMode.CLAMP
-                )
-            }
-            canvas.drawRoundRect(rect, radius, radius, bgPaint)
-
-            val clipPath = android.graphics.Path().apply {
-                addRoundRect(rect, radius, radius, android.graphics.Path.Direction.CW)
-            }
-            canvas.save()
-            canvas.clipPath(clipPath)
-
-            val isMinimal = config.preset == WidgetStylePreset.MINIMAL_TRANSPARENT
-            if (!isMinimal && alpha > 20) {
-                if (Color.alpha(glowCol) > 0) {
-                    val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        shader = RadialGradient(
-                            w * 0.80f, h * 0.22f, w * 0.48f,
-                            glowCol,
-                            Color.TRANSPARENT,
-                            Shader.TileMode.CLAMP
-                        )
-                    }
-                    canvas.drawRect(rect, glowPaint)
-                }
-
-                // Cyber Neon secondary corner violet glow
-                if (config.preset == WidgetStylePreset.CYBER_NEON) {
-                    val neonLeft = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        shader = RadialGradient(
-                            w * 0.14f, h * 0.85f, w * 0.42f,
-                            Color.argb((alpha * 0.30f).toInt(), 168, 85, 247),
-                            Color.TRANSPARENT,
-                            Shader.TileMode.CLAMP
-                        )
-                    }
-                    canvas.drawRect(rect, neonLeft)
-                }
-
-                // Atmospheric Starfield for Cosmic Dark or night Dynamic Weather / Soft Glass
-                val drawStars = config.preset == WidgetStylePreset.COSMIC_DARK ||
-                    ((config.preset == WidgetStylePreset.DYNAMIC_WEATHER || config.preset == WidgetStylePreset.SOFT_GLASS) &&
-                        !lightTheme && skyTime == SkyTimeOfDay.NIGHT)
-                if (drawStars) {
-                    val starPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-                    val coords = arrayOf(
-                        Triple(0.10f, 0.16f, 2.3f), Triple(0.22f, 0.11f, 1.8f),
-                        Triple(0.35f, 0.24f, 2.6f), Triple(0.49f, 0.14f, 1.9f),
-                        Triple(0.61f, 0.22f, 2.4f), Triple(0.70f, 0.10f, 2.0f),
-                        Triple(0.44f, 0.36f, 1.7f), Triple(0.27f, 0.42f, 2.1f),
-                        Triple(0.56f, 0.46f, 1.9f), Triple(0.16f, 0.56f, 1.6f),
-                        Triple(0.88f, 0.52f, 2.2f), Triple(0.92f, 0.20f, 1.8f)
-                    )
-                    for ((sx, sy, sr) in coords) {
-                        starPaint.color = Color.argb(135, 241, 245, 249)
-                        canvas.drawCircle(w * sx, h * sy, sr, starPaint)
-                    }
-                }
-
-                // Volumetric clouds & rain streaks baked subtly onto DYNAMIC_WEATHER preset
-                if (config.preset == WidgetStylePreset.DYNAMIC_WEATHER) {
-                    if (isCloudyOrFog || isRainOrStorm) {
-                        val cloudColor = if (isRainOrStorm) Color.rgb(148, 163, 184) else Color.WHITE
-                        val puffs = arrayOf(
-                            Triple(0.25f, 0.22f, 130f),
-                            Triple(0.36f, 0.18f, 155f),
-                            Triple(0.50f, 0.24f, 120f),
-                            Triple(0.74f, 0.30f, 140f)
-                        )
-                        val cPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-                        for ((px, py, pr) in puffs) {
-                            cPaint.shader = RadialGradient(
-                                w * px, h * py, pr,
-                                Color.argb(46, Color.red(cloudColor), Color.green(cloudColor), Color.blue(cloudColor)),
-                                Color.TRANSPARENT,
-                                Shader.TileMode.CLAMP
-                            )
-                            canvas.drawCircle(w * px, h * py, pr, cPaint)
-                        }
-                    }
-                    if (isRainOrStorm) {
-                        val rainPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                            color = Color.argb(62, 186, 230, 253)
-                            strokeWidth = 2.4f
-                            strokeCap = Paint.Cap.ROUND
-                        }
-                        for (i in 0..14) {
-                            val rx = (i * 57f + 22f) % w
-                            val ry = (i * 41f + 15f) % (h * 0.75f)
-                            canvas.drawLine(rx, ry, rx - 10f, ry + 34f, rainPaint)
-                        }
-                    }
-                }
-
-                // Top specular glass highlight
-                val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    shader = LinearGradient(
-                        0f, 0f, 0f, h * 0.44f,
-                        Color.argb(if (lightTheme) 55 else 34, 255, 255, 255),
-                        Color.TRANSPARENT,
-                        Shader.TileMode.CLAMP
-                    )
-                }
-                canvas.drawRect(rect, sheenPaint)
-            }
-            canvas.restore()
-
-            if (!isMinimal) {
-                val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = when {
-                        config.preset == WidgetStylePreset.CYBER_NEON -> Color.argb(140, 34, 211, 238)
-                        lightTheme -> Color.argb(46, 15, 23, 42)
-                        else -> Color.argb(68, 255, 255, 255)
-                    }
-                    style = Paint.Style.STROKE
-                    strokeWidth = if (config.preset == WidgetStylePreset.CYBER_NEON) 3.0f else 2.6f
-                }
-                canvas.drawRoundRect(rect, radius, radius, strokePaint)
-            }
-            return bmp
         }
 
         fun buildRemoteViews(
@@ -374,10 +133,43 @@ class xTerWeatherWidgetProvider : AppWidgetProvider() {
             val weatherCode = weather?.weatherCode ?: 1
 
             // Atmospheric translucent rounded glass background synced to chosen preset & live weather
-            rv.setImageViewBitmap(
-                R.id.widget_bg_image,
-                renderAtmosphericGlassBitmap(config, weatherCode, sunStatus.skyTime)
-            )
+            if (config.enableWidgetDynamicEffects) {
+                rv.setViewVisibility(R.id.widget_bg_image, View.GONE)
+                rv.setViewVisibility(R.id.widget_bg_flipper, View.VISIBLE)
+                rv.setImageViewBitmap(
+                    R.id.widget_bg_frame_a,
+                    WidgetRenderEngine.renderBackgroundBitmap(
+                        config = config,
+                        weatherCode = weatherCode,
+                        skyTime = sunStatus.skyTime,
+                        isFlipFrame = true,
+                        frameIndex = 0
+                    )
+                )
+                rv.setImageViewBitmap(
+                    R.id.widget_bg_frame_b,
+                    WidgetRenderEngine.renderBackgroundBitmap(
+                        config = config,
+                        weatherCode = weatherCode,
+                        skyTime = sunStatus.skyTime,
+                        isFlipFrame = true,
+                        frameIndex = 1
+                    )
+                )
+            } else {
+                rv.setViewVisibility(R.id.widget_bg_flipper, View.GONE)
+                rv.setViewVisibility(R.id.widget_bg_image, View.VISIBLE)
+                rv.setImageViewBitmap(
+                    R.id.widget_bg_image,
+                    WidgetRenderEngine.renderBackgroundBitmap(
+                        config = config,
+                        weatherCode = weatherCode,
+                        skyTime = sunStatus.skyTime,
+                        isFlipFrame = false,
+                        frameIndex = 0
+                    )
+                )
+            }
 
             // Vietnam UTC+7 date & lunar calendar (locked to UTC+7)
             val vnCal = Calendar.getInstance(TimeZone.getTimeZone("Asia/Ho_Chi_Minh"))
@@ -488,10 +280,10 @@ class xTerWeatherWidgetProvider : AppWidgetProvider() {
                 (isNight || config.preset == WidgetStylePreset.COSMIC_DARK || solarEclipseProgress > 0.05f)
             if (showMoonOrEclipse) {
                 val bmp = if (solarEclipseProgress > 0.05f && !isNight) {
-                    RealisticCelestialRenderer.renderSunBitmap(sizePx = 96, eclipseFraction = solarEclipseProgress)
+                    RealisticCelestialRenderer.renderSunBitmap(sizePx = 76, eclipseFraction = solarEclipseProgress)
                 } else {
                     val moonInfo = CelestialTracker.computeMoonPhase()
-                    CelestialTracker.renderMoonPhaseBitmap(moonInfo, sizePx = 96)
+                    CelestialTracker.renderMoonPhaseBitmap(moonInfo, sizePx = 76)
                 }
                 rv.setImageViewBitmap(R.id.widget_moon_phase, bmp)
                 rv.setViewVisibility(R.id.widget_moon_phase, View.VISIBLE)

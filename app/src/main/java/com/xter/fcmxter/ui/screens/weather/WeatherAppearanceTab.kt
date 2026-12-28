@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.xter.fcmxter.weather.RenderQuality
 import com.xter.fcmxter.weather.WeatherData
 import com.xter.fcmxter.weather.WeatherWidgetConfig
 import com.xter.fcmxter.weather.WidgetAlignment
@@ -172,11 +173,68 @@ fun WeatherAppearanceTab(
                 )
                 WeatherToggleRow(
                     title = "Hiệu ứng thời tiết động 3D",
-                    subtitle = "Nắng, mưa, tuyết, sét, sao đêm & pha trăng 60fps phía sau/trước nhiệt độ",
+                    subtitle = "Bầu trời AGSL, mây nổi, hạt mưa/nắng thời gian thực phía sau/trước nhiệt độ",
                     checked = config.enable3DWeatherEffects,
                     onCheckedChange = { v -> onUpdateConfig { it.copy(enable3DWeatherEffects = v) } },
-                    showDivider = false,
                     testTag = "weather_3d_effects_switch"
+                )
+                Text(
+                    text = "Chất lượng hiệu ứng (Render)",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.primaryText
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    RenderQuality.entries.forEach { quality ->
+                        val selected = config.renderQuality == quality
+                        val subtitleTag = when (quality) {
+                            RenderQuality.BATTERY_SAVER -> "30fps"
+                            RenderQuality.BALANCED -> "60fps"
+                            RenderQuality.ULTRA -> "120fps+Gyro"
+                        }
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (selected) colors.selectedChipBg else colors.chipBg)
+                                .border(
+                                    1.dp,
+                                    if (selected) colors.selectedChipBorder else colors.chipBorder,
+                                    RoundedCornerShape(14.dp)
+                                )
+                                .clickable { onUpdateConfig { it.copy(renderQuality = quality) } }
+                                .padding(horizontal = 6.dp, vertical = 8.dp)
+                                .testTag("render_quality_${quality.id}"),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = quality.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                color = if (selected) colors.accent else colors.primaryText,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = subtitleTag,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.mutedText,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+                WeatherToggleRow(
+                    title = "Hiệu ứng động trên Widget",
+                    subtitle = "Chuyển sáng khí quyển đa khung hình dịu mắt trên màn hình chính (An toàn bộ nhớ)",
+                    checked = config.enableWidgetDynamicEffects,
+                    onCheckedChange = { v -> onUpdateConfig { it.copy(enableWidgetDynamicEffects = v) } },
+                    showDivider = false,
+                    testTag = "weather_widget_dynamic_effects_switch"
                 )
             }
         }
@@ -269,7 +327,7 @@ fun WeatherAppearanceTab(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .defaultMinSize(minHeight = 44.dp)
+                                .defaultMinSize(minHeight = 48.dp)
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(if (selected) colors.selectedChipBg else colors.chipBg)
                                 .border(
@@ -305,7 +363,7 @@ fun WeatherAppearanceTab(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .defaultMinSize(minHeight = 44.dp)
+                                .defaultMinSize(minHeight = 48.dp)
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(if (selected) colors.selectedChipBg else colors.chipBg)
                                 .border(

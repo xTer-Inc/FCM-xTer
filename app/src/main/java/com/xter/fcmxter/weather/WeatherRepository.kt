@@ -534,6 +534,8 @@ object WeatherRepository {
         .put("autoFollowLocation", c.autoFollowLocation)
         .put("fastLocationInterval", c.fastLocationInterval)
         .put("enable3DWeatherEffects", c.enable3DWeatherEffects)
+        .put("renderQuality", c.renderQuality.id)
+        .put("enableWidgetDynamicEffects", c.enableWidgetDynamicEffects)
         .toString()
 
     private fun parseConfigJson(raw: String): WeatherWidgetConfig = try {
@@ -572,7 +574,9 @@ object WeatherRepository {
             alertExtremeTempEnabled = o.optBoolean("alertExtremeTempEnabled", true),
             autoFollowLocation = o.optBoolean("autoFollowLocation", false),
             fastLocationInterval = o.optBoolean("fastLocationInterval", false),
-            enable3DWeatherEffects = o.optBoolean("enable3DWeatherEffects", true)
+            enable3DWeatherEffects = o.optBoolean("enable3DWeatherEffects", true),
+            renderQuality = RenderQuality.fromId(o.optString("renderQuality")),
+            enableWidgetDynamicEffects = o.optBoolean("enableWidgetDynamicEffects", false)
         )
     } catch (_: Throwable) {
         WeatherWidgetConfig()

@@ -146,5 +146,42 @@ class LunarCalendarUnitTest {
             com.xter.fcmxter.weather.WidgetStylePreset.fromId("cyber_neon")
         )
     }
+
+    @Test
+    fun renderQualityParticlePoolAndIpcBudgetMetrics() {
+        assertEquals(3, com.xter.fcmxter.weather.RenderQuality.entries.size)
+        assertEquals(30, com.xter.fcmxter.weather.RenderQuality.BATTERY_SAVER.targetFps)
+        assertEquals(60, com.xter.fcmxter.weather.RenderQuality.BALANCED.targetFps)
+        assertEquals(120, com.xter.fcmxter.weather.RenderQuality.ULTRA.targetFps)
+        assertEquals(
+            com.xter.fcmxter.weather.RenderQuality.ULTRA,
+            com.xter.fcmxter.weather.RenderQuality.fromId("ultra")
+        )
+
+        val pool = com.xter.fcmxter.ui.screens.weather.WeatherParticlePool(capacity = 96)
+        pool.step(0.016f, activeCount = 80, windSpeedKmh = 24.0, isRain = true, isStorm = true, isSnow = false)
+        pool.step(0.033f, activeCount = 60, windSpeedKmh = 12.0, isRain = false, isStorm = false, isSnow = true)
+        pool.step(0.016f, activeCount = 24, windSpeedKmh = 5.0, isRain = false, isStorm = false, isSnow = false)
+        for (i in 0 until 80) {
+            assertTrue(pool.x[i] in 0f..1f)
+            assertTrue(pool.y[i] in 0f..1f)
+        }
+
+        com.xter.fcmxter.weather.WidgetLayoutType.entries.forEach { layout ->
+            val (sw, sh) = com.xter.fcmxter.widget.WidgetRenderEngine.computeTargetDimensions(false, layout)
+            val singleBytes = com.xter.fcmxter.widget.WidgetRenderEngine.estimateArgb8888Bytes(sw, sh)
+            assertTrue(
+                "Single frame bytes ($singleBytes) exceeded budget for $layout",
+                singleBytes <= com.xter.fcmxter.widget.WidgetRenderEngine.MAX_SINGLE_FRAME_BYTES
+            )
+
+            val (fw, fh) = com.xter.fcmxter.widget.WidgetRenderEngine.computeTargetDimensions(true, layout)
+            val flipPairBytes = com.xter.fcmxter.widget.WidgetRenderEngine.estimateArgb8888Bytes(fw, fh) * 2 + 25_000
+            assertTrue(
+                "Dual flip frame total bytes ($flipPairBytes) exceeded IPC cap for $layout",
+                flipPairBytes < com.xter.fcmxter.widget.WidgetRenderEngine.MAX_TOTAL_REMOTE_VIEWS_BITMAP_BYTES
+            )
+        }
+    }
 }
 

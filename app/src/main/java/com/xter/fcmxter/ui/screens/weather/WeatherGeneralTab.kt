@@ -249,6 +249,7 @@ fun WeatherGeneralTab(
                     sunStatus = sunStatus,
                     moonPhase = moonPhase,
                     enable3DEffects = config.enable3DWeatherEffects,
+                    renderQuality = config.renderQuality,
                     solarEclipseProgress = solarEclipseProgress
                 )
 

@@ -144,6 +144,22 @@ enum class WidgetIconStyle(val id: String, val label: String) {
     }
 }
 
+enum class RenderQuality(
+    val id: String,
+    val label: String,
+    val targetFps: Int,
+    val particleScale: Float
+) {
+    BATTERY_SAVER("battery_saver", "Tiết kiệm pin", 30, 0.50f),
+    BALANCED("balanced", "Cân bằng", 60, 0.85f),
+    ULTRA("ultra", "Siêu mượt (Ultra)", 120, 1.0f);
+
+    companion object {
+        fun fromId(id: String?): RenderQuality =
+            entries.firstOrNull { it.id == id } ?: BALANCED
+    }
+}
+
 data class WeatherWidgetConfig(
     val layoutType: WidgetLayoutType = WidgetLayoutType.LARGE_4X2,
     val preset: WidgetStylePreset = WidgetStylePreset.SOFT_GLASS,
@@ -178,7 +194,9 @@ data class WeatherWidgetConfig(
     val alertExtremeTempEnabled: Boolean = true,
     val autoFollowLocation: Boolean = false,
     val fastLocationInterval: Boolean = false,
-    val enable3DWeatherEffects: Boolean = true
+    val enable3DWeatherEffects: Boolean = true,
+    val renderQuality: RenderQuality = RenderQuality.BALANCED,
+    val enableWidgetDynamicEffects: Boolean = false
 )
 
 data class HourlyForecast(
