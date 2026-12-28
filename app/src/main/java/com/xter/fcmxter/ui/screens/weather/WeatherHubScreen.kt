@@ -174,6 +174,9 @@ fun WeatherHubScreen(
     var personalEvents by remember {
         mutableStateOf(PersonalEventsRepository.sortByCountdown(PersonalEventsRepository.loadAll(context)))
     }
+    var savedLocations by remember {
+        mutableStateOf(WeatherRepository.loadSavedLocationsList(context))
+    }
 
     if (!isEmbeddedTab && onBack != null) {
         BackHandler(onBack = onBack)
@@ -200,12 +203,20 @@ fun WeatherHubScreen(
                 WeatherRepository.fetchWeather(
                     context,
                     useGpsIfEnabled = useGps,
-                    overrideLocation = overrideLoc
+                    overrideLocation = overrideLoc,
+                    overrideCountryCode = overrideCity?.countryCode,
+                    overrideTimezone = overrideCity?.timezoneId
                 )
             }
             isRefreshing = false
             result.onSuccess { data ->
                 weatherData = data
+                if (overrideCity != null) {
+                    savedLocations = WeatherRepository.addSavedLocation(
+                        context,
+                        overrideCity.copy(timezoneId = data.timezoneId)
+                    )
+                }
                 xTerWeatherWidgetProvider.updateAllWidgets(context)
             }.onFailure { err ->
                 weatherError = err.message ?: "Không thể tải dữ liệu Open-Meteo"
@@ -353,11 +364,15 @@ fun WeatherHubScreen(
                         WeatherHubTab.GENERAL -> WeatherGeneralTab(
                             config = config,
                             weather = weatherData,
+                            savedLocations = savedLocations,
                             isRefreshing = isRefreshing,
                             errorMessage = weatherError,
                             isEmbeddedTab = isEmbeddedTab,
                             onRefresh = { refreshWeather(useGps = false) },
                             onSelectCity = { city -> refreshWeather(useGps = false, overrideCity = city) },
+                            onRemoveSavedLocation = { city ->
+                                savedLocations = WeatherRepository.removeSavedLocation(context, city)
+                            },
                             onUseCurrentLocation = { refreshWeather(useGps = true) },
                             onUpdateConfig = ::updateConfig
                         )

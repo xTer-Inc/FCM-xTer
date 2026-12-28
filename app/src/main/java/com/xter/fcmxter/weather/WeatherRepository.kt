@@ -8,6 +8,7 @@ import android.location.Geocoder
 import android.location.Location
 import android.location.LocationManager
 import androidx.core.content.ContextCompat
+import com.xter.fcmxter.R
 import com.xter.fcmxter.notification.LocalAlertNotifier
 import org.json.JSONArray
 import org.json.JSONObject
@@ -33,6 +34,9 @@ object WeatherRepository {
     private const val KEY_SAVED_LAT = "saved_lat"
     private const val KEY_SAVED_LON = "saved_lon"
     private const val KEY_SAVED_CITY = "saved_city"
+    private const val KEY_SAVED_COUNTRY = "saved_country_code"
+    private const val KEY_SAVED_TZ = "saved_timezone"
+    private const val KEY_SAVED_LOCATIONS_LIST = "saved_locations_list_json"
     private const val KEY_LAST_ALERT_KEY = "last_alert_key"
 
     // Default fallback: Ho Chi Minh City, Vietnam
@@ -62,14 +66,98 @@ object WeatherRepository {
         return Triple(lat, lon, city)
     }
 
-    fun saveLocation(context: Context, lat: Double, lon: Double, city: String) {
+    fun saveLocation(
+        context: Context,
+        lat: Double,
+        lon: Double,
+        city: String,
+        countryCode: String = "VN",
+        timezoneId: String = "Asia/Ho_Chi_Minh"
+    ) {
         val prefs = context.applicationContext?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             ?: return
         prefs.edit()
             .putString(KEY_SAVED_LAT, lat.toString())
             .putString(KEY_SAVED_LON, lon.toString())
             .putString(KEY_SAVED_CITY, city.ifBlank { DEFAULT_CITY })
+            .putString(KEY_SAVED_COUNTRY, countryCode.ifBlank { "VN" })
+            .putString(KEY_SAVED_TZ, timezoneId.ifBlank { "Asia/Ho_Chi_Minh" })
             .apply()
+    }
+
+    fun loadSavedCountryCode(context: Context): String {
+        val prefs = context.applicationContext?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            ?: return "VN"
+        return prefs.getString(KEY_SAVED_COUNTRY, "VN").orEmpty().ifBlank { "VN" }
+    }
+
+    fun loadSavedTimezone(context: Context): String {
+        val prefs = context.applicationContext?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            ?: return "Asia/Ho_Chi_Minh"
+        return prefs.getString(KEY_SAVED_TZ, "Asia/Ho_Chi_Minh").orEmpty().ifBlank { "Asia/Ho_Chi_Minh" }
+    }
+
+    fun loadSavedLocationsList(context: Context): List<CityOption> {
+        val prefs = context.applicationContext?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            ?: return emptyList()
+        val raw = prefs.getString(KEY_SAVED_LOCATIONS_LIST, null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            val out = ArrayList<CityOption>(arr.length())
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                out.add(
+                    CityOption(
+                        name = o.optString("name"),
+                        region = o.optString("region"),
+                        country = o.optString("country"),
+                        latitude = o.optDouble("lat"),
+                        longitude = o.optDouble("lon"),
+                        countryCode = o.optString("cc", "VN"),
+                        timezoneId = o.optString("tz", "auto")
+                    )
+                )
+            }
+            out
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    fun addSavedLocation(context: Context, city: CityOption): List<CityOption> {
+        val current = loadSavedLocationsList(context).toMutableList()
+        current.removeAll { it.name.equals(city.name, ignoreCase = true) }
+        current.add(0, city)
+        val trimmed = current.take(10)
+        persistSavedLocationsList(context, trimmed)
+        return trimmed
+    }
+
+    fun removeSavedLocation(context: Context, city: CityOption): List<CityOption> {
+        val next = loadSavedLocationsList(context).filterNot {
+            it.name.equals(city.name, ignoreCase = true) && it.countryCode.equals(city.countryCode, ignoreCase = true)
+        }
+        persistSavedLocationsList(context, next)
+        return next
+    }
+
+    private fun persistSavedLocationsList(context: Context, list: List<CityOption>) {
+        val prefs = context.applicationContext?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            ?: return
+        val arr = JSONArray()
+        for (c in list) {
+            arr.put(
+                JSONObject()
+                    .put("name", c.name)
+                    .put("region", c.region)
+                    .put("country", c.country)
+                    .put("lat", c.latitude)
+                    .put("lon", c.longitude)
+                    .put("cc", c.countryCode)
+                    .put("tz", c.timezoneId)
+            )
+        }
+        prefs.edit().putString(KEY_SAVED_LOCATIONS_LIST, arr.toString()).apply()
     }
 
     fun loadCachedWeather(context: Context): WeatherData? {
@@ -118,15 +206,24 @@ object WeatherRepository {
     fun fetchWeather(
         context: Context,
         useGpsIfEnabled: Boolean = true,
-        overrideLocation: Triple<Double, Double, String>? = null
+        overrideLocation: Triple<Double, Double, String>? = null,
+        overrideCountryCode: String? = null,
+        overrideTimezone: String? = null
     ): Result<WeatherData> {
         val config = loadConfig(context)
         val saved = loadSavedLocation(context)
+        var countryCode = overrideCountryCode ?: loadSavedCountryCode(context)
+        var tzHint = overrideTimezone ?: loadSavedTimezone(context)
+
         val location = when {
             overrideLocation != null -> {
-                val formatted = VietnamLocationResolver.normalizeDisplayLocation(overrideLocation.third)
+                val formatted = if (countryCode.equals("VN", ignoreCase = true)) {
+                    VietnamLocationResolver.normalizeDisplayLocation(overrideLocation.third)
+                } else {
+                    overrideLocation.third.trim()
+                }
                 val next = Triple(overrideLocation.first, overrideLocation.second, formatted)
-                saveLocation(context, next.first, next.second, next.third)
+                saveLocation(context, next.first, next.second, next.third, countryCode, tzHint)
                 next
             }
             useGpsIfEnabled -> {
@@ -143,25 +240,26 @@ object WeatherRepository {
                     } else {
                         saved.third
                     }
+                    countryCode = "VN"
+                    tzHint = "Asia/Ho_Chi_Minh"
                     val next = Triple(gps.first, gps.second, resolvedName)
-                    saveLocation(context, next.first, next.second, next.third)
+                    saveLocation(context, next.first, next.second, next.third, countryCode, tzHint)
                     next
                 } else {
-                    val upgraded = if (VietnamLocationResolver.isCoarseOrUnaccented(saved.third)) {
+                    if (countryCode.equals("VN", true) && VietnamLocationResolver.isCoarseOrUnaccented(saved.third)) {
                         resolveCityName(context, saved.first, saved.second)?.let {
                             val next = Triple(saved.first, saved.second, it)
-                            saveLocation(context, next.first, next.second, next.third)
+                            saveLocation(context, next.first, next.second, next.third, countryCode, tzHint)
                             next
                         } ?: saved
                     } else saved
-                    upgraded
                 }
             }
             else -> {
-                if (VietnamLocationResolver.isCoarseOrUnaccented(saved.third)) {
+                if (countryCode.equals("VN", true) && VietnamLocationResolver.isCoarseOrUnaccented(saved.third)) {
                     resolveCityName(context, saved.first, saved.second)?.let {
                         val next = Triple(saved.first, saved.second, it)
-                        saveLocation(context, next.first, next.second, next.third)
+                        saveLocation(context, next.first, next.second, next.third, countryCode, tzHint)
                         next
                     } ?: saved
                 } else saved
@@ -184,7 +282,8 @@ object WeatherRepository {
                 append("&timezone=auto")
             }
             val body = httpGet(urlStr)
-            val parsed = parseOpenMeteoResponse(body, city, lat, lon)
+            val parsed = parseOpenMeteoResponse(body, city, lat, lon, countryCode)
+            saveLocation(context, lat, lon, city, parsed.countryCode, parsed.timezoneId)
             saveCachedWeather(context, parsed)
             maybeSendWeatherAlert(context, config, parsed)
             Result.success(parsed)
@@ -195,7 +294,7 @@ object WeatherRepository {
     }
 
     fun searchCities(query: String): List<CityOption> {
-        return VietnamLocationResolver.searchVietnamLocations(query)
+        return GlobalGeocoder.searchGlobal(query)
     }
 
     private fun httpGet(urlString: String): String {
@@ -220,9 +319,11 @@ object WeatherRepository {
         body: String,
         cityName: String,
         lat: Double,
-        lon: Double
+        lon: Double,
+        countryCode: String = "VN"
     ): WeatherData {
         val root = JSONObject(body)
+        val timezoneId = root.optString("timezone").ifBlank { "Asia/Ho_Chi_Minh" }
         val current = root.optJSONObject("current") ?: JSONObject()
         val hourlyObj = root.optJSONObject("hourly")
         val dailyObj = root.optJSONObject("daily")
@@ -315,7 +416,9 @@ object WeatherRepository {
             sunriseToday = todayDaily?.sunrise ?: "--:--",
             sunsetToday = todayDaily?.sunset ?: "--:--",
             hourly = hourlyList,
-            daily = dailyList
+            daily = dailyList,
+            countryCode = countryCode,
+            timezoneId = timezoneId
         )
     }
 
@@ -385,6 +488,17 @@ object WeatherRepository {
         else -> "🌤️"
     }
 
+    fun weatherDrawableRes(code: Int, isNight: Boolean = false): Int = when (code) {
+        0 -> if (isNight) R.drawable.ic_weather_moon else R.drawable.ic_weather_sun
+        1, 2 -> if (isNight) R.drawable.ic_weather_moon else R.drawable.ic_weather_partly_cloudy
+        3 -> R.drawable.ic_weather_cloud
+        45, 48 -> R.drawable.ic_weather_fog
+        51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82 -> R.drawable.ic_weather_rain
+        71, 73, 75, 77, 85, 86 -> R.drawable.ic_weather_snow
+        95, 96, 99 -> R.drawable.ic_weather_storm
+        else -> if (isNight) R.drawable.ic_weather_moon else R.drawable.ic_weather_partly_cloudy
+    }
+
     private fun configToJson(c: WeatherWidgetConfig): String = JSONObject()
         .put("layoutType", c.layoutType.id)
         .put("preset", c.preset.id)
@@ -419,6 +533,7 @@ object WeatherRepository {
         .put("alertExtremeTempEnabled", c.alertExtremeTempEnabled)
         .put("autoFollowLocation", c.autoFollowLocation)
         .put("fastLocationInterval", c.fastLocationInterval)
+        .put("enable3DWeatherEffects", c.enable3DWeatherEffects)
         .toString()
 
     private fun parseConfigJson(raw: String): WeatherWidgetConfig = try {
@@ -456,7 +571,8 @@ object WeatherRepository {
             alertUvEnabled = o.optBoolean("alertUvEnabled", true),
             alertExtremeTempEnabled = o.optBoolean("alertExtremeTempEnabled", true),
             autoFollowLocation = o.optBoolean("autoFollowLocation", false),
-            fastLocationInterval = o.optBoolean("fastLocationInterval", false)
+            fastLocationInterval = o.optBoolean("fastLocationInterval", false),
+            enable3DWeatherEffects = o.optBoolean("enable3DWeatherEffects", true)
         )
     } catch (_: Throwable) {
         WeatherWidgetConfig()
@@ -506,6 +622,8 @@ object WeatherRepository {
             .put("ss", d.sunsetToday)
             .put("hourly", hArr)
             .put("daily", dArr)
+            .put("cc", d.countryCode)
+            .put("tz", d.timezoneId)
             .toString()
     }
 
@@ -559,7 +677,9 @@ object WeatherRepository {
             sunriseToday = o.optString("sr", "--:--"),
             sunsetToday = o.optString("ss", "--:--"),
             hourly = hourly,
-            daily = daily
+            daily = daily,
+            countryCode = o.optString("cc", "VN"),
+            timezoneId = o.optString("tz", "Asia/Ho_Chi_Minh")
         )
     } catch (_: Throwable) {
         null

@@ -34,6 +34,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
@@ -61,7 +63,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.xter.fcmxter.ui.components.LiquidGlassButton
+import com.xter.fcmxter.weather.CelestialTracker
 import com.xter.fcmxter.weather.CityOption
+import com.xter.fcmxter.weather.GlobalGeocoder
 import com.xter.fcmxter.weather.VietnamLocationResolver
 import com.xter.fcmxter.weather.WeatherData
 import com.xter.fcmxter.weather.WeatherRepository
@@ -81,11 +85,13 @@ import java.util.Locale
 fun WeatherGeneralTab(
     config: WeatherWidgetConfig,
     weather: WeatherData?,
+    savedLocations: List<CityOption> = emptyList(),
     isRefreshing: Boolean,
     errorMessage: String?,
     isEmbeddedTab: Boolean = false,
     onRefresh: () -> Unit,
     onSelectCity: (CityOption) -> Unit,
+    onRemoveSavedLocation: (CityOption) -> Unit = {},
     onUseCurrentLocation: () -> Unit,
     onUpdateConfig: ((WeatherWidgetConfig) -> WeatherWidgetConfig) -> Unit
 ) {
@@ -99,16 +105,42 @@ fun WeatherGeneralTab(
     var isSearching by remember { mutableStateOf(false) }
     var searchResults by remember { mutableStateOf<List<CityOption>>(emptyList()) }
     var searchFeedback by remember { mutableStateOf<String?>(null) }
+    var showGlobalPicker by remember { mutableStateOf(false) }
 
-    val savedLocationLabel = remember(weather?.cityName) {
-        weather?.cityName?.takeIf { it.isNotBlank() }
+    val savedCountryCode = remember(weather?.countryCode) {
+        weather?.countryCode?.takeIf { it.isNotBlank() }
+            ?: WeatherRepository.loadSavedCountryCode(context)
+    }
+    val savedTimezone = remember(weather?.timezoneId) {
+        weather?.timezoneId?.takeIf { it.isNotBlank() }
+            ?: WeatherRepository.loadSavedTimezone(context)
+    }
+    val savedLocationLabel = remember(weather?.cityName, savedCountryCode) {
+        val raw = weather?.cityName?.takeIf { it.isNotBlank() }
             ?: WeatherRepository.loadSavedLocation(context).third
+        if (!savedCountryCode.equals("VN", true)) {
+            val flag = GlobalGeocoder.countryCodeToFlag(savedCountryCode)
+            if (flag.isNotBlank() && !raw.startsWith(flag)) "$flag $raw" else raw
+        } else {
+            raw
+        }
     }
     val updatedLabel = remember(weather?.updatedAtMillis) {
         val ms = weather?.updatedAtMillis ?: 0L
         if (ms <= 0L) "Chưa đồng bộ"
         else "Cập nhật: " + SimpleDateFormat("HH:mm dd/MM", Locale.getDefault()).format(ms)
     }
+
+    val sunStatus = remember(weather?.sunriseToday, weather?.sunsetToday, savedTimezone, weather?.updatedAtMillis) {
+        CelestialTracker.computeSunStatus(
+            sunrise = weather?.sunriseToday.orEmpty(),
+            sunset = weather?.sunsetToday.orEmpty(),
+            timezoneId = savedTimezone
+        )
+    }
+    val moonPhase = remember(weather?.updatedAtMillis) { CelestialTracker.computeMoonPhase() }
+    val eclipseAlert = remember(weather?.updatedAtMillis) { CelestialTracker.getUpcomingEclipseAlert(windowDays = 7) }
+    val nextEclipse = remember(weather?.updatedAtMillis) { CelestialTracker.getNextEclipseAfter() }
 
     val fgLocationLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -200,105 +232,186 @@ fun WeatherGeneralTab(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 1. Overview Card
+        // 1. 3D Live Weather Hero Card + Key Metrics
         item(key = "general_overview") {
-            WeatherSectionCard(
-                title = savedLocationLabel,
-                subtitle = updatedLabel
-            ) {
-                if (weather != null) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = WeatherRepository.weatherEmoji(weather.weatherCode),
-                                fontSize = 46.sp
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = "${weather.currentTempC.toInt()}°C",
-                                    fontSize = 38.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = colors.primaryText
-                                )
-                                Text(
-                                    text = "${WeatherRepository.weatherConditionLabel(weather.weatherCode)} • Cảm giác ${weather.apparentTempC.toInt()}°C",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.secondaryText
-                                )
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                WeatherHero3DCard(
+                    locationLabel = savedLocationLabel,
+                    updatedLabel = updatedLabel,
+                    weather = weather,
+                    sunStatus = sunStatus,
+                    moonPhase = moonPhase,
+                    enable3DEffects = config.enable3DWeatherEffects
+                )
+
+                WeatherSectionCard(
+                    title = "Chỉ số hiện tại",
+                    subtitle = if (weather != null) {
+                        "${WeatherRepository.weatherConditionLabel(weather.weatherCode)} • Múi giờ $savedTimezone"
+                    } else "Đồng bộ dữ liệu Open-Meteo miễn phí 100%"
+                ) {
+                    if (weather != null) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                WeatherMetricPill("Độ ẩm", "${weather.humidityPercent}%", Modifier.weight(1f))
+                                WeatherMetricPill("Gió", "${weather.windSpeedKmh.toInt()} km/h", Modifier.weight(1f))
+                                WeatherMetricPill("UV", "${weather.uvIndexNow.toInt()}", Modifier.weight(1f))
                             }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                WeatherMetricPill("Khả năng mưa", "${weather.precipitationProbNow}%", Modifier.weight(1f))
+                                WeatherMetricPill("Bình minh", weather.sunriseToday, Modifier.weight(1f))
+                                WeatherMetricPill("Hoàng hôn", weather.sunsetToday, Modifier.weight(1f))
+                            }
+                        }
+                    } else if (isRefreshing) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                                color = colors.accent
+                            )
+                            Text(
+                                "Đang tải dữ liệu miễn phí từ Open-Meteo…",
+                                color = colors.secondaryText
+                            )
                         }
                     }
 
-                    // Key Metrics Grid
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            WeatherMetricPill("Độ ẩm", "${weather.humidityPercent}%", Modifier.weight(1f))
-                            WeatherMetricPill("Gió", "${weather.windSpeedKmh.toInt()} km/h", Modifier.weight(1f))
-                            WeatherMetricPill("UV", "${weather.uvIndexNow.toInt()}", Modifier.weight(1f))
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            WeatherMetricPill("Khả năng mưa", "${weather.precipitationProbNow}%", Modifier.weight(1f))
-                            WeatherMetricPill("Bình minh", weather.sunriseToday, Modifier.weight(1f))
-                            WeatherMetricPill("Hoàng hôn", weather.sunsetToday, Modifier.weight(1f))
-                        }
+                    if (!errorMessage.isNullOrBlank()) {
+                        Text(
+                            text = errorMessage,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.warning
+                        )
                     }
-                } else if (isRefreshing) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            strokeWidth = 2.dp,
-                            color = colors.accent
+
+                    LiquidGlassButton(
+                        text = if (isRefreshing) "Đang làm mới…" else "Làm mới dữ liệu thời tiết",
+                        onClick = onRefresh,
+                        leadingIcon = Icons.Rounded.Refresh,
+                        enabled = !isRefreshing,
+                        tintColor = colors.accent,
+                        cornerRadius = 16.dp,
+                        minHeight = 48.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("weather_refresh_button")
+                    )
+                }
+            }
+        }
+
+        // 1b. Celestial Card (Sun Arc, Moon Phase & 2026-2030 Vietnam Eclipses)
+        item(key = "general_celestial") {
+            WeatherSectionCard(
+                title = "Thiên văn & Pha trăng",
+                subtitle = "Hành trình Mặt trời, pha Mặt trăng thực tế & lịch thiên thực Việt Nam"
+            ) {
+                SunArcIndicator(sunStatus = sunStatus)
+                HorizontalDivider(color = colors.divider)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    MoonPhaseCanvas(info = moonPhase)
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = moonPhase.phaseNameVi,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.primaryText
                         )
                         Text(
-                            "Đang tải dữ liệu miễn phí từ Open-Meteo…",
+                            text = "Ngày ${moonPhase.lunarDay} Âm lịch • Chiếu sáng ${moonPhase.illuminationPercent}%",
+                            style = MaterialTheme.typography.labelSmall,
                             color = colors.secondaryText
                         )
                     }
                 }
 
-                if (!errorMessage.isNullOrBlank()) {
-                    Text(
-                        text = errorMessage,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.warning
-                    )
+                val shownEclipse = eclipseAlert ?: nextEclipse
+                if (shownEclipse != null) {
+                    val isImminent = eclipseAlert != null
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(
+                                if (isImminent) colors.warning.copy(alpha = 0.16f) else colors.pillBg
+                            )
+                            .border(
+                                1.dp,
+                                if (isImminent) colors.warning.copy(alpha = 0.55f) else colors.chipBorder,
+                                RoundedCornerShape(14.dp)
+                            )
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = if (isImminent) "Sắp diễn ra • ${shownEclipse.badgeText}" else "Thiên thực kế tiếp: ${shownEclipse.badgeText}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isImminent) colors.warning else colors.accent
+                            )
+                            Text(
+                                text = shownEclipse.event.visibilityNote,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.secondaryText
+                            )
+                        }
+                        if (isImminent) {
+                            LiquidGlassButton(
+                                text = "Nhắc tôi",
+                                onClick = {
+                                    val ok = CelestialTracker.scheduleEclipseReminder(context, shownEclipse)
+                                    Toast.makeText(
+                                        context,
+                                        if (ok) "Đã đặt nhắc trước 30 phút cực đại ${shownEclipse.event.kind.labelVi}."
+                                        else "Không thể đặt lời nhắc trên thiết bị này.",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                },
+                                leadingIcon = Icons.Rounded.NotificationsActive,
+                                tintColor = colors.warning,
+                                cornerRadius = 12.dp,
+                                minHeight = 48.dp,
+                                modifier = Modifier.testTag("weather_eclipse_remind_btn")
+                            )
+                        }
+                    }
                 }
+            }
+        }
 
+        // 2. Global & Post-Merger Ward/Commune Location Card
+        item(key = "general_location_picker") {
+            WeatherSectionCard(
+                title = "Vị trí",
+                subtitle = "Tìm xã/phường Việt Nam sau sáp nhập hoặc thành phố toàn cầu"
+            ) {
                 LiquidGlassButton(
-                    text = if (isRefreshing) "Đang làm mới…" else "Làm mới dữ liệu thời tiết",
-                    onClick = onRefresh,
-                    leadingIcon = Icons.Rounded.Refresh,
-                    enabled = !isRefreshing,
-                    tintColor = colors.accent,
+                    text = "Chọn thành phố toàn cầu & đã lưu",
+                    onClick = { showGlobalPicker = true },
+                    leadingIcon = Icons.Rounded.Public,
+                    tintColor = colors.accentAlt,
                     cornerRadius = 16.dp,
                     minHeight = 48.dp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("weather_refresh_button")
+                        .testTag("weather_open_global_picker_button")
                 )
-            }
-        }
-
-        // 2. Post-Merger Ward/Commune Location Card
-        item(key = "general_location_picker") {
-            WeatherSectionCard(
-                title = "Vị trí",
-                subtitle = "Chuẩn tên xã/phường Việt Nam sau sáp nhập (có dấu)"
-            ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -399,17 +512,16 @@ fun WeatherGeneralTab(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = city.name,
+                                        text = if (!city.countryCode.equals("VN", true) && city.flagEmoji.isNotBlank()) {
+                                            "${city.flagEmoji} ${city.name}"
+                                        } else city.name,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         color = colors.primaryText
                                     )
-                                    if (city.region.isNotBlank() || city.country.isNotBlank()) {
+                                    if (city.compactSubtitle.isNotBlank()) {
                                         Text(
-                                            text = listOf(city.region, city.country)
-                                                .filter { it.isNotBlank() }
-                                                .distinct()
-                                                .joinToString(", "),
+                                            text = city.compactSubtitle,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = colors.mutedText
                                         )
@@ -655,6 +767,17 @@ fun WeatherGeneralTab(
                 )
             }
         }
+    }
+
+    if (showGlobalPicker) {
+        GlobalCityPickerModal(
+            currentLocationLabel = savedLocationLabel,
+            savedLocations = savedLocations,
+            onDismiss = { showGlobalPicker = false },
+            onSelectCity = { city -> onSelectCity(city) },
+            onUseCurrentLocation = { triggerManualGps() },
+            onRemoveSavedLocation = onRemoveSavedLocation
+        )
     }
 }
 

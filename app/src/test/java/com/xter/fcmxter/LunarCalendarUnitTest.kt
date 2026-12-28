@@ -83,4 +83,35 @@ class LunarCalendarUnitTest {
         assertTrue(com.xter.fcmxter.weather.VietnamLocationResolver.isCoarseOrUnaccented("Thanh pho Hue"))
         assertFalse(com.xter.fcmxter.weather.VietnamLocationResolver.isCoarseOrUnaccented("Phường Dương Nỗ, Huế"))
     }
+
+    @Test
+    fun celestialTrackerComputesMoonAndEclipseAlerts() {
+        val calFull = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Ho_Chi_Minh")).apply {
+            set(2026, java.util.Calendar.MARCH, 3, 18, 33, 0)
+        }
+        val moon = com.xter.fcmxter.weather.CelestialTracker.computeMoonPhase(calFull.timeInMillis)
+        assertTrue(moon.illuminationPercent >= 90)
+        assertTrue(moon.phaseNameVi.contains("Trăng tròn"))
+
+        val eclipseToday = com.xter.fcmxter.weather.CelestialTracker.getUpcomingEclipseAlert(calFull.timeInMillis)
+        assertEquals(0L, eclipseToday?.daysAway)
+        assertTrue(eclipseToday?.badgeText?.contains("Nguyệt thực toàn phần") == true)
+
+        val calBefore = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Ho_Chi_Minh")).apply {
+            set(2026, java.util.Calendar.FEBRUARY, 28, 12, 0, 0)
+        }
+        val upcoming = com.xter.fcmxter.weather.CelestialTracker.getUpcomingEclipseAlert(calBefore.timeInMillis)
+        assertEquals(3L, upcoming?.daysAway)
+    }
+
+    @Test
+    fun globalGeocoderKeywordsAndFlags() {
+        assertTrue(com.xter.fcmxter.weather.GlobalGeocoder.hasVietnamAdminKeyword("Phường Dương Nỗ"))
+        assertTrue(com.xter.fcmxter.weather.GlobalGeocoder.hasVietnamAdminKeyword("xa phu my"))
+        assertFalse(com.xter.fcmxter.weather.GlobalGeocoder.hasVietnamAdminKeyword("Tokyo"))
+        assertEquals("🇯🇵", com.xter.fcmxter.weather.GlobalGeocoder.countryCodeToFlag("jp"))
+        assertEquals("🇻🇳", com.xter.fcmxter.weather.GlobalGeocoder.countryCodeToFlag("VN"))
+        assertEquals("", com.xter.fcmxter.weather.GlobalGeocoder.countryCodeToFlag("X"))
+    }
 }
+

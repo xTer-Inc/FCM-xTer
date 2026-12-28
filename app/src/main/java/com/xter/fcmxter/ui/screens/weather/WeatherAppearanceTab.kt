@@ -146,6 +146,14 @@ fun WeatherAppearanceTab(
                     range = 0f..36f,
                     onChange = { v -> onUpdateConfig { it.copy(cornerRadiusDp = v.toInt()) } }
                 )
+                WeatherToggleRow(
+                    title = "Hiệu ứng thời tiết động 3D",
+                    subtitle = "Nắng, mưa, tuyết, sét, sao đêm & pha trăng 60fps phía sau/trước nhiệt độ",
+                    checked = config.enable3DWeatherEffects,
+                    onCheckedChange = { v -> onUpdateConfig { it.copy(enable3DWeatherEffects = v) } },
+                    showDivider = false,
+                    testTag = "weather_3d_effects_switch"
+                )
             }
         }
 

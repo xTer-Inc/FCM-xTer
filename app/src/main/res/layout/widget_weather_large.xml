@@ -15,97 +15,183 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:padding="16dp">
+        android:orientation="vertical"
+        android:paddingStart="18dp"
+        android:paddingTop="14dp"
+        android:paddingEnd="18dp"
+        android:paddingBottom="14dp">
 
         <LinearLayout
-            android:id="@+id/widget_text_column"
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="vertical">
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
+            <!-- Left Column: Clock (HH:mm + subtle ss) + Solar & Lunar Date -->
             <LinearLayout
-                android:id="@+id/widget_clock_zone"
+                android:id="@+id/widget_text_column"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:paddingEnd="10dp">
+
+                <LinearLayout
+                    android:id="@+id/widget_clock_zone"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:baselineAligned="true"
+                    android:gravity="bottom"
+                    android:orientation="horizontal">
+
+                    <TextClock
+                        android:id="@+id/widget_clock"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:format12Hour="hh:mm"
+                        android:format24Hour="HH:mm"
+                        android:includeFontPadding="false"
+                        android:textColor="#FFFFFF"
+                        android:textSize="44sp"
+                        android:textStyle="bold" />
+
+                    <TextClock
+                        android:id="@+id/widget_clock_seconds"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:format12Hour="ss"
+                        android:format24Hour="ss"
+                        android:includeFontPadding="false"
+                        android:paddingStart="5dp"
+                        android:paddingEnd="0dp"
+                        android:textColor="#BAE6FD"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/widget_date_zone"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingTop="3dp">
+
+                    <TextView
+                        android:id="@+id/widget_solar_date"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="Thứ Hai, 28 tháng 12"
+                        android:textColor="#F1F5F9"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/widget_lunar_date"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:paddingTop="1dp"
+                        android:text="Âm lịch 20/11 • Bính Ngọ"
+                        android:textColor="#7DD3FC"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Right Column: Vector Weather Icon + Moon Phase + Temp + Condition + Hi/Lo + Location -->
+            <LinearLayout
+                android:id="@+id/widget_weather_zone"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:gravity="end|center_vertical"
                 android:orientation="vertical">
 
-                <TextClock
-                    android:id="@+id/widget_clock"
+                <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:format12Hour="hh:mm"
-                    android:format24Hour="HH:mm"
-                    android:includeFontPadding="false"
-                    android:textColor="#FFFFFF"
-                    android:textSize="44sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
 
-            <LinearLayout
-                android:id="@+id/widget_date_zone"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:paddingTop="2dp">
+                    <ImageView
+                        android:id="@+id/widget_moon_phase"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:layout_marginEnd="6dp"
+                        android:contentDescription="Pha mặt trăng"
+                        android:visibility="gone" />
+
+                    <ImageView
+                        android:id="@+id/widget_weather_icon"
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:layout_marginEnd="6dp"
+                        android:contentDescription="Biểu tượng thời tiết"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_weather_partly_cloudy" />
+
+                    <TextView
+                        android:id="@+id/widget_weather_temp"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="false"
+                        android:text="25°"
+                        android:textColor="#FFFFFF"
+                        android:textSize="30sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
 
                 <TextView
-                    android:id="@+id/widget_solar_date"
+                    android:id="@+id/widget_condition"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
                     android:maxLines="1"
-                    android:text="T2, 28/12/2026"
+                    android:text="Ít mây"
+                    android:textColor="#F1F5F9"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/widget_hi_lo"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="Cao 28° • Thấp 21°"
                     android:textColor="#CBD5E1"
-                    android:textSize="13sp" />
+                    android:textSize="10sp" />
 
                 <TextView
-                    android:id="@+id/widget_lunar_date"
+                    android:id="@+id/widget_weather_location"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
                     android:maxLines="1"
-                    android:text="20/11 ÂL • Bính Ngọ"
-                    android:textColor="#38BDF8"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
+                    android:text="Phường Dương Nỗ, Huế"
+                    android:textColor="#BAE6FD"
+                    android:textSize="10sp" />
             </LinearLayout>
         </LinearLayout>
 
-        <LinearLayout
-            android:id="@+id/widget_weather_zone"
+        <TextView
+            android:id="@+id/widget_eclipse_badge"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:gravity="end|center_vertical"
-            android:orientation="vertical"
-            android:paddingStart="12dp">
-
-            <TextView
-                android:id="@+id/widget_weather_icon"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="🌤️"
-                android:textSize="32sp" />
-
-            <TextView
-                android:id="@+id/widget_weather_temp"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="29°"
-                android:textColor="#FFFFFF"
-                android:textSize="26sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/widget_weather_location"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="TP. HCM • Có mây"
-                android:textColor="#CBD5E1"
-                android:textSize="11sp" />
-        </LinearLayout>
+            android:layout_marginTop="6dp"
+            android:background="@drawable/bg_eclipse_badge"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:paddingStart="10dp"
+            android:paddingTop="3dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="3dp"
+            android:text="Nguyệt thực toàn phần • Còn 3 ngày"
+            android:textColor="#FEF08A"
+            android:textSize="10sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
     </LinearLayout>
 </FrameLayout>

@@ -77,15 +77,10 @@ object VietnamLocationResolver {
     }
 
     /**
-     * Search Vietnamese wards, communes, districts, and cities using OpenStreetMap Nominatim
-     * (countrycodes=vn, accept-language=vi) with Open-Meteo geocoding fallback.
+     * Search Vietnamese wards/communes and global cities via [GlobalGeocoder].
      */
     fun searchVietnamLocations(query: String): List<CityOption> {
-        val clean = query.trim()
-        if (clean.length < 2) return emptyList()
-        val nominatim = searchNominatim(clean)
-        if (nominatim.isNotEmpty()) return nominatim
-        return searchOpenMeteoFallback(clean)
+        return GlobalGeocoder.searchGlobal(query)
     }
 
     fun normalizeDisplayLocation(raw: String): String {

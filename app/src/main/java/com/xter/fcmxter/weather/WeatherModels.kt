@@ -133,7 +133,8 @@ data class WeatherWidgetConfig(
     val alertUvEnabled: Boolean = true,
     val alertExtremeTempEnabled: Boolean = true,
     val autoFollowLocation: Boolean = false,
-    val fastLocationInterval: Boolean = false
+    val fastLocationInterval: Boolean = false,
+    val enable3DWeatherEffects: Boolean = true
 )
 
 data class HourlyForecast(
@@ -172,7 +173,9 @@ data class WeatherData(
     val sunriseToday: String,
     val sunsetToday: String,
     val hourly: List<HourlyForecast>,
-    val daily: List<DailyForecast>
+    val daily: List<DailyForecast>,
+    val countryCode: String = "VN",
+    val timezoneId: String = "Asia/Ho_Chi_Minh"
 )
 
 data class CityOption(
@@ -180,8 +183,26 @@ data class CityOption(
     val region: String,
     val country: String,
     val latitude: Double,
-    val longitude: Double
+    val longitude: Double,
+    val countryCode: String = "VN",
+    val timezoneId: String = "auto"
 ) {
+    val flagEmoji: String
+        get() = GlobalGeocoder.countryCodeToFlag(countryCode)
+
     val displayLabel: String
-        get() = listOf(name, region, country).filter { it.isNotBlank() }.distinct().joinToString(", ")
+        get() {
+            val base = if (countryCode.equals("VN", ignoreCase = true)) {
+                listOf(name, region, "Việt Nam")
+            } else {
+                listOf(name, region, country)
+            }
+            return base.filter { it.isNotBlank() }.distinct().joinToString(", ")
+        }
+
+    val compactSubtitle: String
+        get() = listOf(region, country)
+            .filter { it.isNotBlank() && !name.contains(it, ignoreCase = true) }
+            .distinct()
+            .joinToString(", ")
 }

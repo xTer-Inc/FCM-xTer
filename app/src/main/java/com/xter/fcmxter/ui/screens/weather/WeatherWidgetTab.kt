@@ -375,16 +375,18 @@ internal fun WidgetLivePreviewCard(
                     if (config.showLunarDate) {
                         Text(
                             text = buildString {
-                                append("${lunar.day}/${lunar.month}${if (lunar.isLeap) "N" else ""} ÂL")
+                                append(if (config.layoutType == WidgetLayoutType.SMALL) "ÂL " else "Âm lịch ")
+                                append("${lunar.day}/${lunar.month}${if (lunar.isLeap) "N" else ""}")
                                 if (config.showCanChi && config.layoutType != WidgetLayoutType.SMALL) {
-                                    append(" • $canChi • Năm $yearCanChi")
+                                    append(" • $yearCanChi")
                                 }
                             },
-                            fontSize = config.lunarFontSizeSp.coerceIn(10, 16).sp,
-                            lineHeight = (config.lunarFontSizeSp.coerceIn(10, 16) + 4).sp,
+                            fontSize = config.lunarFontSizeSp.coerceIn(10, 15).sp,
+                            lineHeight = (config.lunarFontSizeSp.coerceIn(10, 15) + 4).sp,
                             fontWeight = if (config.lunarBold) FontWeight.Bold else FontWeight.Medium,
                             color = accentColor,
-                            maxLines = 2
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
