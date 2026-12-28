@@ -536,6 +536,10 @@ object WeatherRepository {
         .put("enable3DWeatherEffects", c.enable3DWeatherEffects)
         .put("renderQuality", c.renderQuality.id)
         .put("enableWidgetDynamicEffects", c.enableWidgetDynamicEffects)
+        .put("showWidgetCelestial", c.showWidgetCelestial)
+        .put("widgetMoonSizeDp", c.widgetMoonSizeDp.coerceIn(24, 96))
+        .put("widgetSunSizeDp", c.widgetSunSizeDp.coerceIn(24, 96))
+        .put("widgetCelestialPosition", c.widgetCelestialPosition.id)
         .toString()
 
     private fun parseConfigJson(raw: String): WeatherWidgetConfig = try {
@@ -576,7 +580,11 @@ object WeatherRepository {
             fastLocationInterval = o.optBoolean("fastLocationInterval", false),
             enable3DWeatherEffects = o.optBoolean("enable3DWeatherEffects", true),
             renderQuality = RenderQuality.fromId(o.optString("renderQuality")),
-            enableWidgetDynamicEffects = o.optBoolean("enableWidgetDynamicEffects", false)
+            enableWidgetDynamicEffects = o.optBoolean("enableWidgetDynamicEffects", false),
+            showWidgetCelestial = o.optBoolean("showWidgetCelestial", true),
+            widgetMoonSizeDp = o.optInt("widgetMoonSizeDp", 52).coerceIn(24, 96),
+            widgetSunSizeDp = o.optInt("widgetSunSizeDp", 52).coerceIn(24, 96),
+            widgetCelestialPosition = WidgetCelestialPosition.fromId(o.optString("widgetCelestialPosition"))
         )
     } catch (_: Throwable) {
         WeatherWidgetConfig()

@@ -47,13 +47,13 @@ import com.xter.fcmxter.calendar.LunarConverter
 import com.xter.fcmxter.ui.components.LiquidGlassButton
 import com.xter.fcmxter.weather.CelestialTracker
 import com.xter.fcmxter.weather.RealisticCelestialRenderer
-import com.xter.fcmxter.weather.SkyTimeOfDay
 import com.xter.fcmxter.weather.WeatherData
 import com.xter.fcmxter.weather.WeatherRepository
 import com.xter.fcmxter.weather.WeatherWidgetConfig
 import com.xter.fcmxter.weather.WidgetAlignment
 import com.xter.fcmxter.weather.WidgetLayoutType
 import com.xter.fcmxter.weather.WidgetStylePreset
+import com.xter.fcmxter.widget.WidgetRenderEngine
 import java.util.Calendar
 import java.util.TimeZone
 
@@ -233,7 +233,7 @@ fun WeatherWidgetTab(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .defaultMinSize(minHeight = 44.dp)
+                                .defaultMinSize(minHeight = 48.dp)
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(if (selected) colors.selectedChipBg else colors.chipBg)
                                 .border(
@@ -270,10 +270,6 @@ internal fun WidgetLivePreviewCard(
     config: WeatherWidgetConfig,
     weather: WeatherData?
 ) {
-    val bgBase = remember(config.backgroundColorHex) {
-        runCatching { Color(android.graphics.Color.parseColor(config.backgroundColorHex)) }
-            .getOrDefault(Color(0xFF141828))
-    }
     val primaryColor = remember(config.primaryTextColorHex) {
         runCatching { Color(android.graphics.Color.parseColor(config.primaryTextColorHex)) }
             .getOrDefault(Color.White)
@@ -304,11 +300,47 @@ internal fun WidgetLivePreviewCard(
         )
     }
     val moonInfo = remember(dd, mm, yy) { CelestialTracker.computeMoonPhase() }
+    val solarEclipseProgress = remember(dd, mm, yy) { CelestialTracker.getActiveSolarEclipseProgress() }
     val isNight = !sunStatus.isDaytime
     val weatherCode = weather?.weatherCode ?: 1
+    val humidity = weather?.humidityPercent ?: 65
+    val locationKey = weather?.cityName?.takeIf { it.isNotBlank() } ?: "TP. Hồ Chí Minh"
 
+    // True WYSIWYG live preview reusing WidgetRenderEngine (exact FBM clouds + Moon/Sun size & position)
+    val previewSkyBitmap = remember(
+        config.preset,
+        config.layoutType,
+        config.backgroundOpacity,
+        config.cornerRadiusDp,
+        config.backgroundColorHex,
+        config.showWidgetCelestial,
+        config.widgetMoonSizeDp,
+        config.widgetSunSizeDp,
+        config.widgetCelestialPosition,
+        weatherCode,
+        sunStatus.skyTime,
+        moonInfo.lunarDay,
+        moonInfo.illuminationPercent,
+        solarEclipseProgress,
+        humidity,
+        locationKey
+    ) {
+        WidgetRenderEngine.renderBackgroundBitmap(
+            config = config,
+            weatherCode = weatherCode,
+            skyTime = sunStatus.skyTime,
+            locationKey = locationKey,
+            humidityPercent = humidity,
+            moonPhase = moonInfo,
+            solarEclipseProgress = solarEclipseProgress,
+            isFlipFrame = false,
+            frameIndex = 0
+        ).asImageBitmap()
+    }
+
+    val alreadyCompositedInSky = WidgetRenderEngine.shouldCompositeCelestialInBackground(config)
     val moonPreviewBitmap = remember(moonInfo.lunarDay, moonInfo.illuminationPercent) {
-        RealisticCelestialRenderer.renderMoonBitmap(moonInfo, sizePx = 96, includeHalo = true).asImageBitmap()
+        RealisticCelestialRenderer.renderMoonBitmap(moonInfo, sizePx = 128, includeHalo = true).asImageBitmap()
     }
 
     val hour = if (config.is24Hour) {
@@ -326,44 +358,10 @@ internal fun WidgetLivePreviewCard(
         WidgetAlignment.RIGHT -> Alignment.End
     }
 
-    val alpha = (config.backgroundOpacity.coerceIn(0, 100) / 100f)
     val corner = config.cornerRadiusDp.coerceIn(0, 36).dp
     val showFlip = config.useFlipClock || config.layoutType == WidgetLayoutType.FLIP_CLOCK
     val showWeek = config.layoutType == WidgetLayoutType.WEEK_COMPACT ||
         config.layoutType == WidgetLayoutType.WEEK_WEATHER
-
-    val cardBrush = when (config.preset) {
-        WidgetStylePreset.DYNAMIC_WEATHER -> {
-            val stormy = weatherCode in listOf(95, 96, 99)
-            val rainy = weatherCode in listOf(51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82)
-            val cols = when {
-                stormy -> listOf(Color(0xFF0F172A), Color(0xFF312E81))
-                rainy -> listOf(Color(0xFF162C47), Color(0xFF334155))
-                sunStatus.skyTime == SkyTimeOfDay.NIGHT -> listOf(Color(0xFF060919), Color(0xFF1E2952))
-                sunStatus.skyTime == SkyTimeOfDay.DAWN || sunStatus.skyTime == SkyTimeOfDay.DUSK ->
-                    listOf(Color(0xFF1E2952), Color(0xFF7E22CE))
-                sunStatus.skyTime == SkyTimeOfDay.GOLDEN_HOUR -> listOf(Color(0xFF1E3A8A), Color(0xFFC2410C))
-                else -> listOf(Color(0xFF0284C7), Color(0xFF1E40AF))
-            }
-            Brush.linearGradient(cols.map { it.copy(alpha = alpha) })
-        }
-        WidgetStylePreset.COSMIC_DARK -> Brush.linearGradient(
-            listOf(Color(0xFF060818).copy(alpha = alpha), Color(0xFF1E1B4B).copy(alpha = alpha))
-        )
-        WidgetStylePreset.SUNSET_GRADIENT -> Brush.linearGradient(
-            listOf(Color(0xFF4A1942).copy(alpha = alpha), Color(0xFFC2410C).copy(alpha = alpha))
-        )
-        WidgetStylePreset.CYBER_NEON -> Brush.linearGradient(
-            listOf(Color(0xFF09061A).copy(alpha = alpha), Color(0xFF1E103C).copy(alpha = alpha))
-        )
-        else -> Brush.linearGradient(listOf(bgBase.copy(alpha = alpha), bgBase.copy(alpha = alpha)))
-    }
-
-    val cardBorderColor = when (config.preset) {
-        WidgetStylePreset.CYBER_NEON -> Color(0x9922D3EE)
-        WidgetStylePreset.MINIMAL_TRANSPARENT -> Color.Transparent
-        else -> Color.White.copy(alpha = 0.24f)
-    }
 
     Box(
         modifier = Modifier
@@ -376,15 +374,24 @@ internal fun WidgetLivePreviewCard(
             )
             .padding(14.dp)
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(corner))
-                .background(cardBrush)
-                .border(1.dp, cardBorderColor, RoundedCornerShape(corner))
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            // Exact WYSIWYG sky backdrop from WidgetRenderEngine
+            Image(
+                bitmap = previewSkyBitmap,
+                contentDescription = null,
+                contentScale = ContentScale.FillBounds,
+                modifier = Modifier.matchParentSize()
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
             if (showFlip && config.showClock) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -454,7 +461,9 @@ internal fun WidgetLivePreviewCard(
                     modifier = Modifier.padding(start = 10.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (config.showWeatherIcon && (isNight || config.preset == WidgetStylePreset.COSMIC_DARK)) {
+                        if (config.showWidgetCelestial && !alreadyCompositedInSky && config.showWeatherIcon &&
+                            (isNight || config.preset == WidgetStylePreset.COSMIC_DARK)
+                        ) {
                             Image(
                                 bitmap = moonPreviewBitmap,
                                 contentDescription = moonInfo.phaseNameVi,
@@ -540,6 +549,7 @@ internal fun WidgetLivePreviewCard(
                     }
                 }
             }
+        }
         }
     }
 }

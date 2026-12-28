@@ -137,38 +137,34 @@ class xTerWeatherWidgetProvider : AppWidgetProvider() {
             val moonInfo = CelestialTracker.computeMoonPhase()
             val solarEclipseProgress = CelestialTracker.getActiveSolarEclipseProgress()
 
-            // Atmospheric translucent rounded glass background synced to chosen preset & live weather
+            // Atmospheric rounded glass sky synced to preset, weather & 6-frame moving FBM clouds
             if (config.enableWidgetDynamicEffects) {
                 rv.setViewVisibility(R.id.widget_bg_image, View.GONE)
                 rv.setViewVisibility(R.id.widget_bg_flipper, View.VISIBLE)
-                rv.setImageViewBitmap(
-                    R.id.widget_bg_frame_a,
-                    WidgetRenderEngine.renderBackgroundBitmap(
-                        config = config,
-                        weatherCode = weatherCode,
-                        skyTime = sunStatus.skyTime,
-                        locationKey = locationKey,
-                        humidityPercent = humidity,
-                        moonPhase = moonInfo,
-                        solarEclipseProgress = solarEclipseProgress,
-                        isFlipFrame = true,
-                        frameIndex = 0
-                    )
+                val frameViewIds = intArrayOf(
+                    R.id.widget_bg_frame_0,
+                    R.id.widget_bg_frame_1,
+                    R.id.widget_bg_frame_2,
+                    R.id.widget_bg_frame_3,
+                    R.id.widget_bg_frame_4,
+                    R.id.widget_bg_frame_5
                 )
-                rv.setImageViewBitmap(
-                    R.id.widget_bg_frame_b,
-                    WidgetRenderEngine.renderBackgroundBitmap(
-                        config = config,
-                        weatherCode = weatherCode,
-                        skyTime = sunStatus.skyTime,
-                        locationKey = locationKey,
-                        humidityPercent = humidity,
-                        moonPhase = moonInfo,
-                        solarEclipseProgress = solarEclipseProgress,
-                        isFlipFrame = true,
-                        frameIndex = 1
+                for (frameIdx in frameViewIds.indices) {
+                    rv.setImageViewBitmap(
+                        frameViewIds[frameIdx],
+                        WidgetRenderEngine.renderBackgroundBitmap(
+                            config = config,
+                            weatherCode = weatherCode,
+                            skyTime = sunStatus.skyTime,
+                            locationKey = locationKey,
+                            humidityPercent = humidity,
+                            moonPhase = moonInfo,
+                            solarEclipseProgress = solarEclipseProgress,
+                            isFlipFrame = true,
+                            frameIndex = frameIdx
+                        )
                     )
-                )
+                }
             } else {
                 rv.setViewVisibility(R.id.widget_bg_flipper, View.GONE)
                 rv.setViewVisibility(R.id.widget_bg_image, View.VISIBLE)
@@ -290,16 +286,15 @@ class xTerWeatherWidgetProvider : AppWidgetProvider() {
             rv.setImageViewResource(R.id.widget_weather_icon, iconRes)
             rv.setViewVisibility(R.id.widget_weather_icon, if (config.showWeatherIcon) View.VISIBLE else View.GONE)
 
-            // Hide separate mini moon slot if already composited into atmospheric sky background
-            val alreadyCompositedInSky = WidgetRenderEngine.shouldCompositeCelestialInBackground(config) &&
-                config.backgroundOpacity > 20
-            val showMoonOrEclipse = config.showWeatherIcon && !alreadyCompositedInSky &&
+            // Hide separate mini moon slot if already composited into sky OR user disabled Moon/Sun on widget
+            val alreadyCompositedInSky = WidgetRenderEngine.shouldCompositeCelestialInBackground(config)
+            val showMoonOrEclipse = config.showWidgetCelestial && config.showWeatherIcon && !alreadyCompositedInSky &&
                 (isNight || config.preset == WidgetStylePreset.COSMIC_DARK || solarEclipseProgress > 0.05f)
             if (showMoonOrEclipse) {
                 val bmp = if (solarEclipseProgress > 0.05f && !isNight) {
-                    RealisticCelestialRenderer.renderSunBitmap(sizePx = 76, eclipseFraction = solarEclipseProgress)
+                    RealisticCelestialRenderer.renderSunBitmap(sizePx = 96, eclipseFraction = solarEclipseProgress)
                 } else {
-                    CelestialTracker.renderMoonPhaseBitmap(moonInfo, sizePx = 76)
+                    CelestialTracker.renderMoonPhaseBitmap(moonInfo, sizePx = 96)
                 }
                 rv.setImageViewBitmap(R.id.widget_moon_phase, bmp)
                 rv.setViewVisibility(R.id.widget_moon_phase, View.VISIBLE)

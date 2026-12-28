@@ -160,6 +160,17 @@ enum class RenderQuality(
     }
 }
 
+enum class WidgetCelestialPosition(val id: String, val label: String) {
+    TOP_CENTER("top_center", "Giữa trên"),
+    TOP_RIGHT("top_right", "Phải trên"),
+    BEHIND_TEXT("behind_text", "Nền chìm");
+
+    companion object {
+        fun fromId(id: String?): WidgetCelestialPosition =
+            entries.firstOrNull { it.id == id } ?: TOP_RIGHT
+    }
+}
+
 data class WeatherWidgetConfig(
     val layoutType: WidgetLayoutType = WidgetLayoutType.LARGE_4X2,
     val preset: WidgetStylePreset = WidgetStylePreset.SOFT_GLASS,
@@ -196,7 +207,11 @@ data class WeatherWidgetConfig(
     val fastLocationInterval: Boolean = false,
     val enable3DWeatherEffects: Boolean = true,
     val renderQuality: RenderQuality = RenderQuality.BALANCED,
-    val enableWidgetDynamicEffects: Boolean = false
+    val enableWidgetDynamicEffects: Boolean = false,
+    val showWidgetCelestial: Boolean = true,
+    val widgetMoonSizeDp: Int = 52,
+    val widgetSunSizeDp: Int = 52,
+    val widgetCelestialPosition: WidgetCelestialPosition = WidgetCelestialPosition.TOP_RIGHT
 )
 
 data class HourlyForecast(

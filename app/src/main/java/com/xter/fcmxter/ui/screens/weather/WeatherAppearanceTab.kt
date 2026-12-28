@@ -36,6 +36,7 @@ import com.xter.fcmxter.weather.RenderQuality
 import com.xter.fcmxter.weather.WeatherData
 import com.xter.fcmxter.weather.WeatherWidgetConfig
 import com.xter.fcmxter.weather.WidgetAlignment
+import com.xter.fcmxter.weather.WidgetCelestialPosition
 import com.xter.fcmxter.weather.WidgetIconStyle
 import com.xter.fcmxter.weather.WidgetStylePreset
 
@@ -233,12 +234,100 @@ fun WeatherAppearanceTab(
                 }
                 WeatherToggleRow(
                     title = "Hiệu ứng động trên Widget",
-                    subtitle = "Chuyển sáng khí quyển đa khung hình dịu mắt trên màn hình chính (An toàn bộ nhớ)",
+                    subtitle = "Mây khối FBM trôi 6 khung hình mượt mà trên màn hình chính (An toàn bộ nhớ)",
                     checked = config.enableWidgetDynamicEffects,
                     onCheckedChange = { v -> onUpdateConfig { it.copy(enableWidgetDynamicEffects = v) } },
                     showDivider = false,
                     testTag = "weather_widget_dynamic_effects_switch"
                 )
+            }
+        }
+
+        // Dedicated Moon & Sun Widget Controls
+        item(key = "appearance_widget_celestial") {
+            WeatherSectionCard(
+                title = "Mặt trăng & Mặt trời trên Widget",
+                subtitle = "Tự động chuyển Mặt trăng (ban đêm) và Mặt trời / Nhật thực (ban ngày)"
+            ) {
+                WeatherToggleRow(
+                    title = "Hiển thị Mặt trăng / Mặt trời",
+                    subtitle = if (config.showWidgetCelestial) "Đang bật trên nền trời Widget & Xem trước" else "Đang ẩn khỏi Widget",
+                    checked = config.showWidgetCelestial,
+                    onCheckedChange = { v -> onUpdateConfig { it.copy(showWidgetCelestial = v) } },
+                    showDivider = config.showWidgetCelestial,
+                    testTag = "widget_celestial_switch"
+                )
+                if (config.showWidgetCelestial) {
+                    LabeledSlider(
+                        label = "Kích thước Mặt trăng (ban đêm): ${config.widgetMoonSizeDp} dp",
+                        value = config.widgetMoonSizeDp.toFloat(),
+                        range = 24f..96f,
+                        onChange = { v ->
+                            onUpdateConfig { it.copy(widgetMoonSizeDp = v.toInt().coerceIn(24, 96)) }
+                        },
+                        testTag = "widget_moon_size_slider"
+                    )
+                    LabeledSlider(
+                        label = "Kích thước Mặt trời (ban ngày): ${config.widgetSunSizeDp} dp",
+                        value = config.widgetSunSizeDp.toFloat(),
+                        range = 24f..96f,
+                        onChange = { v ->
+                            onUpdateConfig { it.copy(widgetSunSizeDp = v.toInt().coerceIn(24, 96)) }
+                        },
+                        testTag = "widget_sun_size_slider"
+                    )
+                    Text(
+                        text = "Vị trí trên Widget",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.primaryText
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        WidgetCelestialPosition.entries.forEach { pos ->
+                            val selected = config.widgetCelestialPosition == pos
+                            val displayLabel = if (pos == WidgetCelestialPosition.BEHIND_TEXT) {
+                                "Nền chìm"
+                            } else pos.label
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (selected) colors.selectedChipBg else colors.chipBg)
+                                    .border(
+                                        1.dp,
+                                        if (selected) colors.selectedChipBorder else colors.chipBorder,
+                                        RoundedCornerShape(14.dp)
+                                    )
+                                    .clickable {
+                                        onUpdateConfig { it.copy(widgetCelestialPosition = pos) }
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 8.dp)
+                                    .testTag("widget_celestial_pos_${pos.id}"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = displayLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected) colors.accent else colors.primaryText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                    if (config.widgetCelestialPosition == WidgetCelestialPosition.BEHIND_TEXT) {
+                        Text(
+                            text = "Hiển thị chìm sau chữ & đồng hồ với độ mờ dịu mắt.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.mutedText
+                        )
+                    }
+                }
             }
         }
 
@@ -396,7 +485,8 @@ private fun LabeledSlider(
     label: String,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
-    onChange: (Float) -> Unit
+    onChange: (Float) -> Unit,
+    testTag: String? = null
 ) {
     val colors = rememberWeatherColors()
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -415,7 +505,9 @@ private fun LabeledSlider(
                 activeTrackColor = colors.sliderActive,
                 inactiveTrackColor = colors.sliderInactive
             ),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .let { mod -> if (testTag != null) mod.testTag(testTag) else mod }
         )
     }
 }
