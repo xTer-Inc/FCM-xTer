@@ -100,7 +100,7 @@ fun WeatherWidgetTab(
                         val selected = config.layoutType == layout
                         Box(
                             modifier = Modifier
-                                .defaultMinSize(minHeight = 42.dp)
+                                .defaultMinSize(minHeight = 48.dp)
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(if (selected) colors.selectedChipBg else colors.chipBg)
                                 .border(
@@ -489,6 +489,7 @@ internal fun WidgetLivePreviewCard(
                             fontSize = 11.sp,
                             color = secondaryColor,
                             maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                             textAlign = TextAlign.End
                         )
                     }
@@ -545,11 +546,14 @@ internal fun WidgetLivePreviewCard(
 
 @Composable
 private fun FlipPreviewTile(digits: String, color: Color) {
+    val isDarkText = (0.299f * color.red + 0.587f * color.green + 0.114f * color.blue) < 0.45f
+    val tileBg = if (isDarkText) Color(0xEAF1F5F9) else Color(0xCC0F172A)
+    val tileBorder = if (isDarkText) Color(0x330F172A) else Color.White.copy(alpha = 0.24f)
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(12.dp))
-            .background(Color(0xCC0F172A))
-            .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(12.dp))
+            .background(tileBg)
+            .border(1.dp, tileBorder, RoundedCornerShape(12.dp))
             .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {

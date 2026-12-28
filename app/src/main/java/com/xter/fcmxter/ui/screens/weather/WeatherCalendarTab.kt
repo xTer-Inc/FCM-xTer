@@ -141,7 +141,7 @@ fun WeatherCalendarTab(
                         },
                         tintColor = colors.accent,
                         cornerRadius = 14.dp,
-                        minHeight = 40.dp
+                        minHeight = 48.dp
                     )
 
                     IconButton(onClick = {

@@ -304,7 +304,7 @@ fun WeatherHubScreen(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .defaultMinSize(minHeight = 44.dp)
+                                .defaultMinSize(minHeight = 48.dp)
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(
                                     if (selected) colors.selectedChipBg else Color.Transparent
@@ -329,7 +329,7 @@ fun WeatherHubScreen(
                                 color = if (selected) colors.accent else colors.secondaryText,
                                 maxLines = 1,
                                 softWrap = false,
-                                overflow = TextOverflow.Clip
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }

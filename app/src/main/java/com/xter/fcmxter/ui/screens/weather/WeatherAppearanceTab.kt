@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xter.fcmxter.weather.RenderQuality
 import com.xter.fcmxter.weather.WeatherData
@@ -173,7 +174,7 @@ fun WeatherAppearanceTab(
                 )
                 WeatherToggleRow(
                     title = "Hiệu ứng thời tiết động 3D",
-                    subtitle = "Bầu trời AGSL, mây nổi, hạt mưa/nắng thời gian thực phía sau/trước nhiệt độ",
+                    subtitle = "Mây khối FBM 5 tầng, mưa bắn trên số nhiệt độ, giọt nước kính & chớp phân nhánh",
                     checked = config.enable3DWeatherEffects,
                     onCheckedChange = { v -> onUpdateConfig { it.copy(enable3DWeatherEffects = v) } },
                     testTag = "weather_3d_effects_switch"
@@ -217,13 +218,15 @@ fun WeatherAppearanceTab(
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                                 color = if (selected) colors.accent else colors.primaryText,
-                                maxLines = 1
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = subtitleTag,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.mutedText,
-                                maxLines = 1
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }

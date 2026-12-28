@@ -704,7 +704,7 @@ fun WeatherGeneralTab(
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        weather?.hourly.orEmpty().forEach { h ->
+                        weather.hourly.forEach { h ->
                             Column(
                                 modifier = Modifier
                                     .width(68.dp)
@@ -746,7 +746,7 @@ fun WeatherGeneralTab(
         // 5. 10-Day Forecast with Xiaomi-style Gradient Temperature Range Bars
         if (!weather?.daily.isNullOrEmpty()) {
             item(key = "general_daily_10") {
-                val dailyList = weather?.daily.orEmpty()
+                val dailyList = weather.daily
                 val globalMin = remember(dailyList) { dailyList.minOfOrNull { it.tempMinC } ?: 0.0 }
                 val globalMax = remember(dailyList) { dailyList.maxOfOrNull { it.tempMaxC } ?: 40.0 }
                 val tempSpan = (globalMax - globalMin).coerceAtLeast(1.0)
