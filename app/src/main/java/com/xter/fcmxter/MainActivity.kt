@@ -86,6 +86,8 @@ import com.xter.fcmxter.ui.screens.HomeScreen
 import com.xter.fcmxter.ui.screens.ProfileScreen
 import com.xter.fcmxter.ui.screens.SetEditScreen
 import com.xter.fcmxter.ui.screens.ToolScreen
+import com.xter.fcmxter.ui.screens.weather.WeatherHubScreen
+import com.xter.fcmxter.ui.screens.weather.WeatherHubTab
 import com.xter.fcmxter.data.PreferencesRepository
 import com.xter.fcmxter.notification.LocalAlertNotifier
 import com.xter.fcmxter.ui.theme.FCMZeroTheme
@@ -101,11 +103,17 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_TOOL_TAB = "extra_open_tool_tab"
         const val EXTRA_OPEN_CAMERA_TRANSLATE = "extra_open_camera_translate"
         const val EXTRA_OPEN_CONVERSATION_TRANSLATE = "extra_open_conversation_translate"
+        const val EXTRA_TARGET_MENU = "extra_target_menu"
+        const val MENU_WEATHER = "weather"
+        const val EXTRA_WEATHER_TAB = "extra_weather_tab"
+        const val WEATHER_TAB_GENERAL = "general"
+        const val WEATHER_TAB_CALENDAR = "calendar"
     }
 
     private val viewModel: FcmZeroViewModel by viewModels()
     private val pendingNotificationAction = MutableStateFlow<String?>(null)
     private val pendingToolIntent = MutableStateFlow<String?>(null)
+    private val pendingWeatherTab = MutableStateFlow<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -136,7 +144,9 @@ class MainActivity : ComponentActivity() {
                 pendingNotificationActionFlow = pendingNotificationAction.asStateFlow(),
                 onNotificationActionConsumed = { pendingNotificationAction.value = null },
                 pendingToolIntentFlow = pendingToolIntent.asStateFlow(),
-                onToolIntentConsumed = { pendingToolIntent.value = null }
+                onToolIntentConsumed = { pendingToolIntent.value = null },
+                pendingWeatherTabFlow = pendingWeatherTab.asStateFlow(),
+                onWeatherTabConsumed = { pendingWeatherTab.value = null }
             )
         }
     }
@@ -158,6 +168,12 @@ class MainActivity : ComponentActivity() {
 
     private fun captureToolIntent(intent: Intent?) {
         if (intent == null) return
+        if (intent.getStringExtra(EXTRA_TARGET_MENU) == MENU_WEATHER) {
+            pendingWeatherTab.value = intent.getStringExtra(EXTRA_WEATHER_TAB) ?: WEATHER_TAB_GENERAL
+            intent.removeExtra(EXTRA_TARGET_MENU)
+            intent.removeExtra(EXTRA_WEATHER_TAB)
+            return
+        }
         when {
             intent.getBooleanExtra(EXTRA_OPEN_CAMERA_TRANSLATE, false) -> {
                 pendingToolIntent.value = EXTRA_OPEN_CAMERA_TRANSLATE
@@ -186,7 +202,9 @@ fun FcmZeroApp(
     pendingNotificationActionFlow: StateFlow<String?> = MutableStateFlow(null),
     onNotificationActionConsumed: () -> Unit = {},
     pendingToolIntentFlow: StateFlow<String?> = MutableStateFlow(null),
-    onToolIntentConsumed: () -> Unit = {}
+    onToolIntentConsumed: () -> Unit = {},
+    pendingWeatherTabFlow: StateFlow<String?> = MutableStateFlow(null),
+    onWeatherTabConsumed: () -> Unit = {}
 ) {
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
     val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
@@ -215,10 +233,13 @@ fun FcmZeroApp(
     var showCameraTranslate by remember { mutableStateOf(false) }
     var showConversationTranslate by remember { mutableStateOf(false) }
     var showAdminChat by remember { mutableStateOf(false) }
+    var showWeatherHub by remember { mutableStateOf(false) }
+    var weatherInitialTab by remember { mutableStateOf(WeatherHubTab.WIDGET) }
     var locationRequestedThisSession by remember { mutableStateOf(false) }
     var notificationPermissionRequestedThisSession by remember { mutableStateOf(false) }
     val pendingNotificationAction by pendingNotificationActionFlow.collectAsStateWithLifecycle()
     val pendingToolIntent by pendingToolIntentFlow.collectAsStateWithLifecycle()
+    val pendingWeatherTab by pendingWeatherTabFlow.collectAsStateWithLifecycle()
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -464,11 +485,20 @@ fun FcmZeroApp(
         onToolIntentConsumed()
     }
 
+    LaunchedEffect(pendingWeatherTab, isMainAppUnlocked) {
+        val tabId = pendingWeatherTab ?: return@LaunchedEffect
+        if (!isMainAppUnlocked) return@LaunchedEffect
+        weatherInitialTab = WeatherHubTab.fromId(tabId)
+        showWeatherHub = true
+        onWeatherTabConsumed()
+    }
+
     LaunchedEffect(isMainAppUnlocked) {
         if (!isMainAppUnlocked) {
             showCameraTranslate = false
             showConversationTranslate = false
             showAdminChat = false
+            showWeatherHub = false
             showNotificationsSheet = false
         }
     }
@@ -479,7 +509,8 @@ fun FcmZeroApp(
             !showNotificationsSheet &&
             !showCameraTranslate &&
             !showConversationTranslate &&
-            !showAdminChat
+            !showAdminChat &&
+            !showWeatherHub
     ) {
         viewModel.selectTab(MainTab.Home)
     }
@@ -634,7 +665,11 @@ fun FcmZeroApp(
                                                     onPinTranslateTile = viewModel::requestAddTranslateTile,
                                                     onOpenOverlaySettings = viewModel::openOverlayPermissionSettings,
                                                     onOpenVoiceInputSettings = viewModel::openVoiceInputSettings,
-                                                    onCheckGeminiContext = viewModel::checkGeminiContextHealth
+                                                    onCheckGeminiContext = viewModel::checkGeminiContextHealth,
+                                                    onOpenWeatherHub = {
+                                                        weatherInitialTab = WeatherHubTab.WIDGET
+                                                        showWeatherHub = true
+                                                    }
                                                 )
                                                 MainTab.Device -> DeviceScreen(
                                                     strings = strings,
@@ -670,6 +705,10 @@ fun FcmZeroApp(
                                                     },
                                                     onOpenAdminChat = {
                                                         showAdminChat = true
+                                                    },
+                                                    onOpenWeatherHub = {
+                                                        weatherInitialTab = WeatherHubTab.WIDGET
+                                                        showWeatherHub = true
                                                     },
                                                     onSignOut = { viewModel.signOutCloud(context) },
                                                     onSaveQrToGallery = viewModel::saveDonateQrToGallery,
@@ -789,6 +828,12 @@ fun FcmZeroApp(
                 defaultTargetLang = toolState.targetLangCode,
                 isVietnamese = currentLang == AppLanguage.VI,
                 onBack = { showConversationTranslate = false }
+            )
+        }
+        if (showWeatherHub) {
+            WeatherHubScreen(
+                initialTab = weatherInitialTab,
+                onBack = { showWeatherHub = false }
             )
         }
         diagnosticAdbCommand?.let { adbCmd ->

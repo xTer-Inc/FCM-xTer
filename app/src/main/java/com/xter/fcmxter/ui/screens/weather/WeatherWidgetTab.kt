@@ -1,0 +1,490 @@
+package com.xter.fcmxter.ui.screens.weather
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddToHomeScreen
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.xter.fcmxter.calendar.LunarConverter
+import com.xter.fcmxter.weather.WeatherData
+import com.xter.fcmxter.weather.WeatherRepository
+import com.xter.fcmxter.weather.WeatherWidgetConfig
+import com.xter.fcmxter.weather.WidgetAlignment
+import com.xter.fcmxter.weather.WidgetLayoutType
+import com.xter.fcmxter.ui.components.LiquidGlassButton
+import com.xter.fcmxter.ui.theme.LocalLiquidPalette
+import java.util.Calendar
+import java.util.TimeZone
+
+/**
+ * Tab 1 — Widget: Live Preview across all 8 widget layouts, one-tap pin button,
+ * granular visibility toggles, refresh interval, and GPS sync toggle.
+ */
+@Composable
+fun WeatherWidgetTab(
+    config: WeatherWidgetConfig,
+    weather: WeatherData?,
+    onUpdateConfig: ((WeatherWidgetConfig) -> WeatherWidgetConfig) -> Unit,
+    onPinWidget: () -> Unit
+) {
+    val palette = LocalLiquidPalette.current
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("weather_widget_tab"),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 36.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Real-time Live Preview
+        item(key = "widget_preview") {
+            WeatherSectionCard(
+                title = "Xem trước trực tiếp",
+                subtitle = "Chạm giờ → Đồng hồ • Chạm ngày/âm → Lịch • Chạm thời tiết → Thời tiết chung"
+            ) {
+                WidgetLivePreviewCard(config = config, weather = weather)
+
+                // Layout quick switcher
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    WidgetLayoutType.entries.forEach { layout ->
+                        val selected = config.layoutType == layout
+                        Box(
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 40.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    if (selected) palette.accentCyan.copy(alpha = 0.24f)
+                                    else palette.glassFill
+                                )
+                                .border(
+                                    1.dp,
+                                    if (selected) palette.accentCyan.copy(alpha = 0.8f)
+                                    else palette.glassBorderMid.copy(alpha = 0.4f),
+                                    RoundedCornerShape(14.dp)
+                                )
+                                .clickable {
+                                    onUpdateConfig {
+                                        it.copy(
+                                            layoutType = layout,
+                                            useFlipClock = layout == WidgetLayoutType.FLIP_CLOCK
+                                        )
+                                    }
+                                }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = layout.shortLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) palette.accentCyan else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+
+                LiquidGlassButton(
+                    text = "Ghim widget lên màn hình chính",
+                    onClick = onPinWidget,
+                    leadingIcon = Icons.Rounded.AddToHomeScreen,
+                    tintColor = palette.accentCyan,
+                    cornerRadius = 16.dp,
+                    minHeight = 50.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("weather_pin_widget_button")
+                )
+            }
+        }
+
+        // Visibility Toggles
+        item(key = "widget_visibility") {
+            WeatherSectionCard(
+                title = "Thành phần hiển thị",
+                subtitle = "Bật/tắt độc lập từng mục trên widget"
+            ) {
+                WeatherToggleRow(
+                    title = "Đồng hồ số",
+                    subtitle = "Chạm vùng giờ để mở Đồng hồ hệ thống",
+                    checked = config.showClock,
+                    onCheckedChange = { v -> onUpdateConfig { it.copy(showClock = v) } }
+                )
+                WeatherToggleRow(
+                    title = "Định dạng 24 giờ",
+                    subtitle = if (config.is24Hour) "Đang dùng 24h (VD: 14:30)" else "Đang dùng 12h (VD: 02:30)",
+                    checked = config.is24Hour,
+                    onCheckedChange = { v -> onUpdateConfig { it.copy(is24Hour = v) } }
+                )
+                WeatherToggleRow(
+                    title = "Thẻ lật đồng hồ (Flip Clock)",
+                    subtitle = "Hiển thị đồng hồ dạng thẻ lật cổ điển",
+                    checked = config.useFlipClock,
+                    onCheckedChange = { v ->
+                        onUpdateConfig {
+                            it.copy(
+                                useFlipClock = v,
+                                layoutType = if (v) WidgetLayoutType.FLIP_CLOCK else WidgetLayoutType.LARGE_4X2
+                            )
+                        }
+                    }
+                )
+                WeatherToggleRow(
+                    title = "Ngày Dương lịch & thứ tiếng Việt",
+                    subtitle = "T2 .. CN theo múi giờ Việt Nam",
+                    checked = config.showSolarDate,
+                    onCheckedChange = { v -> onUpdateConfig { it.copy(showSolarDate = v) } }
+                )
+                WeatherToggleRow(
+                    title = "Ngày Âm lịch Việt Nam (UTC+7)",
+                    subtitle = "Thuật toán thiên văn Hồ Ngọc Đức + đối chiếu Xiaomi",
+                    checked = config.showLunarDate,
+                    onCheckedChange = { v -> onUpdateConfig { it.copy(showLunarDate = v) } }
+                )
+                WeatherToggleRow(
+                    title = "Hiển thị Can Chi",
+                    subtitle = "Ví dụ: Giáp Tý • Bính Ngọ khi đủ không gian",
+                    checked = config.showCanChi,
+                    onCheckedChange = { v -> onUpdateConfig { it.copy(showCanChi = v) } }
+                )
+                WeatherToggleRow(
+                    title = "Nhiệt độ hiện tại",
+                    checked = config.showTemperature,
+                    onCheckedChange = { v -> onUpdateConfig { it.copy(showTemperature = v) } }
+                )
+                WeatherToggleRow(
+                    title = "Biểu tượng thời tiết",
+                    checked = config.showWeatherIcon,
+                    onCheckedChange = { v -> onUpdateConfig { it.copy(showWeatherIcon = v) } }
+                )
+                WeatherToggleRow(
+                    title = "Tên vị trí / tình trạng",
+                    checked = config.showLocation,
+                    onCheckedChange = { v -> onUpdateConfig { it.copy(showLocation = v) } },
+                    showDivider = false
+                )
+            }
+        }
+
+        // Refresh Interval & GPS Sync
+        item(key = "widget_sync") {
+            WeatherSectionCard(
+                title = "Đồng bộ & Cập nhật",
+                subtitle = "Tối ưu pin và độ chính xác theo vị trí"
+            ) {
+                Text(
+                    text = "Chu kỳ tự làm mới dữ liệu Open-Meteo",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val options = listOf(15 to "15p", 30 to "30p", 60 to "60p", 0 to "Thủ công")
+                    options.forEach { (mins, label) ->
+                        val selected = config.refreshIntervalMinutes == mins
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 44.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    if (selected) palette.accentCyan.copy(alpha = 0.24f)
+                                    else palette.glassFill
+                                )
+                                .border(
+                                    1.dp,
+                                    if (selected) palette.accentCyan.copy(alpha = 0.8f)
+                                    else palette.glassBorderMid.copy(alpha = 0.4f),
+                                    RoundedCornerShape(14.dp)
+                                )
+                                .clickable { onUpdateConfig { it.copy(refreshIntervalMinutes = mins) } },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) palette.accentCyan else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+                WeatherToggleRow(
+                    title = "Tự động đồng bộ GPS",
+                    subtitle = "Lấy vị trí mới nhất hoặc dùng tọa độ đã lưu",
+                    checked = config.autoGpsSync,
+                    onCheckedChange = { v -> onUpdateConfig { it.copy(autoGpsSync = v) } },
+                    showDivider = false
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun WidgetLivePreviewCard(
+    config: WeatherWidgetConfig,
+    weather: WeatherData?
+) {
+    val bgBase = remember(config.backgroundColorHex) {
+        runCatching { Color(android.graphics.Color.parseColor(config.backgroundColorHex)) }
+            .getOrDefault(Color(0xFF141828))
+    }
+    val primaryColor = remember(config.primaryTextColorHex) {
+        runCatching { Color(android.graphics.Color.parseColor(config.primaryTextColorHex)) }
+            .getOrDefault(Color.White)
+    }
+    val secondaryColor = remember(config.secondaryTextColorHex) {
+        runCatching { Color(android.graphics.Color.parseColor(config.secondaryTextColorHex)) }
+            .getOrDefault(Color(0xFFCBD5E1))
+    }
+    val accentColor = remember(config.accentTextColorHex) {
+        runCatching { Color(android.graphics.Color.parseColor(config.accentTextColorHex)) }
+            .getOrDefault(Color(0xFF38BDF8))
+    }
+
+    val cal = remember { Calendar.getInstance(TimeZone.getTimeZone("Asia/Ho_Chi_Minh")) }
+    val dd = cal.get(Calendar.DAY_OF_MONTH)
+    val mm = cal.get(Calendar.MONTH) + 1
+    val yy = cal.get(Calendar.YEAR)
+    val wd = WeatherRepository.vietnameseWeekdayShort(cal.get(Calendar.DAY_OF_WEEK))
+    val lunar = remember(dd, mm, yy) { LunarConverter.convertSolar2Lunar(dd, mm, yy) }
+    val canChi = remember(lunar.jd) { LunarConverter.getDayCanChi(lunar.jd) }
+    val yearCanChi = remember(lunar.year) { LunarConverter.getYearCanChi(lunar.year) }
+
+    val hour = if (config.is24Hour) {
+        cal.get(Calendar.HOUR_OF_DAY)
+    } else {
+        cal.get(Calendar.HOUR).let { if (it == 0) 12 else it }
+    }
+    val minute = cal.get(Calendar.MINUTE)
+    val hh = hour.toString().padStart(2, '0')
+    val min = minute.toString().padStart(2, '0')
+
+    val align = when (config.alignment) {
+        WidgetAlignment.LEFT -> Alignment.Start
+        WidgetAlignment.CENTER -> Alignment.CenterHorizontally
+        WidgetAlignment.RIGHT -> Alignment.End
+    }
+
+    val alpha = (config.backgroundOpacity.coerceIn(0, 100) / 100f)
+    val corner = config.cornerRadiusDp.coerceIn(0, 36).dp
+    val showFlip = config.useFlipClock || config.layoutType == WidgetLayoutType.FLIP_CLOCK
+    val showWeek = config.layoutType == WidgetLayoutType.WEEK_COMPACT ||
+        config.layoutType == WidgetLayoutType.WEEK_WEATHER
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(Color(0xFF1D4ED8), Color(0xFF7C3AED), Color(0xFF0F172A))
+                )
+            )
+            .padding(14.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(corner))
+                .background(bgBase.copy(alpha = alpha))
+                .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(corner))
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (showFlip && config.showClock) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FlipPreviewTile(digits = hh, color = primaryColor)
+                    Text(
+                        text = ":",
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = secondaryColor,
+                        modifier = Modifier.padding(horizontal = 6.dp)
+                    )
+                    FlipPreviewTile(digits = min, color = primaryColor)
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = align
+                ) {
+                    if (!showFlip && config.showClock) {
+                        Text(
+                            text = "$hh:$min",
+                            fontSize = config.clockFontSizeSp.coerceIn(22, 46).sp,
+                            fontWeight = if (config.clockBold) FontWeight.Bold else FontWeight.Normal,
+                            color = primaryColor,
+                            lineHeight = (config.clockFontSizeSp.coerceIn(22, 46) + 2).sp
+                        )
+                    }
+                    if (config.showSolarDate) {
+                        Text(
+                            text = "$wd, ${dd.toString().padStart(2, '0')}/${mm.toString().padStart(2, '0')}/$yy",
+                            fontSize = config.lunarFontSizeSp.coerceIn(10, 16).sp,
+                            color = secondaryColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (config.showLunarDate) {
+                        Text(
+                            text = buildString {
+                                append("${lunar.day}/${lunar.month}${if (lunar.isLeap) "N" else ""} ÂL")
+                                if (config.showCanChi && config.layoutType != WidgetLayoutType.SMALL) {
+                                    append(" • $canChi ($yearCanChi)")
+                                }
+                            },
+                            fontSize = config.lunarFontSizeSp.coerceIn(10, 16).sp,
+                            fontWeight = if (config.lunarBold) FontWeight.Bold else FontWeight.Medium,
+                            color = accentColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    modifier = Modifier.padding(start = 10.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (config.showWeatherIcon) {
+                            Text(
+                                text = weather?.let { WeatherRepository.weatherEmoji(it.weatherCode) } ?: "🌤️",
+                                fontSize = (config.weatherFontSizeSp + 4).coerceIn(16, 28).sp
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                        }
+                        if (config.showTemperature) {
+                            Text(
+                                text = weather?.let { "${it.currentTempC.toInt()}°" } ?: "29°",
+                                fontSize = config.weatherFontSizeSp.coerceIn(14, 28).sp,
+                                fontWeight = if (config.weatherBold) FontWeight.Bold else FontWeight.Medium,
+                                color = primaryColor
+                            )
+                        }
+                    }
+                    if (config.showLocation && config.layoutType != WidgetLayoutType.SMALL) {
+                        Text(
+                            text = weather?.cityName ?: "TP. Hồ Chí Minh",
+                            fontSize = 11.sp,
+                            color = secondaryColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            if (showWeek) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    val start = (cal.clone() as Calendar).apply {
+                        val dow = get(Calendar.DAY_OF_WEEK)
+                        val delta = if (dow == Calendar.SUNDAY) -6 else (Calendar.MONDAY - dow)
+                        add(Calendar.DAY_OF_MONTH, delta)
+                    }
+                    for (i in 0 until 7) {
+                        val c = (start.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, i) }
+                        val isToday = c.get(Calendar.DAY_OF_MONTH) == dd && c.get(Calendar.MONTH) + 1 == mm
+                        val forecast = weather?.daily?.getOrNull(i)
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = WeatherRepository.vietnameseWeekdayShort(c.get(Calendar.DAY_OF_WEEK)),
+                                fontSize = 10.sp,
+                                fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
+                                color = if (isToday) accentColor else secondaryColor
+                            )
+                            Text(
+                                text = c.get(Calendar.DAY_OF_MONTH).toString(),
+                                fontSize = 11.sp,
+                                fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isToday) accentColor else primaryColor,
+                                textAlign = TextAlign.Center
+                            )
+                            if (config.layoutType == WidgetLayoutType.WEEK_WEATHER) {
+                                Text(
+                                    text = forecast?.let { "${WeatherRepository.weatherEmoji(it.weatherCode)}${it.tempMaxC.toInt()}°" } ?: "☀️29°",
+                                    fontSize = 9.sp,
+                                    color = secondaryColor,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FlipPreviewTile(digits: String, color: Color) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(0xCC0F172A))
+            .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = digits,
+            fontSize = 30.sp,
+            fontWeight = FontWeight.Bold,
+            color = color
+        )
+    }
+}

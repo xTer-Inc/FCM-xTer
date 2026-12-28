@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -122,6 +123,7 @@ fun ProfileScreen(
     unreadNotificationsCount: Int,
     onOpenInbox: () -> Unit,
     onOpenAdminChat: () -> Unit = {},
+    onOpenWeatherHub: () -> Unit = {},
     onSignOut: () -> Unit,
     onSaveQrToGallery: () -> Unit,
     onCheckForUpdates: () -> Unit,
@@ -358,6 +360,19 @@ fun ProfileScreen(
                     badgeColor = if (isApproved) palette.statusGreen else palette.statusAmber,
                     onClick = { activeSubPage = ProfileSubPage.ACCOUNT },
                     modifier = Modifier.testTag("profile_hub_account")
+                )
+            }
+
+            item(key = "profile_hub_weather_hub") {
+                ProfileHubRowCard(
+                    icon = Icons.Filled.WbSunny,
+                    iconTint = palette.statusAmber,
+                    title = "Thời tiết & Lịch Việt",
+                    subtitle = "4 tab: Widget • Giao diện • Thời tiết • Lịch",
+                    badgeText = "MỚI",
+                    badgeColor = palette.accentCyan,
+                    onClick = onOpenWeatherHub,
+                    modifier = Modifier.testTag("profile_hub_weather_hub")
                 )
             }
 

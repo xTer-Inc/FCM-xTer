@@ -46,20 +46,24 @@ jobs:
 
       - name: Rename APKs
         run: |
-          cp app/build/outputs/apk/legacy/debug/app-legacy-debug.apk xTer-Flow-v1.2.32.apk
-          cp app/build/outputs/apk/android14/debug/app-android14-debug.apk xTer-Flow-v1.2.32-android14-compat.apk
+          cp app/build/outputs/apk/legacy/debug/app-legacy-debug.apk xTer-Flow-v1.2.33.apk
+          cp app/build/outputs/apk/android14/debug/app-android14-debug.apk xTer-Flow-v1.2.33-android14-compat.apk
 
       - name: Create GitHub Release with APKs
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.32.${{ github.run_number }}
-          name: xTer Flow v1.2.32 (Build ${{ github.run_number }})
+          tag_name: v1.2.33.${{ github.run_number }}
+          name: xTer Flow v1.2.33 (Build ${{ github.run_number }})
           body: |
-            ### Có gì mới trong xTer Flow v1.2.32:
-            - **Sửa triệt để popup chọn ngôn ngữ trong suốt & chữ khó đọc:** Cả hộp thoại **"Chọn ngôn ngữ đích"** (tab Tool & Hội thoại) và **"Chọn ngôn ngữ"** (giao diện app) giờ sử dụng nền kính mờ đặc (`alpha 0.96–0.98`), scrim tối sâu (`0.78`), chữ sáng độ tương phản cao trên Dark mode và chữ đậm trên Light mode.
-            - **Nâng cấp Dịch màn hình trực tiếp theo phong cách Google Lens:** Đo màu nền từng vùng chữ gốc trên màn hình, vẽ lớp phủ dịch **đè trực tiếp lên đúng khung tọa độ `(left, top, width, height)`** của dòng chữ gốc, tự co giãn cỡ chữ vừa khung và cache theo dòng đã chuẩn hóa để giảm giật/nháy và tiết kiệm pin.
-            - **Giảm nháy Phụ đề AI:** Chuẩn hóa văn bản và cache bản dịch ngắn trong `LiveSubtitleService` để tránh dịch lặp các chuỗi giống nhau.
-            - **Kiểm tra sức khỏe Gemini Bối cảnh màn hình & Cảnh báo sau khởi động lại:** Thêm bộ kiểm tra chỉ đọc (`Settings.Secure`) ngay trong tab **Tool → Gemini & Bối cảnh màn hình** cùng thông báo đẩy tự động sau `BOOT_COMPLETED` / `MY_PACKAGE_REPLACED` nếu hệ thống reset trợ lý từ Google về None (không Shizuku, không ADB, không API key).
+            ### Có gì mới trong xTer Flow v1.2.33:
+            - **Menu Thời tiết 4 tab mới (đồng bộ UI/UX với Hồ sơ):**
+              1. **Widget:** Xem trước trực tiếp 8 kiểu bố cục (`Nhỏ`, `Gọn`, `4×2 / 4×3 / 4×4`, `Tuần gọn`, `Tuần + thời tiết`, `Flip Clock`), ghim 1 chạm, bật/tắt từng thành phần, chu kỳ làm mới & GPS.
+              2. **Giao diện:** 4 preset kính mờ (`Soft Glass`, `Tối giản trong suốt`, `HyperOS`, `Sáng thanh lịch`), tùy chỉnh độ mờ/bo góc/màu sắc/cỡ chữ/độ đậm/biểu tượng/căn lề.
+              3. **Thời tiết chung:** Dữ liệu **Open-Meteo API** 100% miễn phí (hiện tại, theo giờ, 10 ngày tới, tìm thành phố, GPS, cảnh báo mưa/UV/nhiệt độ cực đoan).
+              4. **Lịch & Lịch của tôi:** Lịch tháng Dương/Âm với **chấm đỏ (`#EF4444`) ngày lễ VN đầy đủ** & **chấm xanh (`#3B82F6`) sự kiện cá nhân**, chi tiết ngày (Can Chi, Tiết khí, tháng đủ/thiếu), chuyển đổi Dương ↔ Âm nhanh, và quản lý đếm ngược **`+ Thêm sự kiện`** (chọn `Dương lịch` / `Âm lịch`, tháng nhuận, lặp lại hàng năm, nhắc thông báo).
+            - **Động cơ Âm lịch Việt Nam (UTC+7) chính xác:** Thuật toán thiên văn Hồ Ngọc Đức (`LunarConverter.kt`) kết hợp đọc chéo an toàn `XiaomiLunarReader.kt` có cache ngày.
+            - **Widget 3 vùng chạm độc lập:** Chạm giờ → Đồng hồ hệ thống • Chạm ngày/âm → Lịch gốc • Chạm thời tiết → mở thẳng tab **Thời tiết chung** trong xTer Flow.
+            - **Bảo toàn toàn bộ tính năng v1.2.32:** Dual flavor (`legacy` & `android14`), không Shizuku/ADB, popup chọn ngôn ngữ tương phản cao, dịch màn hình kiểu Google Lens, kiểm tra bối cảnh Gemini & khóa tài khoản theo `deviceId`.
           files: |
-            xTer-Flow-v1.2.32.apk
-            xTer-Flow-v1.2.32-android14-compat.apk
+            xTer-Flow-v1.2.33.apk
+            xTer-Flow-v1.2.33-android14-compat.apk

@@ -30,6 +30,7 @@ object LocalAlertNotifier {
 
     private const val NOTIFICATION_ID_UPDATE = 41001
     private const val NOTIFICATION_ID_GEMINI_RESET = 41055
+    private const val NOTIFICATION_ID_WEATHER_ALERT = 41088
     private const val NOTIFICATION_ID_ANNOUNCEMENT_BASE = 42000
     private const val NOTIFICATION_ID_ADMIN_MSG_BASE = 43000
 
@@ -228,6 +229,29 @@ object LocalAlertNotifier {
         } catch (_: Throwable) {
             false
         }
+    }
+
+    fun notifyWeatherAlert(context: Context, title: String, body: String): Boolean {
+        ensureChannel(context)
+        if (!canPostNotifications(context)) return false
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(MainActivity.EXTRA_TARGET_MENU, MainActivity.MENU_WEATHER)
+            putExtra(MainActivity.EXTRA_WEATHER_TAB, MainActivity.WEATHER_TAB_GENERAL)
+        }
+        val pi = PendingIntent.getActivity(
+            context,
+            NOTIFICATION_ID_WEATHER_ALERT,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return postNotification(
+            context = context,
+            notificationId = NOTIFICATION_ID_WEATHER_ALERT,
+            title = title,
+            body = body,
+            pendingIntent = pi
+        )
     }
 
     private fun buildOpenAppPendingIntent(

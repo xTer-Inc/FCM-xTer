@@ -104,6 +104,14 @@ class BootAndProtectionReceiver : BroadcastReceiver() {
                     if (!health.isActive) {
                         com.xter.fcmxter.notification.LocalAlertNotifier.notifyGeminiContextReset(appCtx)
                     }
+                    runCatching {
+                        com.xter.fcmxter.calendar.PersonalEventsRepository.rescheduleAllReminders(appCtx)
+                    }
+                    runCatching {
+                        val interval = com.xter.fcmxter.weather.WeatherRepository.loadConfig(appCtx).refreshIntervalMinutes
+                        com.xter.fcmxter.weather.WeatherRefreshWorker.schedule(appCtx, interval)
+                        com.xter.fcmxter.widget.xTerWeatherWidgetProvider.updateAllWidgets(appCtx)
+                    }
                 }
             } catch (_: Throwable) {
             } finally {
