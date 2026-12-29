@@ -18,30 +18,33 @@ import com.xter.fcmxter.weather.WeatherWidgetConfig
 import com.xter.fcmxter.weather.WidgetCelestialPosition
 import com.xter.fcmxter.weather.WidgetLayoutType
 import com.xter.fcmxter.weather.WidgetStylePreset
+import kotlin.math.PI
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
  * Offscreen ARGB_8888 Widget Atmospheric Compositor matching `Thời tiết -> Chung`:
- * - Reuses the exact tileable domain-warped FBM volumetric cloud generator from [WeatherCloudShader]
- *   (deep midnight indigo/navy cores with silver-lavender rims at night, sunlit azure/white by day,
- *   charcoal-blue storm anvils with lightning flashes).
- * - Produces 6 seamlessly horizontally scrolled cloud frames for `ViewFlipper` cross-fade animation
- *   while strictly staying below Android's Binder IPC ceiling (< 820 KB total across all 6 frames).
+ * - Reuses the exact horizontally tileable domain-warped FBM volumetric cloud generator from
+ *   [WeatherCloudShader] (deep midnight indigo/navy cores with silver-lavender rims at night,
+ *   sunlit azure/white by day, charcoal-blue storm anvils).
+ * - Produces 8 seamlessly horizontally scrolled cloud frames for zero-flicker `ViewFlipper`
+ *   cross-dissolve animation while strictly staying below Android's Binder IPC ceiling
+ *   (< 820 KB total across all 8 frames).
  * - Composites the sharpened photorealistic Moon (night) or Sun/Eclipse (day) with user-configurable
  *   visibility, independent night/day dp sizing (24..96 dp), and 3 quick positions.
  */
 object WidgetRenderEngine {
 
-    const val FLIP_FRAME_COUNT = 6
+    const val FLIP_FRAME_COUNT = 8
     const val MAX_SINGLE_FRAME_BYTES = 720_000
-    const val MAX_FLIP_FRAME_BYTES = 128_000
+    const val MAX_FLIP_FRAME_BYTES = 98_000
     const val MAX_TOTAL_REMOTE_VIEWS_BITMAP_BYTES = 820_000
 
     private val cacheLock = Any()
-    private val bitmapCache = object : LinkedHashMap<String, Bitmap>(40, 0.75f, true) {
+    private val bitmapCache = object : LinkedHashMap<String, Bitmap>(48, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?): Boolean =
-            size > 36
+            size > 44
     }
 
     private val cloudTileCache = object : LinkedHashMap<String, Bitmap>(12, 0.75f, true) {
@@ -58,18 +61,25 @@ object WidgetRenderEngine {
     fun computeTargetDimensions(
         isFlipFrame: Boolean,
         layoutType: WidgetLayoutType
+    ): Pair<Int, Int> = computeTargetDimensions(isFlipFrame, layoutType, minWidthDp = 0, minHeightDp = 0)
+
+    fun computeTargetDimensions(
+        isFlipFrame: Boolean,
+        layoutType: WidgetLayoutType,
+        minWidthDp: Int,
+        minHeightDp: Int
     ): Pair<Int, Int> {
-        return if (isFlipFrame) {
-            // Sized so 6 ARGB_8888 frames total ~653–691 KB (< 820 KB Binder IPC safety ceiling)
+        val base = if (isFlipFrame) {
+            // Sized so all 8 ARGB_8888 frames total ~732-772 KB (< 820 KB Binder IPC safety ceiling)
             when (layoutType) {
-                WidgetLayoutType.SMALL -> 240 to 120
-                WidgetLayoutType.COMPACT -> 296 to 92
+                WidgetLayoutType.SMALL -> 216 to 110
+                WidgetLayoutType.COMPACT -> 260 to 88
                 WidgetLayoutType.WEEK_COMPACT,
                 WidgetLayoutType.WEEK_WEATHER,
-                WidgetLayoutType.LARGE_4X3,
-                WidgetLayoutType.LARGE_4X4 -> 248 to 116
+                WidgetLayoutType.LARGE_4X3 -> 208 to 116
+                WidgetLayoutType.LARGE_4X4 -> 184 to 130
                 WidgetLayoutType.LARGE_4X2,
-                WidgetLayoutType.FLIP_CLOCK -> 248 to 112
+                WidgetLayoutType.FLIP_CLOCK -> 220 to 108
             }
         } else {
             when (layoutType) {
@@ -77,11 +87,25 @@ object WidgetRenderEngine {
                 WidgetLayoutType.COMPACT -> 640 to 190
                 WidgetLayoutType.WEEK_COMPACT,
                 WidgetLayoutType.WEEK_WEATHER,
-                WidgetLayoutType.LARGE_4X3,
-                WidgetLayoutType.LARGE_4X4 -> 600 to 290
+                WidgetLayoutType.LARGE_4X3 -> 560 to 300
+                WidgetLayoutType.LARGE_4X4 -> 500 to 350
                 WidgetLayoutType.LARGE_4X2,
                 WidgetLayoutType.FLIP_CLOCK -> 600 to 270
             }
+        }
+        if (minWidthDp <= 0 || minHeightDp <= 0) return base
+
+        val aspect = (minWidthDp.toFloat() / minHeightDp.toFloat()).coerceIn(0.65f, 3.8f)
+        val areaPx = base.first * base.second
+        val targetW = sqrt(areaPx * aspect).roundToInt().coerceAtLeast(64)
+        val targetH = (targetW / aspect).roundToInt().coerceAtLeast(48)
+        val maxBytes = if (isFlipFrame) MAX_FLIP_FRAME_BYTES else MAX_SINGLE_FRAME_BYTES
+        val currentBytes = estimateArgb8888Bytes(targetW, targetH)
+        return if (currentBytes <= maxBytes) {
+            targetW to targetH
+        } else {
+            val scale = sqrt(maxBytes.toFloat() / currentBytes.toFloat()) * 0.96f
+            (targetW * scale).toInt().coerceAtLeast(64) to (targetH * scale).toInt().coerceAtLeast(48)
         }
     }
 
@@ -114,13 +138,16 @@ object WidgetRenderEngine {
         moonPhase: MoonPhaseInfo? = null,
         solarEclipseProgress: Float = 0f,
         isFlipFrame: Boolean = false,
-        frameIndex: Int = 0
+        frameIndex: Int = 0,
+        minWidthDp: Int = 0,
+        minHeightDp: Int = 0
     ): Bitmap {
         val isNight = skyTime == SkyTimeOfDay.NIGHT || skyTime == SkyTimeOfDay.DUSK
         val moonBucket = moonPhase?.let { "${it.lunarDay}:${it.illuminationPercent / 5}" } ?: "none"
         val eclipseBucket = (solarEclipseProgress * 20f).toInt()
         val humidityBucket = if (humidityPercent >= 85) "wet" else "dry"
         val safeFrame = ((frameIndex % FLIP_FRAME_COUNT) + FLIP_FRAME_COUNT) % FLIP_FRAME_COUNT
+        val dimBucket = if (minWidthDp > 0 && minHeightDp > 0) "${minWidthDp / 24}x${minHeightDp / 24}" else "std"
         val key = buildCacheKey(
             locationKey = locationKey,
             config = config,
@@ -131,13 +158,14 @@ object WidgetRenderEngine {
             moonBucket = moonBucket,
             eclipseBucket = eclipseBucket,
             isFlipFrame = isFlipFrame,
-            frameIndex = safeFrame
+            frameIndex = safeFrame,
+            dimBucket = dimBucket
         )
         synchronized(cacheLock) {
             bitmapCache[key]?.takeIf { !it.isRecycled }?.let { return it }
         }
 
-        val (w, h) = computeTargetDimensions(isFlipFrame, config.layoutType)
+        val (w, h) = computeTargetDimensions(isFlipFrame, config.layoutType, minWidthDp, minHeightDp)
         val rawBmp = renderCompositedSurface(
             width = w,
             height = h,
@@ -175,7 +203,8 @@ object WidgetRenderEngine {
         moonBucket: String,
         eclipseBucket: Int,
         isFlipFrame: Boolean,
-        frameIndex: Int
+        frameIndex: Int,
+        dimBucket: String
     ): String {
         val activeCelSize = if (isNight || config.preset == WidgetStylePreset.COSMIC_DARK) {
             config.widgetMoonSizeDp.coerceIn(24, 96)
@@ -199,7 +228,8 @@ object WidgetRenderEngine {
             activeCelSize.toString(),
             config.widgetCelestialPosition.id,
             isFlipFrame.toString(),
-            frameIndex.toString()
+            frameIndex.toString(),
+            dimBucket
         ).joinToString(":")
     }
 
@@ -221,10 +251,6 @@ object WidgetRenderEngine {
         }
     }
 
-    /**
-     * Retrieves or generates a cached **horizontally tileable** domain-warped FBM cloud bitmap
-     * sharing the exact shader math & palettes used in `Thời tiết -> Chung`.
-     */
     private fun getOrCreateSeamlessCloudTile(
         palette: WeatherCloudShader.CloudArgbPalette,
         cloudDensity: Float,
@@ -255,7 +281,6 @@ object WidgetRenderEngine {
         canvas: Canvas,
         tile: Bitmap,
         wf: Float,
-        hf: Float,
         scrollFraction: Float,
         topY: Float,
         bottomY: Float,
@@ -313,7 +338,7 @@ object WidgetRenderEngine {
         )
         for (i in 0 until count) {
             val sx = seeds[i % seeds.size]
-            val slideShift = if (i % 3 == 0) framePhase * 0.16f else 0f
+            val slideShift = if (i % 3 == 0) framePhase * 0.14f else 0f
             val sy = (0.10f + (i % 4) * 0.11f + slideShift) % 0.84f
             val r = ((2.4f + (i % 3) * 1.25f) * scaleRef).coerceAtLeast(1.3f)
             val cx = wf * sx
@@ -322,7 +347,7 @@ object WidgetRenderEngine {
             if (i % 3 == 0 && framePhase > 0.05f) {
                 trailPaint.shader = LinearGradient(
                     cx, cy - r * 4.8f, cx, cy - r * 0.5f,
-                    Color.TRANSPARENT, Color.argb(66, 255, 255, 255),
+                    Color.TRANSPARENT, Color.argb(60, 255, 255, 255),
                     Shader.TileMode.CLAMP
                 )
                 canvas.drawLine(cx, cy - r * 4.6f, cx, cy - r * 0.5f, trailPaint)
@@ -361,6 +386,7 @@ object WidgetRenderEngine {
         val hf = height.toFloat()
         val scaleRef = wf / 600f
         val framePhase = frameIndex.toFloat() / FLIP_FRAME_COUNT.toFloat()
+        val cyclicWave = ((sin(framePhase * 2.0 * PI) + 1.0) * 0.5).toFloat()
 
         val userBase = parseHexColor(config.backgroundColorHex, Color.parseColor("#0B1020"))
         val alpha = ((config.backgroundOpacity.coerceIn(0, 100) / 100f) * 255f).toInt()
@@ -450,7 +476,6 @@ object WidgetRenderEngine {
 
         val isMinimal = config.preset == WidgetStylePreset.MINIMAL_TRANSPARENT
         if (!isMinimal && alpha > 20) {
-            // 1. Celestial center coordinate following user position preference
             val celCenterX = when (config.widgetCelestialPosition) {
                 WidgetCelestialPosition.TOP_CENTER -> wf * 0.50f
                 WidgetCelestialPosition.TOP_RIGHT -> wf * 0.65f
@@ -462,7 +487,6 @@ object WidgetRenderEngine {
                 WidgetCelestialPosition.BEHIND_TEXT -> hf * 0.50f
             }
 
-            // Primary atmospheric glow centered near Moon/Sun
             if (Color.alpha(glowCol) > 0) {
                 val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     shader = RadialGradient(
@@ -475,11 +499,10 @@ object WidgetRenderEngine {
                 canvas.drawRect(rect, glowPaint)
             }
 
-            // 2. Cyber Neon secondary violet bloom
             if (config.preset == WidgetStylePreset.CYBER_NEON) {
                 val neonLeft = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     shader = RadialGradient(
-                        wf * (0.14f + 0.08f * kotlin.math.sin(framePhase * Math.PI * 2.0).toFloat()),
+                        wf * (0.14f + 0.08f * sin(framePhase * PI * 2.0).toFloat()),
                         hf * 0.85f,
                         wf * 0.44f,
                         Color.argb((alpha * 0.34f).toInt(), 168, 85, 247),
@@ -490,7 +513,7 @@ object WidgetRenderEngine {
                 canvas.drawRect(rect, neonLeft)
             }
 
-            // 3. Subtle twinkling starfield for dark night skies
+            // Gentle twinkling starfield for dark night skies
             val drawStars = config.preset == WidgetStylePreset.COSMIC_DARK ||
                 ((config.preset == WidgetStylePreset.DYNAMIC_WEATHER ||
                     config.preset == WidgetStylePreset.SOFT_GLASS ||
@@ -507,14 +530,14 @@ object WidgetRenderEngine {
                     Triple(0.88f, 0.52f, 1.6f), Triple(0.92f, 0.19f, 1.3f)
                 )
                 coords.forEachIndexed { idx, (sx, sy, sr) ->
-                    val wave = kotlin.math.sin((framePhase * 2.0 * Math.PI) + idx * 1.1).toFloat()
-                    val twinkle = (115f + 75f * wave).toInt().coerceIn(45, 205)
+                    val wave = sin((framePhase * 2.0 * PI) + idx * 1.1).toFloat()
+                    val twinkle = (130f + 50f * wave).toInt().coerceIn(65, 200)
                     starPaint.color = Color.argb(twinkle, 232, 240, 255)
                     canvas.drawCircle(wf * sx, hf * sy, (sr * scaleRef).coerceAtLeast(0.7f), starPaint)
                 }
             }
 
-            // 4. Far domain-warped FBM cloud deck scrolling behind Moon/Sun for true depth
+            // Far cloud deck (scrolls cleanly 1 period over 8 frames -> zero jump between frame 7 and 0)
             val drawVolumetricClouds = (config.preset == WidgetStylePreset.DYNAMIC_WEATHER ||
                 config.preset == WidgetStylePreset.SOFT_GLASS ||
                 config.preset == WidgetStylePreset.HYPEROS_DARK ||
@@ -542,7 +565,6 @@ object WidgetRenderEngine {
                     canvas = canvas,
                     tile = farTile,
                     wf = wf,
-                    hf = hf,
                     scrollFraction = framePhase,
                     topY = -hf * 0.08f,
                     bottomY = hf * 0.92f,
@@ -550,14 +572,13 @@ object WidgetRenderEngine {
                 )
             }
 
-            // 5. Sharpened Photorealistic Moon (night) or Sun/Eclipse (day) sized by user dp preference
+            // Photorealistic Moon (night) or Sun/Eclipse (day) sized cleanly for widget height
             if (shouldCompositeCelestialInBackground(config)) {
                 val useMoon = isNight || config.preset == WidgetStylePreset.COSMIC_DARK
                 val userSizeDp = (if (useMoon) config.widgetMoonSizeDp else config.widgetSunSizeDp)
                     .coerceIn(24, 96)
-                // Scale proportionally to widget height so 24..96 dp produces clear, realistic visual steps
                 val discPx = (userSizeDp * (hf / 128f)).roundToInt()
-                    .coerceIn((hf * 0.16f).toInt().coerceAtLeast(16), (hf * 0.94f).toInt().coerceAtLeast(20))
+                    .coerceIn((hf * 0.16f).toInt().coerceAtLeast(16), (hf * 0.92f).toInt().coerceAtLeast(20))
                 val renderRes = if (useMoon) 224 else 200
                 val celestialBmp = if (useMoon) {
                     moonPhase?.let {
@@ -573,7 +594,7 @@ object WidgetRenderEngine {
                     val celAlpha = when {
                         config.widgetCelestialPosition == WidgetCelestialPosition.BEHIND_TEXT ->
                             if (isRainOrStorm) 105 else 155
-                        isRainOrStorm -> 140
+                        isRainOrStorm -> 145
                         else -> 238
                     }
                     val celPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
@@ -583,14 +604,13 @@ object WidgetRenderEngine {
                 }
             }
 
-            // 6. Near sculpted domain-warped FBM cloud deck gently drifting across the sky & Moon edge
+            // Near cloud deck (scrolls 2 full periods across 8 frames -> seamless loop with zero flicker)
             if (drawVolumetricClouds) {
                 val nearTile = getOrCreateSeamlessCloudTile(cloudPalette, cloudDensity, 0.4f)
                 drawScrolledTileLayer(
                     canvas = canvas,
                     tile = nearTile,
                     wf = wf,
-                    hf = hf,
                     scrollFraction = framePhase * 2f + 0.17f,
                     topY = hf * 0.04f,
                     bottomY = hf * 1.06f,
@@ -599,11 +619,11 @@ object WidgetRenderEngine {
             }
 
             if (isSunny && !isNight && !lightTheme && config.preset == WidgetStylePreset.DYNAMIC_WEATHER) {
-                val drift = kotlin.math.sin(framePhase * Math.PI * 2.0).toFloat() * 14f * scaleRef
+                val drift = sin(framePhase * PI * 2.0).toFloat() * 14f * scaleRef
                 val beamPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     shader = LinearGradient(
                         celCenterX, 0f, wf * 0.34f, hf,
-                        Color.argb(46, 254, 240, 138),
+                        Color.argb(44, 254, 240, 138),
                         Color.TRANSPARENT,
                         Shader.TileMode.CLAMP
                     )
@@ -625,7 +645,7 @@ object WidgetRenderEngine {
                     fogPaint.shader = LinearGradient(
                         0f, by - 14f * scaleRef, 0f, by + 14f * scaleRef,
                         Color.TRANSPARENT,
-                        Color.argb((38 * weatherScale).toInt(), 210, 222, 238),
+                        Color.argb((36 * weatherScale).toInt(), 210, 222, 238),
                         Shader.TileMode.MIRROR
                     )
                     canvas.drawRect(0f, by - 14f * scaleRef, wf, by + 14f * scaleRef, fogPaint)
@@ -644,11 +664,13 @@ object WidgetRenderEngine {
                     val ry = (((i * 33f + 8f) * scaleRef) + yOffset) % (hf * 0.88f)
                     canvas.drawLine(rx, ry, rx - 8f * scaleRef, ry + 22f * scaleRef, rainPaint)
                 }
-                if (isStorm && frameIndex == 4) {
+                // Gentle smooth internal thundercloud shimmer (no abrupt 1-frame strobe flicker)
+                if (isStorm) {
+                    val glowAlpha = (14 + (cyclicWave * 28f).roundToInt()).coerceIn(10, 44)
                     val flashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                         shader = RadialGradient(
-                            wf * 0.35f, hf * 0.20f, wf * 0.46f,
-                            Color.argb(64, 224, 242, 254),
+                            wf * 0.36f, hf * 0.22f, wf * 0.44f,
+                            Color.argb(glowAlpha, 191, 219, 254),
                             Color.TRANSPARENT,
                             Shader.TileMode.CLAMP
                         )
@@ -661,26 +683,23 @@ object WidgetRenderEngine {
                 drawGlassRimDroplets(canvas, wf, hf, scaleRef, isStorm, framePhase)
             }
 
-            // 7. Subtle bottom contrast scrim keeping white typography razor-sharp
             if (!lightTheme) {
                 val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     shader = LinearGradient(
                         0f, hf * 0.54f, 0f, hf,
                         Color.TRANSPARENT,
-                        Color.argb((alpha * 0.38f).toInt(), 6, 10, 22),
+                        Color.argb((alpha * 0.36f).toInt(), 6, 10, 22),
                         Shader.TileMode.CLAMP
                     )
                 }
                 canvas.drawRect(rect, scrimPaint)
             }
 
-            // 8. Anti-banding subtle grain dither
             val ditherPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = getOrCreateDitherShader()
             }
             canvas.drawRect(rect, ditherPaint)
 
-            // 9. Crisp iOS Liquid Glass top specular edge sheen
             val sheenAlpha = if (lightTheme) 54 else 28
             val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = LinearGradient(
@@ -694,7 +713,6 @@ object WidgetRenderEngine {
         }
         canvas.restore()
 
-        // Outer glass border rim
         if (!isMinimal) {
             val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = when {

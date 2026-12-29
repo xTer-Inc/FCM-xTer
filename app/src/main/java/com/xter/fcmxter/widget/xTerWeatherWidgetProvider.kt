@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.os.Build
+import android.os.Bundle
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -24,12 +25,14 @@ import com.xter.fcmxter.weather.WidgetLayoutType
 import com.xter.fcmxter.weather.WidgetStylePreset
 import java.util.Calendar
 import java.util.TimeZone
+import kotlin.math.roundToInt
 
 /**
- * xTer Flow Home Screen Widget Provider supporting 6+ visual layouts & 8 Widget Themes
- * (including Dynamic Weather Sky & Cosmic Dark), bundled vector drawable icons (zero broken emojis),
+ * xTer Flow Home Screen Widget Provider supporting 8 layouts (Small 2x1, Compact 4x1, Large 4x2,
+ * Large 4x3 w/ Hourly strip, Large 4x4 w/ Hourly + 5-Day strips, Week Compact, Week Weather, Flip Clock)
+ * & 8 Widget Themes, 8-frame cross-dissolve FBM clouds, bundled vector drawable icons,
  * photorealistic Moon Phase / Solar Eclipse bitmap, live HH:mm + subtle ss TextClock,
- * full Vietnamese solar date, concise lunar line, 7-day eclipse badge, and 3 independent click zones.
+ * full Vietnamese solar/lunar dates, launcher resize adaptation, and 3 click zones.
  */
 class xTerWeatherWidgetProvider : AppWidgetProvider() {
 
@@ -42,9 +45,25 @@ class xTerWeatherWidgetProvider : AppWidgetProvider() {
         val weather = WeatherRepository.loadCachedWeather(context)
         for (appWidgetId in appWidgetIds) {
             runCatching {
-                val views = buildRemoteViews(context, config, weather)
+                val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
+                val views = buildRemoteViews(context, config, weather, options)
                 appWidgetManager.updateAppWidget(appWidgetId, views)
             }
+        }
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        val config = WeatherRepository.loadConfig(context)
+        val weather = WeatherRepository.loadCachedWeather(context)
+        runCatching {
+            val views = buildRemoteViews(context, config, weather, newOptions)
+            appWidgetManager.updateAppWidget(appWidgetId, views)
         }
     }
 
@@ -74,7 +93,8 @@ class xTerWeatherWidgetProvider : AppWidgetProvider() {
                 val config = WeatherRepository.loadConfig(appCtx)
                 val weather = WeatherRepository.loadCachedWeather(appCtx)
                 for (id in ids) {
-                    mgr.updateAppWidget(id, buildRemoteViews(appCtx, config, weather))
+                    val options = mgr.getAppWidgetOptions(id)
+                    mgr.updateAppWidget(id, buildRemoteViews(appCtx, config, weather, options))
                 }
             }
         }
@@ -106,17 +126,24 @@ class xTerWeatherWidgetProvider : AppWidgetProvider() {
         fun buildRemoteViews(
             context: Context,
             config: WeatherWidgetConfig,
-            weather: WeatherData?
+            weather: WeatherData?,
+            widgetOptions: Bundle? = null
         ): RemoteViews {
             val layoutRes = when {
                 config.useFlipClock || config.layoutType == WidgetLayoutType.FLIP_CLOCK -> R.layout.widget_weather_flip
                 config.layoutType == WidgetLayoutType.SMALL -> R.layout.widget_weather_small
                 config.layoutType == WidgetLayoutType.COMPACT -> R.layout.widget_weather_compact
+                config.layoutType == WidgetLayoutType.LARGE_4X3 -> R.layout.widget_weather_4x3
+                config.layoutType == WidgetLayoutType.LARGE_4X4 -> R.layout.widget_weather_4x4
                 config.layoutType == WidgetLayoutType.WEEK_COMPACT ||
                     config.layoutType == WidgetLayoutType.WEEK_WEATHER -> R.layout.widget_weather_week
                 else -> R.layout.widget_weather_large
             }
             val rv = RemoteViews(context.packageName, layoutRes)
+
+            val minWidthDp = widgetOptions?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0
+            val minHeightDp = widgetOptions?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) ?: 0
+            val sizeBoost = if (minWidthDp >= 300 && minHeightDp >= 160) 1.06f else 1.0f
 
             val primaryColor = parseHexColor(config.primaryTextColorHex, Color.WHITE)
             val secondaryColor = parseHexColor(config.secondaryTextColorHex, Color.parseColor("#E2E8F0"))
@@ -137,7 +164,7 @@ class xTerWeatherWidgetProvider : AppWidgetProvider() {
             val moonInfo = CelestialTracker.computeMoonPhase()
             val solarEclipseProgress = CelestialTracker.getActiveSolarEclipseProgress()
 
-            // Atmospheric rounded glass sky synced to preset, weather & 6-frame moving FBM clouds
+            // Atmospheric rounded glass sky synced to preset, weather & 8-frame cross-dissolve FBM clouds
             if (config.enableWidgetDynamicEffects) {
                 rv.setViewVisibility(R.id.widget_bg_image, View.GONE)
                 rv.setViewVisibility(R.id.widget_bg_flipper, View.VISIBLE)
@@ -147,7 +174,9 @@ class xTerWeatherWidgetProvider : AppWidgetProvider() {
                     R.id.widget_bg_frame_2,
                     R.id.widget_bg_frame_3,
                     R.id.widget_bg_frame_4,
-                    R.id.widget_bg_frame_5
+                    R.id.widget_bg_frame_5,
+                    R.id.widget_bg_frame_6,
+                    R.id.widget_bg_frame_7
                 )
                 for (frameIdx in frameViewIds.indices) {
                     rv.setImageViewBitmap(
@@ -161,7 +190,9 @@ class xTerWeatherWidgetProvider : AppWidgetProvider() {
                             moonPhase = moonInfo,
                             solarEclipseProgress = solarEclipseProgress,
                             isFlipFrame = true,
-                            frameIndex = frameIdx
+                            frameIndex = frameIdx,
+                            minWidthDp = minWidthDp,
+                            minHeightDp = minHeightDp
                         )
                     )
                 }
@@ -179,7 +210,9 @@ class xTerWeatherWidgetProvider : AppWidgetProvider() {
                         moonPhase = moonInfo,
                         solarEclipseProgress = solarEclipseProgress,
                         isFlipFrame = false,
-                        frameIndex = 0
+                        frameIndex = 0,
+                        minWidthDp = minWidthDp,
+                        minHeightDp = minHeightDp
                     )
                 )
             }
@@ -227,14 +260,14 @@ class xTerWeatherWidgetProvider : AppWidgetProvider() {
                 val safeClockSp = when (layoutRes) {
                     R.layout.widget_weather_small -> config.clockFontSizeSp.coerceIn(22, 32).toFloat()
                     R.layout.widget_weather_compact -> config.clockFontSizeSp.coerceIn(26, 38).toFloat()
-                    R.layout.widget_weather_week -> config.clockFontSizeSp.coerceIn(26, 40).toFloat()
-                    else -> config.clockFontSizeSp.coerceIn(30, 50).toFloat()
+                    R.layout.widget_weather_week -> config.clockFontSizeSp.coerceIn(28, 42).toFloat()
+                    else -> (config.clockFontSizeSp.coerceIn(34, 52) * sizeBoost)
                 }
                 rv.setTextViewTextSize(R.id.widget_clock, TypedValue.COMPLEX_UNIT_SP, safeClockSp)
                 rv.setTextViewTextSize(
                     R.id.widget_clock_seconds,
                     TypedValue.COMPLEX_UNIT_SP,
-                    (safeClockSp * 0.36f).coerceIn(10f, 17f)
+                    (safeClockSp * 0.36f).coerceIn(10f, 18f)
                 )
                 rv.setViewVisibility(R.id.widget_clock_zone, if (config.showClock) View.VISIBLE else View.GONE)
             }
@@ -270,7 +303,7 @@ class xTerWeatherWidgetProvider : AppWidgetProvider() {
             )
             rv.setViewVisibility(R.id.widget_lunar_date, if (config.showLunarDate) View.VISIBLE else View.GONE)
 
-            // 3. Weather Area — Crisp Vector Drawables + Photorealistic Moon / Eclipse Bitmap
+            // 3. Weather Area — Hero Temperature + Vector Drawables + Photorealistic Moon / Eclipse
             val tempStr = weather?.let { "${it.currentTempC.toInt()}°" } ?: "--°"
             val iconRes = WeatherRepository.weatherDrawableRes(weatherCode, isNight = isNight)
             val cityStr = locationKey
@@ -286,7 +319,6 @@ class xTerWeatherWidgetProvider : AppWidgetProvider() {
             rv.setImageViewResource(R.id.widget_weather_icon, iconRes)
             rv.setViewVisibility(R.id.widget_weather_icon, if (config.showWeatherIcon) View.VISIBLE else View.GONE)
 
-            // Hide separate mini moon slot if already composited into sky OR user disabled Moon/Sun on widget
             val alreadyCompositedInSky = WidgetRenderEngine.shouldCompositeCelestialInBackground(config)
             val showMoonOrEclipse = config.showWidgetCelestial && config.showWeatherIcon && !alreadyCompositedInSky &&
                 (isNight || config.preset == WidgetStylePreset.COSMIC_DARK || solarEclipseProgress > 0.05f)
@@ -305,21 +337,24 @@ class xTerWeatherWidgetProvider : AppWidgetProvider() {
             rv.setTextViewText(R.id.widget_weather_temp, tempStr)
             rv.setTextColor(R.id.widget_weather_temp, primaryColor)
             val safeTempSp = when (layoutRes) {
-                R.layout.widget_weather_small -> config.weatherFontSizeSp.coerceIn(16, 22).toFloat()
-                R.layout.widget_weather_compact -> config.weatherFontSizeSp.coerceIn(18, 26).toFloat()
-                else -> config.weatherFontSizeSp.coerceIn(22, 32).toFloat()
+                R.layout.widget_weather_small -> (config.weatherFontSizeSp + 4).coerceIn(22, 28).toFloat()
+                R.layout.widget_weather_compact -> (config.weatherFontSizeSp + 6).coerceIn(24, 32).toFloat()
+                R.layout.widget_weather_4x4 -> (config.weatherFontSizeSp + 16).coerceIn(32, 46).toFloat() * sizeBoost
+                R.layout.widget_weather_4x3,
+                R.layout.widget_weather_large -> (config.weatherFontSizeSp + 14).coerceIn(30, 42).toFloat() * sizeBoost
+                else -> (config.weatherFontSizeSp + 10).coerceIn(26, 36).toFloat()
             }
             rv.setTextViewTextSize(R.id.widget_weather_temp, TypedValue.COMPLEX_UNIT_SP, safeTempSp)
             rv.setViewVisibility(R.id.widget_weather_temp, if (config.showTemperature) View.VISIBLE else View.GONE)
 
+            val showExtendedWeather = layoutRes == R.layout.widget_weather_large ||
+                layoutRes == R.layout.widget_weather_4x3 ||
+                layoutRes == R.layout.widget_weather_4x4 ||
+                layoutRes == R.layout.widget_weather_week
+
             rv.setTextViewText(R.id.widget_condition, condStr)
             rv.setTextColor(R.id.widget_condition, secondaryColor)
-            rv.setViewVisibility(
-                R.id.widget_condition,
-                if (layoutRes == R.layout.widget_weather_large || layoutRes == R.layout.widget_weather_week) {
-                    View.VISIBLE
-                } else View.GONE
-            )
+            rv.setViewVisibility(R.id.widget_condition, if (showExtendedWeather) View.VISIBLE else View.GONE)
 
             rv.setTextViewText(R.id.widget_hi_lo, hiLoStr)
             rv.setTextColor(R.id.widget_hi_lo, secondaryColor)
@@ -338,11 +373,8 @@ class xTerWeatherWidgetProvider : AppWidgetProvider() {
                 if (config.showLocation && layoutRes != R.layout.widget_weather_small) View.VISIBLE else View.GONE
             )
 
-            // 4. Optional Eclipse Alert Badge (only on layouts containing widget_eclipse_badge)
-            if (layoutRes == R.layout.widget_weather_large ||
-                layoutRes == R.layout.widget_weather_week ||
-                layoutRes == R.layout.widget_weather_flip
-            ) {
+            // 4. Optional Eclipse Alert Badge
+            if (showExtendedWeather || layoutRes == R.layout.widget_weather_flip) {
                 val eclipseAlert = CelestialTracker.getUpcomingEclipseAlert(windowDays = 7)
                 if (eclipseAlert != null) {
                     rv.setTextViewText(R.id.widget_eclipse_badge, eclipseAlert.badgeText)
@@ -352,7 +384,56 @@ class xTerWeatherWidgetProvider : AppWidgetProvider() {
                 }
             }
 
-            // 5. Populate 7-day forecast strip on Week layouts with vector drawable icons
+            // 5. Metrics + 5-Hour Strip for 4x3 and 4x4 Layouts
+            if (layoutRes == R.layout.widget_weather_4x3 || layoutRes == R.layout.widget_weather_4x4) {
+                val metricsStr = if (weather != null) {
+                    val base = "Cảm giác ${weather.apparentTempC.toInt()}° • Độ ẩm ${weather.humidityPercent}% • Gió ${weather.windSpeedKmh.roundToInt()} km/h"
+                    if (layoutRes == R.layout.widget_weather_4x4) {
+                        "$base • UV ${weather.uvIndexNow.roundToInt()}"
+                    } else base
+                } else {
+                    "Chạm vùng thời tiết để đồng bộ Open-Meteo"
+                }
+                rv.setTextViewText(R.id.widget_metrics_row, metricsStr)
+                rv.setTextColor(R.id.widget_metrics_row, secondaryColor)
+
+                val hTimeIds = intArrayOf(R.id.hourly_t0, R.id.hourly_t1, R.id.hourly_t2, R.id.hourly_t3, R.id.hourly_t4)
+                val hIconIds = intArrayOf(R.id.hourly_icon_0, R.id.hourly_icon_1, R.id.hourly_icon_2, R.id.hourly_icon_3, R.id.hourly_icon_4)
+                val hTempIds = intArrayOf(R.id.hourly_temp_0, R.id.hourly_temp_1, R.id.hourly_temp_2, R.id.hourly_temp_3, R.id.hourly_temp_4)
+                for (i in 0 until 5) {
+                    val hSlot = weather?.hourly?.getOrNull(i)
+                    val label = hSlot?.timeLabel ?: "${((vnCal.get(Calendar.HOUR_OF_DAY) + i) % 24).toString().padStart(2, '0')}h"
+                    val tempLabel = hSlot?.let { "${it.tempC.roundToInt()}°" } ?: tempStr
+                    val slotCode = hSlot?.weatherCode ?: weatherCode
+                    rv.setTextViewText(hTimeIds[i], label)
+                    rv.setTextColor(hTimeIds[i], if (i == 0) accentColor else secondaryColor)
+                    rv.setImageViewResource(hIconIds[i], WeatherRepository.weatherDrawableRes(slotCode, isNight = isNight))
+                    rv.setTextViewText(hTempIds[i], tempLabel)
+                    rv.setTextColor(hTempIds[i], primaryColor)
+                }
+            }
+
+            // 6. 5-Day Forecast Strip for 4x4 Layout
+            if (layoutRes == R.layout.widget_weather_4x4) {
+                val dDayIds = intArrayOf(R.id.daily_d0, R.id.daily_d1, R.id.daily_d2, R.id.daily_d3, R.id.daily_d4)
+                val dIconIds = intArrayOf(R.id.daily_icon_0, R.id.daily_icon_1, R.id.daily_icon_2, R.id.daily_icon_3, R.id.daily_icon_4)
+                val dTempIds = intArrayOf(R.id.daily_temp_0, R.id.daily_temp_1, R.id.daily_temp_2, R.id.daily_temp_3, R.id.daily_temp_4)
+                for (i in 0 until 5) {
+                    val dSlot = weather?.daily?.getOrNull(i)
+                    val c = (vnCal.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, i) }
+                    val dayText = if (i == 0) "Nay" else (dSlot?.weekdayShort ?: WeatherRepository.vietnameseWeekdayShort(c.get(Calendar.DAY_OF_WEEK)))
+                    rv.setTextViewText(dDayIds[i], dayText)
+                    rv.setTextColor(dDayIds[i], if (i == 0) accentColor else secondaryColor)
+                    rv.setImageViewResource(dIconIds[i], WeatherRepository.weatherDrawableRes(dSlot?.weatherCode ?: weatherCode, isNight = false))
+                    rv.setTextViewText(
+                        dTempIds[i],
+                        dSlot?.let { "${it.tempMaxC.toInt()}°/${it.tempMinC.toInt()}°" } ?: "--°/--°"
+                    )
+                    rv.setTextColor(dTempIds[i], if (i == 0) primaryColor else secondaryColor)
+                }
+            }
+
+            // 7. 7-Day Forecast Strip on Week Layouts
             if (layoutRes == R.layout.widget_weather_week) {
                 val showWeekWeather = config.layoutType == WidgetLayoutType.WEEK_WEATHER
                 val dayIds = intArrayOf(
@@ -401,7 +482,7 @@ class xTerWeatherWidgetProvider : AppWidgetProvider() {
                 }
             }
 
-            // 6. Preserve all 3 Independent Click PendingIntents
+            // 8. Preserve all 3 Independent Click PendingIntents
             rv.setOnClickPendingIntent(R.id.widget_clock_zone, WidgetClickIntents.clockPendingIntent(context))
             rv.setOnClickPendingIntent(R.id.widget_date_zone, WidgetClickIntents.calendarPendingIntent(context))
             rv.setOnClickPendingIntent(R.id.widget_weather_zone, WidgetClickIntents.weatherPendingIntent(context))

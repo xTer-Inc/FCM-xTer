@@ -16,9 +16,9 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:autoStart="true"
-        android:flipInterval="550"
-        android:inAnimation="@android:anim/fade_in"
-        android:outAnimation="@android:anim/fade_out"
+        android:flipInterval="1100"
+        android:inAnimation="@anim/widget_cloud_fade_in"
+        android:outAnimation="@anim/widget_cloud_fade_out"
         android:visibility="gone">
 
         <ImageView android:id="@+id/widget_bg_frame_0" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" />
@@ -27,6 +27,8 @@
         <ImageView android:id="@+id/widget_bg_frame_3" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" />
         <ImageView android:id="@+id/widget_bg_frame_4" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" />
         <ImageView android:id="@+id/widget_bg_frame_5" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" />
+        <ImageView android:id="@+id/widget_bg_frame_6" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" />
+        <ImageView android:id="@+id/widget_bg_frame_7" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" />
     </ViewFlipper>
 
     <LinearLayout
@@ -69,7 +71,7 @@
                         android:format24Hour="HH:mm"
                         android:includeFontPadding="false"
                         android:textColor="#FFFFFF"
-                        android:textSize="34sp"
+                        android:textSize="36sp"
                         android:textStyle="bold" />
 
                     <TextClock
@@ -82,7 +84,7 @@
                         android:paddingStart="4dp"
                         android:paddingEnd="0dp"
                         android:textColor="#BAE6FD"
-                        android:textSize="13sp"
+                        android:textSize="14sp"
                         android:textStyle="bold" />
                 </LinearLayout>
 
@@ -90,7 +92,8 @@
                     android:id="@+id/widget_date_zone"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical">
+                    android:orientation="vertical"
+                    android:paddingTop="2dp">
 
                     <TextView
                         android:id="@+id/widget_solar_date"
@@ -100,7 +103,7 @@
                         android:maxLines="1"
                         android:text="Thứ Hai, 28 tháng 12"
                         android:textColor="#F1F5F9"
-                        android:textSize="12sp"
+                        android:textSize="12.5sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -111,7 +114,7 @@
                         android:maxLines="1"
                         android:text="Âm lịch 20/11 • Bính Ngọ"
                         android:textColor="#7DD3FC"
-                        android:textSize="11sp"
+                        android:textSize="11.5sp"
                         android:textStyle="bold" />
                 </LinearLayout>
             </LinearLayout>
@@ -139,8 +142,8 @@
 
                     <ImageView
                         android:id="@+id/widget_weather_icon"
-                        android:layout_width="32dp"
-                        android:layout_height="32dp"
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
                         android:layout_marginEnd="5dp"
                         android:contentDescription="Biểu tượng thời tiết"
                         android:scaleType="fitCenter"
@@ -153,7 +156,7 @@
                         android:includeFontPadding="false"
                         android:text="25°"
                         android:textColor="#FFFFFF"
-                        android:textSize="26sp"
+                        android:textSize="32sp"
                         android:textStyle="bold" />
                 </LinearLayout>
 
@@ -165,7 +168,7 @@
                     android:maxLines="1"
                     android:text="Ít mây"
                     android:textColor="#F1F5F9"
-                    android:textSize="10sp"
+                    android:textSize="11sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -176,7 +179,7 @@
                     android:maxLines="1"
                     android:text="Cao 28° • Thấp 21°"
                     android:textColor="#CBD5E1"
-                    android:textSize="9.5sp" />
+                    android:textSize="10sp" />
 
                 <TextView
                     android:id="@+id/widget_weather_location"
@@ -186,7 +189,8 @@
                     android:maxLines="1"
                     android:text="Huế"
                     android:textColor="#BAE6FD"
-                    android:textSize="10sp" />
+                    android:textSize="10.5sp"
+                    android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
 
@@ -208,54 +212,56 @@
             android:textStyle="bold"
             android:visibility="gone" />
 
-        <!-- 7-Day Forecast Strip with Vector Drawables (NO emojis) -->
+        <!-- 7-Day Forecast Strip -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="0dp"
+            android:layout_weight="1"
             android:baselineAligned="false"
+            android:gravity="bottom"
             android:orientation="horizontal"
             android:paddingTop="10dp">
 
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center_horizontal" android:orientation="vertical">
-                <TextView android:id="@+id/week_d0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:text="T2" android:textColor="#FFFFFF" android:textSize="10sp" android:textStyle="bold" />
-                <ImageView android:id="@+id/week_icon_0" android:layout_width="20dp" android:layout_height="20dp" android:layout_marginTop="3dp" android:layout_marginBottom="2dp" android:contentDescription="@null" android:src="@drawable/ic_weather_sun" />
-                <TextView android:id="@+id/week_temp_0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:text="28°/21°" android:textColor="#E2E8F0" android:textSize="9sp" />
+                <TextView android:id="@+id/week_d0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:text="T2" android:textColor="#FFFFFF" android:textSize="10.5sp" android:textStyle="bold" />
+                <ImageView android:id="@+id/week_icon_0" android:layout_width="22dp" android:layout_height="22dp" android:layout_marginTop="3dp" android:layout_marginBottom="2dp" android:contentDescription="@null" android:src="@drawable/ic_weather_sun" />
+                <TextView android:id="@+id/week_temp_0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:text="28°/21°" android:textColor="#E2E8F0" android:textSize="10sp" />
             </LinearLayout>
 
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center_horizontal" android:orientation="vertical">
-                <TextView android:id="@+id/week_d1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:text="T3" android:textColor="#FFFFFF" android:textSize="10sp" android:textStyle="bold" />
-                <ImageView android:id="@+id/week_icon_1" android:layout_width="20dp" android:layout_height="20dp" android:layout_marginTop="3dp" android:layout_marginBottom="2dp" android:contentDescription="@null" android:src="@drawable/ic_weather_partly_cloudy" />
-                <TextView android:id="@+id/week_temp_1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:text="27°/20°" android:textColor="#E2E8F0" android:textSize="9sp" />
+                <TextView android:id="@+id/week_d1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:text="T3" android:textColor="#FFFFFF" android:textSize="10.5sp" android:textStyle="bold" />
+                <ImageView android:id="@+id/week_icon_1" android:layout_width="22dp" android:layout_height="22dp" android:layout_marginTop="3dp" android:layout_marginBottom="2dp" android:contentDescription="@null" android:src="@drawable/ic_weather_partly_cloudy" />
+                <TextView android:id="@+id/week_temp_1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:text="27°/20°" android:textColor="#E2E8F0" android:textSize="10sp" />
             </LinearLayout>
 
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center_horizontal" android:orientation="vertical">
-                <TextView android:id="@+id/week_d2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:text="T4" android:textColor="#FFFFFF" android:textSize="10sp" android:textStyle="bold" />
-                <ImageView android:id="@+id/week_icon_2" android:layout_width="20dp" android:layout_height="20dp" android:layout_marginTop="3dp" android:layout_marginBottom="2dp" android:contentDescription="@null" android:src="@drawable/ic_weather_cloud" />
-                <TextView android:id="@+id/week_temp_2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:text="26°/19°" android:textColor="#E2E8F0" android:textSize="9sp" />
+                <TextView android:id="@+id/week_d2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:text="T4" android:textColor="#FFFFFF" android:textSize="10.5sp" android:textStyle="bold" />
+                <ImageView android:id="@+id/week_icon_2" android:layout_width="22dp" android:layout_height="22dp" android:layout_marginTop="3dp" android:layout_marginBottom="2dp" android:contentDescription="@null" android:src="@drawable/ic_weather_cloud" />
+                <TextView android:id="@+id/week_temp_2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:text="26°/19°" android:textColor="#E2E8F0" android:textSize="10sp" />
             </LinearLayout>
 
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center_horizontal" android:orientation="vertical">
-                <TextView android:id="@+id/week_d3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:text="T5" android:textColor="#FFFFFF" android:textSize="10sp" android:textStyle="bold" />
-                <ImageView android:id="@+id/week_icon_3" android:layout_width="20dp" android:layout_height="20dp" android:layout_marginTop="3dp" android:layout_marginBottom="2dp" android:contentDescription="@null" android:src="@drawable/ic_weather_rain" />
-                <TextView android:id="@+id/week_temp_3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:text="24°/18°" android:textColor="#E2E8F0" android:textSize="9sp" />
+                <TextView android:id="@+id/week_d3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:text="T5" android:textColor="#FFFFFF" android:textSize="10.5sp" android:textStyle="bold" />
+                <ImageView android:id="@+id/week_icon_3" android:layout_width="22dp" android:layout_height="22dp" android:layout_marginTop="3dp" android:layout_marginBottom="2dp" android:contentDescription="@null" android:src="@drawable/ic_weather_rain" />
+                <TextView android:id="@+id/week_temp_3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:text="24°/18°" android:textColor="#E2E8F0" android:textSize="10sp" />
             </LinearLayout>
 
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center_horizontal" android:orientation="vertical">
-                <TextView android:id="@+id/week_d4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:text="T6" android:textColor="#FFFFFF" android:textSize="10sp" android:textStyle="bold" />
-                <ImageView android:id="@+id/week_icon_4" android:layout_width="20dp" android:layout_height="20dp" android:layout_marginTop="3dp" android:layout_marginBottom="2dp" android:contentDescription="@null" android:src="@drawable/ic_weather_partly_cloudy" />
-                <TextView android:id="@+id/week_temp_4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:text="26°/19°" android:textColor="#E2E8F0" android:textSize="9sp" />
+                <TextView android:id="@+id/week_d4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:text="T6" android:textColor="#FFFFFF" android:textSize="10.5sp" android:textStyle="bold" />
+                <ImageView android:id="@+id/week_icon_4" android:layout_width="22dp" android:layout_height="22dp" android:layout_marginTop="3dp" android:layout_marginBottom="2dp" android:contentDescription="@null" android:src="@drawable/ic_weather_partly_cloudy" />
+                <TextView android:id="@+id/week_temp_4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:text="26°/19°" android:textColor="#E2E8F0" android:textSize="10sp" />
             </LinearLayout>
 
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center_horizontal" android:orientation="vertical">
-                <TextView android:id="@+id/week_d5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:text="T7" android:textColor="#FFFFFF" android:textSize="10sp" android:textStyle="bold" />
-                <ImageView android:id="@+id/week_icon_5" android:layout_width="20dp" android:layout_height="20dp" android:layout_marginTop="3dp" android:layout_marginBottom="2dp" android:contentDescription="@null" android:src="@drawable/ic_weather_sun" />
-                <TextView android:id="@+id/week_temp_5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:text="28°/20°" android:textColor="#E2E8F0" android:textSize="9sp" />
+                <TextView android:id="@+id/week_d5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:text="T7" android:textColor="#FFFFFF" android:textSize="10.5sp" android:textStyle="bold" />
+                <ImageView android:id="@+id/week_icon_5" android:layout_width="22dp" android:layout_height="22dp" android:layout_marginTop="3dp" android:layout_marginBottom="2dp" android:contentDescription="@null" android:src="@drawable/ic_weather_sun" />
+                <TextView android:id="@+id/week_temp_5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:text="28°/20°" android:textColor="#E2E8F0" android:textSize="10sp" />
             </LinearLayout>
 
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center_horizontal" android:orientation="vertical">
-                <TextView android:id="@+id/week_d6" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:text="CN" android:textColor="#FFFFFF" android:textSize="10sp" android:textStyle="bold" />
-                <ImageView android:id="@+id/week_icon_6" android:layout_width="20dp" android:layout_height="20dp" android:layout_marginTop="3dp" android:layout_marginBottom="2dp" android:contentDescription="@null" android:src="@drawable/ic_weather_sun" />
-                <TextView android:id="@+id/week_temp_6" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:text="29°/21°" android:textColor="#E2E8F0" android:textSize="9sp" />
+                <TextView android:id="@+id/week_d6" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:text="CN" android:textColor="#FFFFFF" android:textSize="10.5sp" android:textStyle="bold" />
+                <ImageView android:id="@+id/week_icon_6" android:layout_width="22dp" android:layout_height="22dp" android:layout_marginTop="3dp" android:layout_marginBottom="2dp" android:contentDescription="@null" android:src="@drawable/ic_weather_sun" />
+                <TextView android:id="@+id/week_temp_6" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:text="29°/21°" android:textColor="#E2E8F0" android:textSize="10sp" />
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>

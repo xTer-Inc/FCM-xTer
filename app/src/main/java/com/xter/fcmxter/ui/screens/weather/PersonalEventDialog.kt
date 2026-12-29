@@ -12,8 +12,8 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -51,8 +51,9 @@ import java.util.UUID
 
 /**
  * High-contrast Liquid Glass modal for adding or editing a personal event in "Lịch của tôi".
- * Features a 2-part segmented toggle ("Dương lịch" / "Âm lịch"), Leap Month checkbox,
- * Repeat Yearly toggle, live opposite-calendar preview, and Xác nhận / Hủy actions.
+ * Features a 2-part segmented toggle ("Dương lịch" / "Âm lịch"), 3-column scroll-wheel
+ * date picker (`Ngày | Tháng | Năm`), Leap Month selector, Repeat Yearly & Reminder toggles,
+ * live Solar<->Lunar preview, and Xác nhận / Hủy actions.
  */
 @Composable
 fun PersonalEventDialog(
@@ -66,6 +67,9 @@ fun PersonalEventDialog(
     val titleColor = LiquidModalDefaults.titleColor(isDark)
     val subtitleColor = LiquidModalDefaults.subtitleColor(isDark)
     val accentColor = LiquidModalDefaults.selectedAccentColor(isDark)
+    val itemBg = LiquidModalDefaults.itemSurfaceColor(isDark)
+    val innerBorder = LiquidModalDefaults.innerBorderColor(isDark)
+    val itemText = LiquidModalDefaults.itemTextColor(isDark)
 
     var title by remember { mutableStateOf(initialEvent?.title.orEmpty()) }
     var note by remember { mutableStateOf(initialEvent?.note.orEmpty()) }
@@ -78,22 +82,22 @@ fun PersonalEventDialog(
     var month by remember { mutableIntStateOf(initialEvent?.month ?: defaultSolarDate.second) }
     var year by remember { mutableIntStateOf(initialEvent?.year ?: defaultSolarDate.third) }
 
-    val maxDay = remember(isLunar, month, year, isLeap) {
-        if (isLunar) {
-            LunarConverter.getLunarMonthDays(month, year, isLeap).coerceIn(29, 30)
-        } else {
-            val cal = java.util.Calendar.getInstance()
-            cal.set(year, month - 1, 1)
-            cal.getActualMaximum(java.util.Calendar.DAY_OF_MONTH)
-        }
+    val safeDay = remember(day, month, year, isLunar, isLeap) {
+        CalendarWheelMath.clampDay(day, year, month, isLunar, isLeap)
     }
-    val safeDay = day.coerceIn(1, maxDay)
+
+    val leapMonthOfYear = remember(isLunar, year) {
+        if (isLunar) LunarConverter.getLeapMonthOfYear(year) else null
+    }
 
     val oppositePreview = remember(isLunar, safeDay, month, year, isLeap) {
         if (isLunar) {
             val solar = LunarConverter.convertLunar2Solar(safeDay, month, year, isLeap)
-            if (solar.third == 0) "Tháng $month nhuận không tồn tại trong năm $year"
-            else "Dương lịch tương ứng: ${solar.first.toString().padStart(2, '0')}/${solar.second.toString().padStart(2, '0')}/${solar.third}"
+            if (solar.third == 0) {
+                "Tháng $month nhuận không tồn tại trong năm $year"
+            } else {
+                "Dương lịch tương ứng: ${solar.first.toString().padStart(2, '0')}/${solar.second.toString().padStart(2, '0')}/${solar.third}"
+            }
         } else {
             val lunar = LunarConverter.convertSolar2Lunar(safeDay, month, year)
             "Âm lịch tương ứng: ${lunar.day}/${lunar.month}${if (lunar.isLeap) " nhuận" else ""}/${lunar.year} (${LunarConverter.getYearCanChi(lunar.year)})"
@@ -105,15 +109,16 @@ fun PersonalEventDialog(
             cornerRadius = 24.dp,
             borderWidth = 1.dp,
             modifier = Modifier
-                .widthIn(max = 440.dp)
+                .widthIn(max = 460.dp)
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
+                .imePadding()
+                .padding(horizontal = 16.dp)
                 .testTag("personal_event_dialog")
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 620.dp)
+                    .heightIn(max = 680.dp)
                     .padding(18.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -161,8 +166,8 @@ fun PersonalEventDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .background(LiquidModalDefaults.itemSurfaceColor(isDark))
-                        .border(1.dp, LiquidModalDefaults.innerBorderColor(isDark), RoundedCornerShape(14.dp))
+                        .background(itemBg)
+                        .border(1.dp, innerBorder, RoundedCornerShape(14.dp))
                         .padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -171,7 +176,7 @@ fun PersonalEventDialog(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .defaultMinSize(minHeight = 44.dp)
+                                .defaultMinSize(minHeight = 48.dp)
                                 .clip(RoundedCornerShape(11.dp))
                                 .background(
                                     if (selected) accentColor.copy(alpha = 0.25f) else Color.Transparent
@@ -185,11 +190,16 @@ fun PersonalEventDialog(
                                     if (isLunar != lunarMode) {
                                         if (lunarMode) {
                                             val l = LunarConverter.convertSolar2Lunar(safeDay, month, year)
-                                            day = l.day; month = l.month; year = l.year; isLeap = l.isLeap
+                                            day = l.day
+                                            month = l.month
+                                            year = l.year.coerceIn(CalendarWheelMath.MIN_YEAR, CalendarWheelMath.MAX_YEAR)
+                                            isLeap = l.isLeap
                                         } else {
                                             val s = LunarConverter.convertLunar2Solar(safeDay, month, year, isLeap)
                                             if (s.third != 0) {
-                                                day = s.first; month = s.second; year = s.third
+                                                day = s.first
+                                                month = s.second
+                                                year = s.third.coerceIn(CalendarWheelMath.MIN_YEAR, CalendarWheelMath.MAX_YEAR)
                                             }
                                             isLeap = false
                                         }
@@ -203,54 +213,57 @@ fun PersonalEventDialog(
                                 text = label,
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) accentColor else LiquidModalDefaults.itemTextColor(isDark)
+                                color = if (selected) accentColor else itemText
                             )
                         }
                     }
                 }
 
-                // Date Stepper Picker (Ngày / Tháng / Năm)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    CompactDateStepper(
-                        label = "Ngày",
-                        value = safeDay,
-                        onDec = { day = if (safeDay <= 1) maxDay else safeDay - 1 },
-                        onInc = { day = if (safeDay >= maxDay) 1 else safeDay + 1 },
-                        modifier = Modifier.weight(1f)
-                    )
-                    CompactDateStepper(
-                        label = "Tháng",
-                        value = month,
-                        onDec = { month = if (month <= 1) 12 else month - 1 },
-                        onInc = { month = if (month >= 12) 1 else month + 1 },
-                        modifier = Modifier.weight(1f)
-                    )
-                    CompactDateStepper(
-                        label = "Năm",
-                        value = year,
-                        onDec = { year = (year - 1).coerceAtLeast(1900) },
-                        onInc = { year = (year + 1).coerceAtMost(2100) },
-                        modifier = Modifier.weight(1.15f)
-                    )
-                }
+                // 3-Column Scroll-Wheel Date Picker (Ngày / Tháng / Năm)
+                CalendarWheelDatePicker(
+                    day = safeDay,
+                    month = month,
+                    year = year,
+                    isLunar = isLunar,
+                    isLeapMonth = isLeap,
+                    onDateChanged = { newDay, newMonth, newYear ->
+                        day = newDay
+                        month = newMonth
+                        year = newYear
+                    },
+                    surfaceColor = itemBg,
+                    borderColor = innerBorder,
+                    textColor = itemText,
+                    mutedTextColor = subtitleColor,
+                    accentColor = accentColor
+                )
 
                 if (isLunar) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
                             .clickable { isLeap = !isLeap }
-                            .defaultMinSize(minHeight = 48.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Checkbox(checked = isLeap, onCheckedChange = { isLeap = it })
-                        Text(
-                            text = "Tháng nhuận",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = LiquidModalDefaults.itemTextColor(isDark)
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = isLeap, onCheckedChange = { isLeap = it })
+                            Text(
+                                text = "Tháng nhuận",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = itemText
+                            )
+                        }
+                        if (leapMonthOfYear != null) {
+                            Text(
+                                text = "Năm $year nhuận T.$leapMonthOfYear",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = accentColor
+                            )
+                        }
                     }
                 }
 
@@ -275,15 +288,15 @@ fun PersonalEventDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { repeatYearly = !repeatYearly }
-                        .defaultMinSize(minHeight = 48.dp),
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clickable { repeatYearly = !repeatYearly },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
                         text = "Lặp lại hàng năm",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = LiquidModalDefaults.itemTextColor(isDark)
+                        color = itemText
                     )
                     Switch(checked = repeatYearly, onCheckedChange = { repeatYearly = it })
                 }
@@ -291,20 +304,20 @@ fun PersonalEventDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { reminderEnabled = !reminderEnabled }
-                        .defaultMinSize(minHeight = 48.dp),
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clickable { reminderEnabled = !reminderEnabled },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
                         text = "Nhắc thông báo lúc 08:00",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = LiquidModalDefaults.itemTextColor(isDark)
+                        color = itemText
                     )
                     Switch(checked = reminderEnabled, onCheckedChange = { reminderEnabled = it })
                 }
 
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(2.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -345,59 +358,6 @@ fun PersonalEventDialog(
                             .testTag("event_confirm_button")
                     )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CompactDateStepper(
-    label: String,
-    value: Int,
-    onDec: () -> Unit,
-    onInc: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val palette = LocalLiquidPalette.current
-    val isDark = palette.isDark
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(LiquidModalDefaults.itemSurfaceColor(isDark))
-            .border(1.dp, LiquidModalDefaults.innerBorderColor(isDark), RoundedCornerShape(14.dp))
-            .padding(vertical = 6.dp, horizontal = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = LiquidModalDefaults.subtitleColor(isDark)
-        )
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 32.dp, minHeight = 40.dp)
-                    .clickable(onClick = onDec),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("−", fontWeight = FontWeight.Bold, color = LiquidModalDefaults.selectedAccentColor(isDark))
-            }
-            Text(
-                text = value.toString(),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold,
-                color = LiquidModalDefaults.titleColor(isDark)
-            )
-            Box(
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 32.dp, minHeight = 40.dp)
-                    .clickable(onClick = onInc),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("+", fontWeight = FontWeight.Bold, color = LiquidModalDefaults.selectedAccentColor(isDark))
             }
         }
     }

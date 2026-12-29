@@ -16,9 +16,9 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:autoStart="true"
-        android:flipInterval="550"
-        android:inAnimation="@android:anim/fade_in"
-        android:outAnimation="@android:anim/fade_out"
+        android:flipInterval="1100"
+        android:inAnimation="@anim/widget_cloud_fade_in"
+        android:outAnimation="@anim/widget_cloud_fade_out"
         android:visibility="gone">
 
         <ImageView android:id="@+id/widget_bg_frame_0" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" />
@@ -27,6 +27,8 @@
         <ImageView android:id="@+id/widget_bg_frame_3" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" />
         <ImageView android:id="@+id/widget_bg_frame_4" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" />
         <ImageView android:id="@+id/widget_bg_frame_5" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" />
+        <ImageView android:id="@+id/widget_bg_frame_6" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" />
+        <ImageView android:id="@+id/widget_bg_frame_7" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" />
     </ViewFlipper>
 
     <LinearLayout
@@ -34,7 +36,10 @@
         android:layout_height="match_parent"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:padding="12dp">
+        android:paddingStart="14dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="10dp">
 
         <LinearLayout
             android:id="@+id/widget_text_column"
@@ -71,7 +76,7 @@
                     android:includeFontPadding="false"
                     android:paddingStart="3dp"
                     android:paddingEnd="0dp"
-                    android:textColor="#B3E5FC"
+                    android:textColor="#BAE6FD"
                     android:textSize="11sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -81,7 +86,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:paddingTop="1dp">
+                android:paddingTop="2dp">
 
                 <TextView
                     android:id="@+id/widget_solar_date"
@@ -89,9 +94,9 @@
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
                     android:maxLines="1"
-                    android:text="Thứ Hai, 28 tháng 12"
+                    android:text="T2, 28/12"
                     android:textColor="#E2E8F0"
-                    android:textSize="10sp" />
+                    android:textSize="11sp" />
 
                 <TextView
                     android:id="@+id/widget_lunar_date"
@@ -99,9 +104,10 @@
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
                     android:maxLines="1"
-                    android:text="Âm lịch 20/11 • Bính Ngọ"
+                    android:text="ÂL 20/11"
                     android:textColor="#7DD3FC"
-                    android:textSize="10sp" />
+                    android:textSize="10.5sp"
+                    android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
 
@@ -122,16 +128,16 @@
 
                 <ImageView
                     android:id="@+id/widget_moon_phase"
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
                     android:layout_marginEnd="3dp"
                     android:contentDescription="@null"
                     android:visibility="gone" />
 
                 <ImageView
                     android:id="@+id/widget_weather_icon"
-                    android:layout_width="28dp"
-                    android:layout_height="28dp"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
                     android:contentDescription="Biểu tượng thời tiết"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_weather_partly_cloudy" />
@@ -144,7 +150,7 @@
                 android:includeFontPadding="false"
                 android:text="25°"
                 android:textColor="#FFFFFF"
-                android:textSize="19sp"
+                android:textSize="26sp"
                 android:textStyle="bold" />
 
             <TextView

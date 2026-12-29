@@ -16,9 +16,9 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:autoStart="true"
-        android:flipInterval="550"
-        android:inAnimation="@android:anim/fade_in"
-        android:outAnimation="@android:anim/fade_out"
+        android:flipInterval="1100"
+        android:inAnimation="@anim/widget_cloud_fade_in"
+        android:outAnimation="@anim/widget_cloud_fade_out"
         android:visibility="gone">
 
         <ImageView android:id="@+id/widget_bg_frame_0" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" />
@@ -27,6 +27,8 @@
         <ImageView android:id="@+id/widget_bg_frame_3" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" />
         <ImageView android:id="@+id/widget_bg_frame_4" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" />
         <ImageView android:id="@+id/widget_bg_frame_5" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" />
+        <ImageView android:id="@+id/widget_bg_frame_6" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" />
+        <ImageView android:id="@+id/widget_bg_frame_7" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" />
     </ViewFlipper>
 
     <LinearLayout
@@ -95,7 +97,8 @@
                     android:maxLines="1"
                     android:text="Thứ Hai, 28 tháng 12"
                     android:textColor="#E2E8F0"
-                    android:textSize="12sp" />
+                    android:textSize="12.5sp"
+                    android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/widget_lunar_date"
@@ -105,7 +108,7 @@
                     android:maxLines="1"
                     android:text="Âm lịch 20/11 • Bính Ngọ"
                     android:textColor="#7DD3FC"
-                    android:textSize="11sp"
+                    android:textSize="11.5sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
@@ -125,16 +128,16 @@
 
                 <ImageView
                     android:id="@+id/widget_moon_phase"
-                    android:layout_width="18dp"
-                    android:layout_height="18dp"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
                     android:layout_marginEnd="4dp"
                     android:contentDescription="@null"
                     android:visibility="gone" />
 
                 <ImageView
                     android:id="@+id/widget_weather_icon"
-                    android:layout_width="28dp"
-                    android:layout_height="28dp"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
                     android:layout_marginEnd="6dp"
                     android:contentDescription="Biểu tượng thời tiết"
                     android:scaleType="fitCenter"
@@ -147,7 +150,7 @@
                     android:includeFontPadding="false"
                     android:text="25°"
                     android:textColor="#FFFFFF"
-                    android:textSize="24sp"
+                    android:textSize="28sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -159,7 +162,7 @@
                 android:maxLines="1"
                 android:text="Huế"
                 android:textColor="#CBD5E1"
-                android:textSize="10sp" />
+                android:textSize="10.5sp" />
 
             <TextView
                 android:id="@+id/widget_condition"

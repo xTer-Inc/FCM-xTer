@@ -182,12 +182,20 @@ fun WeatherHubScreen(
         BackHandler(onBack = onBack)
     }
 
+    var widgetPushJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+
     fun updateConfig(transform: (WeatherWidgetConfig) -> WeatherWidgetConfig) {
         val next = transform(config)
         config = next
         WeatherRepository.saveConfig(context, next)
         WeatherRefreshWorker.schedule(context, next.refreshIntervalMinutes)
-        xTerWeatherWidgetProvider.updateAllWidgets(context)
+        widgetPushJob?.cancel()
+        widgetPushJob = scope.launch {
+            kotlinx.coroutines.delay(320L)
+            withContext(Dispatchers.Default) {
+                xTerWeatherWidgetProvider.updateAllWidgets(context)
+            }
+        }
     }
 
     fun refreshWeather(

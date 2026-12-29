@@ -17,8 +17,8 @@ android {
     minSdk = 24
     //noinspection ExpiredTargetSdkVersion
     targetSdk = 22
-    versionCode = 12340
-    versionName = "1.2.34"
+    versionCode = 12350
+    versionName = "1.2.35"
 
     if (!layout.projectDirectory.file("google-services.json").asFile.exists()) {
       resValue(

@@ -1,7 +1,9 @@
 package com.xter.fcmxter
 
+import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.graphics.Bitmap
+import android.os.Bundle
 import androidx.compose.ui.geometry.Rect
 import androidx.test.core.app.ApplicationProvider
 import com.xter.fcmxter.ui.screens.weather.RainPhysicsEngine
@@ -14,6 +16,7 @@ import com.xter.fcmxter.weather.WidgetLayoutType
 import com.xter.fcmxter.weather.WidgetStylePreset
 import com.xter.fcmxter.widget.WidgetRenderEngine
 import com.xter.fcmxter.widget.xTerWeatherWidgetProvider
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
@@ -38,7 +41,8 @@ class WidgetRenderEngineRobolectricTest {
     }
 
     @Test
-    fun `all 6 animated ViewFlipper cloud frames stay strictly below IPC binder ceiling across presets and layouts`() {
+    fun `all 8 animated ViewFlipper cloud frames stay strictly below IPC binder ceiling across presets and layouts`() {
+        assertEquals(8, WidgetRenderEngine.FLIP_FRAME_COUNT)
         val moon = CelestialTracker.computeMoonPhase()
         WidgetStylePreset.entries.forEach { preset ->
             WidgetLayoutType.entries.forEach { layout ->
@@ -75,7 +79,7 @@ class WidgetRenderEngineRobolectricTest {
                 }
 
                 assertTrue(
-                    "Total 6-frame RemoteViews bitmap bytes ($totalBytes) exceeded 820KB for ${preset.id}/${layout.id}",
+                    "Total 8-frame RemoteViews bitmap bytes ($totalBytes) exceeded 820KB for ${preset.id}/${layout.id}",
                     totalBytes < WidgetRenderEngine.MAX_TOTAL_REMOTE_VIEWS_BITMAP_BYTES
                 )
             }
@@ -193,7 +197,11 @@ class WidgetRenderEngineRobolectricTest {
     }
 
     @Test
-    fun `buildRemoteViews succeeds for both static and 6-frame ViewFlipper modes across layouts`() {
+    fun `buildRemoteViews succeeds for static, 8-frame ViewFlipper, 4x3, 4x4, and launcher resize options`() {
+        val resizeOptions = Bundle().apply {
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 320)
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 240)
+        }
         WidgetLayoutType.entries.forEach { layout ->
             val staticConfig = WeatherWidgetConfig(
                 layoutType = layout,
@@ -207,6 +215,7 @@ class WidgetRenderEngineRobolectricTest {
             val flipConfig = staticConfig.copy(enableWidgetDynamicEffects = true)
             assertNotNull(xTerWeatherWidgetProvider.buildRemoteViews(context, staticConfig, null))
             assertNotNull(xTerWeatherWidgetProvider.buildRemoteViews(context, flipConfig, null))
+            assertNotNull(xTerWeatherWidgetProvider.buildRemoteViews(context, flipConfig, null, resizeOptions))
         }
     }
 }

@@ -16,9 +16,9 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:autoStart="true"
-        android:flipInterval="550"
-        android:inAnimation="@android:anim/fade_in"
-        android:outAnimation="@android:anim/fade_out"
+        android:flipInterval="1100"
+        android:inAnimation="@anim/widget_cloud_fade_in"
+        android:outAnimation="@anim/widget_cloud_fade_out"
         android:visibility="gone">
 
         <ImageView android:id="@+id/widget_bg_frame_0" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" />
@@ -27,6 +27,8 @@
         <ImageView android:id="@+id/widget_bg_frame_3" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" />
         <ImageView android:id="@+id/widget_bg_frame_4" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" />
         <ImageView android:id="@+id/widget_bg_frame_5" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" />
+        <ImageView android:id="@+id/widget_bg_frame_6" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" />
+        <ImageView android:id="@+id/widget_bg_frame_7" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" />
     </ViewFlipper>
 
     <LinearLayout
@@ -45,7 +47,7 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <!-- Left Column: Clock (HH:mm + subtle ss) + Solar & Lunar Date -->
+            <!-- Left Column: Clock (HH:mm + ss) + Solar & Lunar Date -->
             <LinearLayout
                 android:id="@+id/widget_text_column"
                 android:layout_width="0dp"
@@ -70,7 +72,7 @@
                         android:format24Hour="HH:mm"
                         android:includeFontPadding="false"
                         android:textColor="#FFFFFF"
-                        android:textSize="44sp"
+                        android:textSize="46sp"
                         android:textStyle="bold" />
 
                     <TextClock
@@ -92,7 +94,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:paddingTop="3dp">
+                    android:paddingTop="4dp">
 
                     <TextView
                         android:id="@+id/widget_solar_date"
@@ -102,7 +104,7 @@
                         android:maxLines="1"
                         android:text="Thứ Hai, 28 tháng 12"
                         android:textColor="#F1F5F9"
-                        android:textSize="13sp"
+                        android:textSize="13.5sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -111,15 +113,15 @@
                         android:layout_height="wrap_content"
                         android:ellipsize="end"
                         android:maxLines="1"
-                        android:paddingTop="1dp"
+                        android:paddingTop="2dp"
                         android:text="Âm lịch 20/11 • Bính Ngọ"
                         android:textColor="#7DD3FC"
-                        android:textSize="12sp"
+                        android:textSize="12.5sp"
                         android:textStyle="bold" />
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Right Column: Vector Weather Icon + Moon Phase + Temp + Condition + Hi/Lo + Location -->
+            <!-- Right Column: Hero Temperature + Weather Icon + Condition + Hi/Lo + Location -->
             <LinearLayout
                 android:id="@+id/widget_weather_zone"
                 android:layout_width="wrap_content"
@@ -135,16 +137,16 @@
 
                     <ImageView
                         android:id="@+id/widget_moon_phase"
-                        android:layout_width="22dp"
-                        android:layout_height="22dp"
-                        android:layout_marginEnd="6dp"
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:layout_marginEnd="5dp"
                         android:contentDescription="Pha mặt trăng"
                         android:visibility="gone" />
 
                     <ImageView
                         android:id="@+id/widget_weather_icon"
-                        android:layout_width="38dp"
-                        android:layout_height="38dp"
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
                         android:layout_marginEnd="6dp"
                         android:contentDescription="Biểu tượng thời tiết"
                         android:scaleType="fitCenter"
@@ -157,7 +159,7 @@
                         android:includeFontPadding="false"
                         android:text="25°"
                         android:textColor="#FFFFFF"
-                        android:textSize="30sp"
+                        android:textSize="38sp"
                         android:textStyle="bold" />
                 </LinearLayout>
 
@@ -167,9 +169,10 @@
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
                     android:maxLines="1"
+                    android:paddingTop="2dp"
                     android:text="Ít mây"
                     android:textColor="#F1F5F9"
-                    android:textSize="11sp"
+                    android:textSize="12sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -180,7 +183,7 @@
                     android:maxLines="1"
                     android:text="Cao 28° • Thấp 21°"
                     android:textColor="#CBD5E1"
-                    android:textSize="10sp" />
+                    android:textSize="11sp" />
 
                 <TextView
                     android:id="@+id/widget_weather_location"
@@ -190,7 +193,8 @@
                     android:maxLines="1"
                     android:text="Phường Dương Nỗ, Huế"
                     android:textColor="#BAE6FD"
-                    android:textSize="10sp" />
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
 

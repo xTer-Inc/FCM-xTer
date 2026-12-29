@@ -14,13 +14,13 @@ import java.util.Locale
 /**
  * 100% free, zero-API-key hybrid global & post-merger Vietnam geocoder.
  * - Global search: Open-Meteo Geocoding (language=vi, auto fallback language=en)
- *   + OpenStreetMap Nominatim (accept-language=vi, User-Agent: xTerFlow/1.2.34),
+ *   + OpenStreetMap Nominatim (accept-language=vi, User-Agent: xTerFlow/1.2.35),
  *   deduplicating matches within < 2 km and prioritizing VN ward/commune matches
  *   when query contains Vietnamese administrative keywords.
  * - Reverse geocoding: Nominatim (zoom=16) -> BigDataCloud (vi) -> Android Geocoder.
  */
 object GlobalGeocoder {
-    private const val USER_AGENT = "xTerFlow/1.2.34 (Android)"
+    private const val USER_AGENT = "xTerFlow/1.2.35 (Android)"
 
     private val VN_ADMIN_KEYWORDS = listOf(
         "phường", "phuong", "xã", "xa ", "thị trấn", "thi tran",

@@ -46,27 +46,26 @@ jobs:
 
       - name: Rename APKs
         run: |
-          cp app/build/outputs/apk/legacy/debug/app-legacy-debug.apk xTer-Flow-v1.2.34.apk
-          cp app/build/outputs/apk/android14/debug/app-android14-debug.apk xTer-Flow-v1.2.34-android14-compat.apk
+          cp app/build/outputs/apk/legacy/debug/app-legacy-debug.apk xTer-Flow-v1.2.35.apk
+          cp app/build/outputs/apk/android14/debug/app-android14-debug.apk xTer-Flow-v1.2.35-android14-compat.apk
 
       - name: Create GitHub Release with APKs
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.34.${{ github.run_number }}
-          name: xTer Flow v1.2.34 (Build ${{ github.run_number }})
+          tag_name: v1.2.35.${{ github.run_number }}
+          name: xTer Flow v1.2.35 (Build ${{ github.run_number }})
           body: |
-            ### Có gì mới trong xTer Flow v1.2.34:
-            - **Kết xuất Mặt Trăng & Mặt Trời chân thực (Photorealistic Celestial Renderer):**
-              - Mặt trăng có bề mặt chi tiết (biển bazan maria, hố va chạm, tia phóng xạ, mặt nạ bóng 3D chuẩn theo % chiếu sáng từng pha, ánh sáng phản chiếu Trái Đất và quầng sáng tự nhiên) dùng chung cho cả UI trong app và Widget màn hình chính.
-              - Mặt trời có quầng hào quang nhiều lớp & hiển thị đĩa Mặt trăng che khuất trực quan khi có **Nhật thực**.
-            - **Nâng cấp `Thiên văn & Pha trăng` trực tiếp:**
-              - **Ban ngày:** Mặt trời di chuyển dọc cung tròn từ `Mọc` đến `Lặn` kèm cao độ & trạng thái trực tiếp.
-              - **Ban đêm:** Cung đường **Mặt trăng** xanh bạc từ `Trăng mọc` đến `Trăng lặn` kèm pha trăng thực tế, góc cao độ và nút **`Nhắc tôi`** lịch Nhật/Nguyệt thực Việt Nam 2026–2030.
-            - **Hiệu ứng Thời tiết 3D cấp độ Xiaomi Weather:**
-              - Mây khối thể tích trôi đa tầng, chữ số nhiệt độ glass hiện đại tạo chiều sâu 3D khi che một phần Mặt trời, mưa/gợn nước/sương mù/tuyết bay phía trước chữ, cùng **thanh biên độ nhiệt độ gradient** trong dự báo 10 ngày.
-            - **8 giao diện Widget & đồng bộ thời tiết trực tiếp:**
-              - Bổ sung **`Bầu trời động (Theo thời tiết)`**, **`Đêm Thiên văn (Cosmic Dark)`**, **`Hoàng hôn Gradient`**, **`Cyber Neon`** cùng 4 theme kính mờ/HyperOS; đồng bộ icon vector sắc nét & bitmap Mặt trăng chân thực lên widget.
-            - **Dual APK Downloads:** `xTer-Flow-v1.2.34.apk` (`targetSdk=22`) & `xTer-Flow-v1.2.34-android14-compat.apk` (`targetSdk=24`).
+            ### Có gì mới trong xTer Flow v1.2.35:
+            - **Hệ thống Shader Thời tiết Thời gian thực (AGSL 5–7 Octave FBM + Không nhấp nháy):**
+              - Mây thể tích domain-warped FBM nhiều tầng có tự đổ bóng, viền bạc ánh trăng/nắng, chuyển cảnh mượt mà giữa các trạng thái thời tiết và giữ nguyên trạng thái khi quay lại từ nền.
+              - Nâng cấp Mặt Trăng & Mặt Trời chân thực với độ tương phản hố va chạm sắc nét, quầng sáng tán xạ & tương tác ánh sáng với mây.
+            - **Thiết kế lại toàn bộ Widget màn hình chính & xem trước đồng bộ:**
+              - Tái cấu trúc tỷ lệ bố cục chuẩn Apple Weather / Xiaomi Weather cho đủ kích thước (Nhỏ, Gọn, 4×2, 4×3 có dự báo theo giờ, 4×4 có giờ + 5 ngày, Tuần, Flip Clock).
+              - Hoạt ảnh mây trôi 8 khung hình cross-dissolve không nhấp nháy, giữ nguyên giới hạn IPC Binder an toàn và hỗ trợ tùy chỉnh kích thước/vị trí Mặt Trăng & Mặt Trời.
+            - **Thiết kế lại Lịch Việt & Lịch của tôi:**
+              - Hỗ trợ **vuốt ngang chuyển tháng** mượt mà (`HorizontalPager`), giữ nguyên độ chính xác Âm lịch Việt Nam UTC+7 & ngày lễ Việt Nam.
+              - Thay thế nút `+/-` bằng **bộ chọn ngày dạng bánh xe cuộn 3 cột (Ngày / Tháng / Năm)** trong hộp thoại thêm/sửa sự kiện.
+            - **Dual APK Downloads:** `xTer-Flow-v1.2.35.apk` (`targetSdk=22`) & `xTer-Flow-v1.2.35-android14-compat.apk` (`targetSdk=24`).
           files: |
-            xTer-Flow-v1.2.34.apk
-            xTer-Flow-v1.2.34-android14-compat.apk
+            xTer-Flow-v1.2.35.apk
+            xTer-Flow-v1.2.35-android14-compat.apk

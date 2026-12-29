@@ -183,5 +183,65 @@ class LunarCalendarUnitTest {
             )
         }
     }
+
+    @Test
+    fun atmosphericShaderStatesAndTransitionControllerStaySmoothAndValid() {
+        val clearDaySun = com.xter.fcmxter.weather.SunStatus(
+            isDaytime = true,
+            progress = 0.50f,
+            sunriseText = "05:30",
+            sunsetText = "18:00",
+            phaseLabel = "Ban trưa",
+            skyTime = com.xter.fcmxter.weather.SkyTimeOfDay.NOON
+        )
+        val nightSun = com.xter.fcmxter.weather.SunStatus(
+            isDaytime = false,
+            progress = 0f,
+            sunriseText = "05:30",
+            sunsetText = "18:00",
+            phaseLabel = "Ban đêm",
+            skyTime = com.xter.fcmxter.weather.SkyTimeOfDay.NIGHT
+        )
+
+        val clearDay = com.xter.fcmxter.ui.screens.weather.WeatherAtmosphereRenderer.resolveTargetAtmosphere(
+            weatherCode = 0, sunStatus = clearDaySun, windSpeedKmh = 10.0, humidityPercent = 55
+        )
+        val stormState = com.xter.fcmxter.ui.screens.weather.WeatherAtmosphereRenderer.resolveTargetAtmosphere(
+            weatherCode = 95, sunStatus = nightSun, windSpeedKmh = 35.0, humidityPercent = 94
+        )
+        assertTrue(clearDay.sunLightIntensity > stormState.sunLightIntensity)
+        assertTrue(stormState.cloudDensity > clearDay.cloudDensity)
+        assertTrue(stormState.stormFactor == 1.0f)
+
+        val controller = com.xter.fcmxter.ui.screens.weather.WeatherTransitionController(clearDay)
+        val mid = controller.stepTowards(stormState, dtSec = 0.05f)
+        assertTrue(mid.cloudDensity > clearDay.cloudDensity && mid.cloudDensity < stormState.cloudDensity)
+        assertTrue(mid.stormFactor in 0.01f..0.99f)
+
+        val ultra33 = com.xter.fcmxter.ui.screens.weather.WeatherRenderingConfig.resolveQualityProfile(
+            com.xter.fcmxter.weather.RenderQuality.ULTRA, systemBatterySaver = false, sdkInt = 33
+        )
+        val saver33 = com.xter.fcmxter.ui.screens.weather.WeatherRenderingConfig.resolveQualityProfile(
+            com.xter.fcmxter.weather.RenderQuality.ULTRA, systemBatterySaver = true, sdkInt = 33
+        )
+        assertEquals(7, ultra33.fbmOctaves)
+        assertEquals(com.xter.fcmxter.ui.screens.weather.ShaderQualityProfile.LOW, saver33)
+        assertTrue(saver33.fbmOctaves in 5..7)
+    }
+
+    @Test
+    fun calendarWheelBoundsAndHorizontalPagerMathClampAccurately() {
+        assertEquals(29, com.xter.fcmxter.ui.screens.weather.CalendarWheelMath.maxDaysInMonth(2024, 2, isLunar = false, isLeapMonth = false))
+        assertEquals(28, com.xter.fcmxter.ui.screens.weather.CalendarWheelMath.maxDaysInMonth(2026, 2, isLunar = false, isLeapMonth = false))
+        assertEquals(30, com.xter.fcmxter.ui.screens.weather.CalendarWheelMath.maxDaysInMonth(2026, 4, isLunar = false, isLeapMonth = false))
+        assertEquals(28, com.xter.fcmxter.ui.screens.weather.CalendarWheelMath.clampDay(31, 2026, 2, isLunar = false, isLeapMonth = false))
+
+        val lunarFeb2026Days = com.xter.fcmxter.ui.screens.weather.CalendarWheelMath.maxDaysInMonth(2026, 12, isLunar = true, isLeapMonth = false)
+        assertTrue(lunarFeb2026Days in 29..30)
+        assertEquals(lunarFeb2026Days, com.xter.fcmxter.ui.screens.weather.CalendarWheelMath.clampDay(31, 2026, 12, isLunar = true, isLeapMonth = false))
+
+        val page = com.xter.fcmxter.ui.screens.weather.CalendarPagerMath.pageFor(2, 2026)
+        assertEquals(2026 to 2, com.xter.fcmxter.ui.screens.weather.CalendarPagerMath.yearMonthForPage(page))
+    }
 }
 

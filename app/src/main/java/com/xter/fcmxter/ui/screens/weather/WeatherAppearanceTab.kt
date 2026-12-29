@@ -234,7 +234,7 @@ fun WeatherAppearanceTab(
                 }
                 WeatherToggleRow(
                     title = "Hiệu ứng động trên Widget",
-                    subtitle = "Mây khối FBM trôi 6 khung hình mượt mà trên màn hình chính (An toàn bộ nhớ)",
+                    subtitle = "Mây khối FBM 8 khung hình chuyển mượt không nháy sáng (An toàn bộ nhớ)",
                     checked = config.enableWidgetDynamicEffects,
                     onCheckedChange = { v -> onUpdateConfig { it.copy(enableWidgetDynamicEffects = v) } },
                     showDivider = false,
@@ -289,7 +289,7 @@ fun WeatherAppearanceTab(
                         WidgetCelestialPosition.entries.forEach { pos ->
                             val selected = config.widgetCelestialPosition == pos
                             val displayLabel = if (pos == WidgetCelestialPosition.BEHIND_TEXT) {
-                                "Nền chìm"
+                                "Nền chìm (sau chữ)"
                             } else pos.label
                             Box(
                                 modifier = Modifier
@@ -305,27 +305,20 @@ fun WeatherAppearanceTab(
                                     .clickable {
                                         onUpdateConfig { it.copy(widgetCelestialPosition = pos) }
                                     }
-                                    .padding(horizontal = 6.dp, vertical = 8.dp)
+                                    .padding(horizontal = 6.dp, vertical = 6.dp)
                                     .testTag("widget_celestial_pos_${pos.id}"),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = displayLabel,
-                                    style = MaterialTheme.typography.labelMedium,
+                                    style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                     color = if (selected) colors.accent else colors.primaryText,
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
-                    }
-                    if (config.widgetCelestialPosition == WidgetCelestialPosition.BEHIND_TEXT) {
-                        Text(
-                            text = "Hiển thị chìm sau chữ & đồng hồ với độ mờ dịu mắt.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.mutedText
-                        )
                     }
                 }
             }

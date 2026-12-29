@@ -7,7 +7,6 @@ import androidx.annotation.RequiresApi
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ShaderBrush
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -19,15 +18,15 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * Flagship Apple iOS Weather / Xiaomi HyperOS procedural volumetric cloud engine:
- * - Android 13+ (API 33+): genuine 2D value noise -> 5-octave FBM -> Domain Warping
- *   (`q = fbm(p + t)`, `r = fbm(p + 2*q + t2)`, `density = fbm(p + 2.2*r)`) with directional
- *   derivative pseudo-normal lighting (`density(p + lightDir*eps) - density(p)`) for sunlit/moonlit
- *   silver-blue rims, deep midnight slate/navy self-shadowing, crepuscular rays, storm anvil flashes,
- *   and anti-banding hash dithering.
+ * Flagship Apple Weather / Xiaomi HyperOS Weather procedural atmospheric shader engine:
+ * - Android 13+ (API 33+): Real-time AGSL RuntimeShader with 5-7 adaptive FBM octaves,
+ *   domain-warped 3-layer volumetric clouds (cirrus veil, mid cumulus/stratocumulus deck,
+ *   foreground scud/fog), 2-step directional self-shadowing, Henyey-Greenstein forward scattering
+ *   silver-lining, crepuscular rays, horizon atmospheric haze, HDR soft tone-mapping, and
+ *   anti-banding dithering.
  * - Seamless Tileable Bitmap Fallback (API <= 32 / Battery Saver / Home-Screen Widgets):
- *   pre-generates periodic tileable domain-warped FBM cloud textures once on a background thread
- *   and scrolls 3 parallax copies smoothly across the viewport — ZERO polygons, triangles, or flat ellipses.
+ *   horizontally periodic domain-warped FBM cloud bitmaps rendered off the UI thread and scrolled
+ *   with parallax — zero polygons, triangles, or flat ellipses.
  */
 object WeatherCloudShader {
 
@@ -43,11 +42,19 @@ object WeatherCloudShader {
         uniform float4 uCloudMidColor;
         uniform float4 uCloudRimColor;
         uniform float4 uGlowColor;
+        uniform float4 uHazeColor;
         uniform float uCloudDensity;
+        uniform float uHazeFactor;
+        uniform float uFogFactor;
         uniform float uIsNight;
         uniform float uIsStorm;
         uniform float uIsGolden;
+        uniform float uSunIntensity;
+        uniform float uSilverLining;
+        uniform float uRayIntensity;
         uniform float uFlash;
+        uniform float uOctaves;
+        uniform float uEnableDither;
         uniform float2 uCelestialPos;
 
         float hash21(float2 p) {
@@ -67,7 +74,7 @@ object WeatherCloudShader {
             return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
         }
 
-        // 4-octave rotated FBM (octave rotation eliminates grid/diagonal artifacts)
+        // 4-octave rotated FBM for domain warp basis vectors
         float fbm4(float2 p) {
             float v = 0.0;
             float amp = 0.52;
@@ -80,30 +87,45 @@ object WeatherCloudShader {
             return v;
         }
 
-        // 5-octave rotated FBM for sculpted, billowy volumetric cloud formations
-        float fbm5(float2 p) {
+        // Adaptive 5..7-octave rotated FBM with constant loop bound (safe across all GPUs)
+        float fbmAdaptive(float2 p, float octaves) {
             float v = 0.0;
             float amp = 0.51;
+            float norm = 0.0;
             float2 shift = float2(19.3, 41.7);
-            for (int i = 0; i < 5; i++) {
-                v += amp * valueNoise(p);
+            for (int i = 0; i < 7; i++) {
+                float active = step(float(i), octaves - 0.5);
+                v += active * amp * valueNoise(p);
+                norm += active * amp;
                 p = float2(p.x * 0.80 - p.y * 0.60, p.x * 0.60 + p.y * 0.80) * 2.04 + shift;
                 amp *= 0.49;
             }
-            return v;
+            return v / max(norm, 0.001);
         }
 
-        // Domain-warped cloud density field (Inigo Quilez / HyperOS volumetric style)
-        float warpedCloud(float2 p, float t) {
+        // Double domain-warped volumetric cloud density field
+        float warpedCloud(float2 p, float t, float octaves) {
             float2 q = float2(
-                fbm4(p + float2(t * 0.075, 0.0)),
-                fbm4(p + float2(5.2, 1.3) - float2(t * 0.042, t * 0.018))
+                fbm4(p + float2(t * 0.072, 0.0)),
+                fbm4(p + float2(5.2, 1.3) - float2(t * 0.038, t * 0.016))
             );
             float2 r = float2(
-                fbm4(p + 2.0 * q + float2(1.7, 9.2) + float2(t * 0.095, 0.0)),
-                fbm4(p + 2.0 * q + float2(8.3, 2.8) - float2(t * 0.055, t * 0.012))
+                fbm4(p + 1.95 * q + float2(1.7, 9.2) + float2(t * 0.088, 0.0)),
+                fbm4(p + 1.95 * q + float2(8.3, 2.8) - float2(t * 0.048, t * 0.012))
             );
-            return fbm5(p + 2.2 * r);
+            return fbmAdaptive(p + 2.15 * r, octaves);
+        }
+
+        // Henyey-Greenstein forward scattering phase function approximation
+        float hgPhase(float cosTheta, float g) {
+            float g2 = g * g;
+            float denom = pow(max(0.05, 1.0 + g2 - 2.0 * g * cosTheta), 1.5);
+            return (1.0 - g2) / (4.0 * 3.14159 * denom);
+        }
+
+        // Soft filmic shoulder compression preventing blown-out neon highlights
+        float3 softHdrToneMap(float3 c) {
+            return (c * (1.0 + c * 0.12)) / (1.0 + c * 0.24);
         }
 
         half4 main(float2 fragCoord) {
@@ -111,96 +133,110 @@ object WeatherCloudShader {
             float2 uv = fragCoord / res;
             float aspect = res.x / res.y;
 
-            // Rich 3-stop atmospheric sky gradient
+            // Smooth 3-stop atmospheric sky dome
             float3 sky = uv.y < 0.52
-                ? mix(uTopColor.rgb, uMidColor.rgb, uv.y / 0.52)
-                : mix(uMidColor.rgb, uBotColor.rgb, (uv.y - 0.52) / 0.48);
+                ? mix(uTopColor.rgb, uMidColor.rgb, smoothstep(0.0, 0.52, uv.y))
+                : mix(uMidColor.rgb, uBotColor.rgb, smoothstep(0.52, 1.0, uv.y));
 
-            // Celestial scattering & subtle crepuscular rays on clear / golden hour daylight
-            float2 celUv = uCelestialPos + uParallax * 0.030;
+            // Celestial atmospheric scattering & corona
+            float2 celUv = uCelestialPos + uParallax * 0.032;
             float2 cDelta = (uv - celUv) * float2(aspect, 1.0);
             float cDist = length(cDelta);
-            float corona = exp(-cDist * (uIsNight > 0.5 ? 4.6 : 2.5));
-            float wideGlow = exp(-cDist * 1.25) * (uIsNight > 0.5 ? 0.14 : 0.28);
-            sky += uGlowColor.rgb * (corona * (uIsNight > 0.5 ? 0.30 : 0.44) + wideGlow);
+            float corona = exp(-cDist * (uIsNight > 0.5 ? 4.4 : 2.5));
+            float wideScatter = exp(-cDist * 1.25) * (uIsNight > 0.5 ? 0.14 : 0.26);
+            sky += uGlowColor.rgb * (corona * (uIsNight > 0.5 ? 0.28 : 0.42) + wideScatter) * uSunIntensity;
 
-            if (uIsNight < 0.5 && uIsStorm < 0.5) {
+            // Subtle crepuscular sunbeams filtering through partial cloud openings
+            if (uRayIntensity > 0.01 && uIsNight < 0.5 && uIsStorm < 0.5) {
                 float angle = atan(cDelta.y, cDelta.x);
-                float rays = pow(max(0.0, 0.5 + 0.5 * sin(angle * 9.0 + uTime * 0.08) * cos(angle * 5.0 - 0.7)), 3.0);
-                float rayFade = exp(-cDist * 1.65) * (1.0 - clamp(uCloudDensity * 0.65, 0.0, 0.65));
-                sky += uGlowColor.rgb * rays * rayFade * (uIsGolden > 0.5 ? 0.24 : 0.15);
+                float beams = pow(max(0.0, 0.5 + 0.5 * sin(angle * 9.0 + uTime * 0.07) * cos(angle * 5.0 - 0.7)), 2.8);
+                float beamFade = exp(-cDist * 1.55) * (1.0 - clamp(uCloudDensity * 0.62, 0.0, 0.62));
+                sky += uGlowColor.rgb * beams * beamFade * uRayIntensity * (uIsGolden > 0.5 ? 1.15 : 0.78);
             }
 
-            // Internal storm lightning sky scatter
+            // Soft internal storm sheet illumination in upper sky
             if (uFlash > 0.01) {
-                sky = mix(sky, float3(0.84, 0.91, 1.0), clamp(uFlash * 0.48, 0.0, 0.48));
+                float sheetGrad = smoothstep(0.95, 0.05, uv.y);
+                sky = mix(sky, float3(0.76, 0.86, 1.0), clamp(uFlash * 0.34 * sheetGrad, 0.0, 0.38));
             }
 
             if (uCloudDensity > 0.02) {
-                float wind = clamp(uWindSpeed, 0.04, 0.40);
-                float2 lightDir = normalize(float2(celUv.x - uv.x, celUv.y - uv.y - 0.35) + float2(0.001, -0.25));
-                float threshold = mix(0.66, 0.30, clamp(uCloudDensity, 0.0, 1.0));
+                float wind = clamp(uWindSpeed, 0.05, 0.44);
+                float2 lightDir = normalize(float2(celUv.x - uv.x, celUv.y - uv.y - 0.32) + float2(0.001, -0.25));
+                float threshold = mix(0.67, 0.29, clamp(uCloudDensity, 0.0, 1.0));
 
-                // Far soft stratus deck (subtle parallax depth)
+                // Layer 1: High-altitude soft cirrus / stratus veil (slowest parallax)
                 float2 pFar = float2(
-                    uv.x * aspect * 1.35 - uTime * (wind * 0.14) + uParallax.x * 0.020,
-                    uv.y * 1.95 + uParallax.y * 0.012
+                    uv.x * aspect * 1.32 - uTime * (wind * 0.13) + uParallax.x * 0.018,
+                    uv.y * 1.90 + uParallax.y * 0.010
                 );
                 float dFar = fbm4(pFar + float2(3.1, 7.4));
-                float farMask = smoothstep(threshold + 0.06, 0.94, dFar) * smoothstep(1.06, 0.16, uv.y);
-                float3 farCol = mix(uCloudCoreColor.rgb, uCloudMidColor.rgb, smoothstep(0.32, 0.85, dFar));
+                float farMask = smoothstep(threshold + 0.06, 0.94, dFar) * smoothstep(1.06, 0.14, uv.y);
+                float3 farCol = mix(uCloudCoreColor.rgb, uCloudMidColor.rgb, smoothstep(0.32, 0.86, dFar));
                 sky = mix(sky, farCol, farMask * clamp(uCloudDensity * 0.42, 0.0, 0.44));
 
-                // Main sculpted domain-warped volumetric deck with directional derivative pseudo-normal lighting
+                // Layer 2: Main sculpted volumetric cumulus/stratocumulus deck
                 float2 pMain = float2(
-                    uv.x * aspect * 1.48 - uTime * (wind * 0.28) + uParallax.x * 0.052,
-                    uv.y * 2.15 + uParallax.y * 0.028
+                    uv.x * aspect * 1.46 - uTime * (wind * 0.27) + uParallax.x * 0.050,
+                    uv.y * 2.12 + uParallax.y * 0.026
                 );
-                float density = warpedCloud(pMain, uTime * (0.28 + wind * 0.6));
-                // Offset density sample toward light source for silver-blue sunlit/moonlit rim & self-shadow
-                float dLit = warpedCloud(pMain + lightDir * 0.095, uTime * (0.28 + wind * 0.6));
-                float lightDeriv = density - dLit;
+                float warpTime = uTime * (0.26 + wind * 0.55);
+                float density = warpedCloud(pMain, warpTime, uOctaves);
 
-                // Crisp billowy coverage envelope tapering gently near bottom edge
+                // 2-step directional self-shadowing toward celestial light source
+                float dLitNear = warpedCloud(pMain + lightDir * 0.075, warpTime, max(4.0, uOctaves - 1.0));
+                float dLitFar = fbm4(pMain + lightDir * 0.165 + float2(warpTime * 0.04, 0.0));
+                float lightDeriv = (density - dLitNear) * 0.72 + (density - dLitFar) * 0.28;
+
                 float mainMask = smoothstep(threshold, threshold + 0.34, density);
-                mainMask *= smoothstep(1.05, 0.12, uv.y);
+                mainMask *= smoothstep(1.05, 0.10, uv.y);
 
-                // Dramatic high-contrast self-shadowing core -> lit silver-blue upper rim
-                float litShade = clamp(0.42 + lightDeriv * 4.4, 0.0, 1.0);
-                float ridgeRim = smoothstep(0.06, 0.36, mainMask) * (1.0 - smoothstep(0.54, 0.94, mainMask));
-                float silverRim = clamp(ridgeRim * (0.55 + exp(-cDist * 1.6) * 0.72), 0.0, 1.0);
+                // Forward scattering silver-lining around celestial glow & lit upper ridges
+                float cosAngle = clamp(1.0 - cDist * 1.35, -1.0, 1.0);
+                float hgScatter = clamp(hgPhase(cosAngle, 0.52) * 0.65, 0.0, 1.2);
+                float litShade = clamp(0.42 + lightDeriv * 4.2, 0.0, 1.0);
+                float ridgeRim = smoothstep(0.05, 0.35, mainMask) * (1.0 - smoothstep(0.55, 0.94, mainMask));
+                float silverRim = clamp(ridgeRim * (0.50 + hgScatter * uSilverLining), 0.0, 1.0);
 
                 float3 cloudCol = mix(uCloudCoreColor.rgb, uCloudMidColor.rgb, litShade);
-                cloudCol = mix(cloudCol, uCloudRimColor.rgb, clamp(silverRim * (uIsStorm > 0.5 ? 0.32 : 0.78) + max(0.0, lightDeriv * 2.2), 0.0, 0.92));
+                float rimFactor = clamp(silverRim * (uIsStorm > 0.5 ? 0.34 : 0.80) + max(0.0, lightDeriv * 2.1), 0.0, 0.92);
+                cloudCol = mix(cloudCol, uCloudRimColor.rgb, rimFactor);
 
+                // Cloud-internal thunderstorm illumination along thin ridges
                 if (uFlash > 0.01) {
-                    // Internal storm anvil flash glowing through thin cloud ridges
-                    float anvilGlow = (1.0 - smoothstep(0.25, 0.88, density)) * 0.72 + ridgeRim * 0.85;
-                    cloudCol += float3(0.58, 0.76, 1.0) * uFlash * anvilGlow;
+                    float anvilGlow = (1.0 - smoothstep(0.24, 0.88, density)) * 0.68 + ridgeRim * 0.88;
+                    cloudCol += float3(0.58, 0.76, 1.0) * uFlash * anvilGlow * 0.82;
                 }
 
-                // Thick core opacity creates authentic Xiaomi / Apple night-cloud depth
                 float mainAlpha = mainMask * clamp(uCloudDensity * (uIsNight > 0.5 ? 0.88 : 0.78), 0.0, 0.90);
                 sky = mix(sky, cloudCol, mainAlpha);
 
-                // Delicate near foreground mist wisp drifting faster for tactile parallax
+                // Layer 3: Near drifting scud/fog mist band (fastest parallax)
                 float2 pNear = float2(
-                    uv.x * aspect * 2.05 - uTime * (wind * 0.50) + uParallax.x * 0.095,
-                    uv.y * 2.85 + uParallax.y * 0.045
+                    uv.x * aspect * 2.02 - uTime * (wind * 0.48) + uParallax.x * 0.090,
+                    uv.y * 2.75 + uParallax.y * 0.042
                 );
                 float dNear = fbm4(pNear + float2(11.4, 4.9));
-                float nearMask = smoothstep(threshold + 0.14, threshold + 0.48, dNear);
-                nearMask *= smoothstep(0.92, 0.28, uv.y) * smoothstep(-0.04, 0.38, uv.y);
-                float3 nearCol = mix(uCloudMidColor.rgb, uCloudRimColor.rgb, smoothstep(0.40, 0.90, dNear) * 0.72);
-                sky = mix(sky, nearCol, nearMask * clamp(uCloudDensity * 0.24, 0.0, 0.28));
+                float nearThreshold = mix(threshold + 0.14, 0.24, clamp(uFogFactor, 0.0, 1.0));
+                float nearMask = smoothstep(nearThreshold, nearThreshold + 0.36, dNear);
+                nearMask *= smoothstep(0.95, 0.24, uv.y) * smoothstep(-0.04, 0.34, uv.y);
+                float3 nearCol = mix(uCloudMidColor.rgb, uCloudRimColor.rgb, smoothstep(0.38, 0.90, dNear) * 0.68);
+                float nearAlpha = nearMask * clamp(uCloudDensity * 0.24 + uFogFactor * 0.32, 0.0, 0.48);
+                sky = mix(sky, nearCol, nearAlpha);
             }
 
-            // Soft midnight horizon vignette keeping lower hero temperature readable
-            float horizonDepth = smoothstep(0.60, 1.0, uv.y);
-            sky = mix(sky, uTopColor.rgb * 0.78, horizonDepth * 0.28);
+            // Atmospheric horizon scattering haze & lower typography scrim
+            float horizonBand = smoothstep(0.48, 1.0, uv.y);
+            sky = mix(sky, uHazeColor.rgb, horizonBand * clamp(uHazeFactor * 0.38, 0.0, 0.36));
+            float legibilityScrim = smoothstep(0.64, 1.0, uv.y);
+            sky = mix(sky, uTopColor.rgb * 0.76, legibilityScrim * 0.24);
 
-            // Subtle per-pixel anti-banding dither (±0.5 / 255)
-            float dither = (hash21(fragCoord + fract(uTime) * 11.3) - 0.5) * (1.0 / 255.0);
+            sky = softHdrToneMap(sky);
+
+            // Subtle temporal-spatial anti-banding dither
+            float dither = uEnableDither > 0.5
+                ? (hash21(fragCoord + fract(uTime) * 7.3) - 0.5) * (1.0 / 255.0)
+                : 0.0;
             return half4(clamp(sky + dither, 0.0, 1.0), 1.0);
         }
     """
@@ -210,6 +246,47 @@ object WeatherCloudShader {
         private val runtimeShader: RuntimeShader? = runCatching {
             RuntimeShader(VOLUMETRIC_CLOUDS_AGSL)
         }.getOrNull()
+
+        fun createBrush(
+            width: Float,
+            height: Float,
+            timeSec: Float,
+            parallaxX: Float,
+            parallaxY: Float,
+            atmosphere: WeatherAtmosphericState,
+            quality: ShaderQualityProfile,
+            flashIntensity: Float
+        ): ShaderBrush? {
+            val shader = runtimeShader ?: return null
+            return runCatching {
+                shader.setFloatUniform("uResolution", width.coerceAtLeast(1f), height.coerceAtLeast(1f))
+                shader.setFloatUniform("uTime", timeSec)
+                shader.setFloatUniform("uWindSpeed", atmosphere.windFactor.coerceIn(0.05f, 0.44f))
+                shader.setFloatUniform("uParallax", parallaxX, parallaxY)
+                shader.setFloatUniform("uTopColor", atmosphere.skyTop.red, atmosphere.skyTop.green, atmosphere.skyTop.blue, 1f)
+                shader.setFloatUniform("uMidColor", atmosphere.skyMid.red, atmosphere.skyMid.green, atmosphere.skyMid.blue, 1f)
+                shader.setFloatUniform("uBotColor", atmosphere.skyBot.red, atmosphere.skyBot.green, atmosphere.skyBot.blue, 1f)
+                shader.setFloatUniform("uCloudCoreColor", atmosphere.cloudCore.red, atmosphere.cloudCore.green, atmosphere.cloudCore.blue, 1f)
+                shader.setFloatUniform("uCloudMidColor", atmosphere.cloudMid.red, atmosphere.cloudMid.green, atmosphere.cloudMid.blue, 1f)
+                shader.setFloatUniform("uCloudRimColor", atmosphere.cloudRim.red, atmosphere.cloudRim.green, atmosphere.cloudRim.blue, 1f)
+                shader.setFloatUniform("uGlowColor", atmosphere.glowColor.red, atmosphere.glowColor.green, atmosphere.glowColor.blue, 1f)
+                shader.setFloatUniform("uHazeColor", atmosphere.hazeColor.red, atmosphere.hazeColor.green, atmosphere.hazeColor.blue, 1f)
+                shader.setFloatUniform("uCloudDensity", atmosphere.cloudDensity.coerceIn(0f, 1f))
+                shader.setFloatUniform("uHazeFactor", atmosphere.hazeFactor.coerceIn(0f, 1f))
+                shader.setFloatUniform("uFogFactor", atmosphere.fogFactor.coerceIn(0f, 1f))
+                shader.setFloatUniform("uIsNight", if (atmosphere.isNight) 1f else 0f)
+                shader.setFloatUniform("uIsStorm", if (atmosphere.stormFactor > 0.35f) 1f else 0f)
+                shader.setFloatUniform("uIsGolden", if (atmosphere.isGolden) 1f else 0f)
+                shader.setFloatUniform("uSunIntensity", atmosphere.sunLightIntensity.coerceIn(0f, 1.5f))
+                shader.setFloatUniform("uSilverLining", atmosphere.silverLiningIntensity.coerceIn(0f, 1.5f))
+                shader.setFloatUniform("uRayIntensity", if (quality.enableCrepuscularRays) atmosphere.rayIntensity else 0f)
+                shader.setFloatUniform("uFlash", flashIntensity.coerceIn(0f, 1f))
+                shader.setFloatUniform("uOctaves", quality.fbmOctaves.toFloat().coerceIn(4f, 7f))
+                shader.setFloatUniform("uEnableDither", if (quality.enableDither) 1f else 0f)
+                shader.setFloatUniform("uCelestialPos", atmosphere.celestialX, atmosphere.celestialY)
+                ShaderBrush(shader)
+            }.getOrNull()
+        }
 
         fun createBrush(
             width: Float,
@@ -227,38 +304,43 @@ object WeatherCloudShader {
             celestialX: Float,
             celestialY: Float
         ): ShaderBrush? {
-            val shader = runtimeShader ?: return null
-            return runCatching {
-                val windFactor = (windSpeedKmh.toFloat() / 38f).coerceIn(0.06f, 0.38f)
-                shader.setFloatUniform("uResolution", width.coerceAtLeast(1f), height.coerceAtLeast(1f))
-                shader.setFloatUniform("uTime", timeSec)
-                shader.setFloatUniform("uWindSpeed", windFactor)
-                shader.setFloatUniform("uParallax", parallaxX, parallaxY)
-                shader.setFloatUniform("uTopColor", palette.skyTop.red, palette.skyTop.green, palette.skyTop.blue, 1f)
-                shader.setFloatUniform("uMidColor", palette.skyMid.red, palette.skyMid.green, palette.skyMid.blue, 1f)
-                shader.setFloatUniform("uBotColor", palette.skyBot.red, palette.skyBot.green, palette.skyBot.blue, 1f)
-                shader.setFloatUniform("uCloudCoreColor", palette.cloudCore.red, palette.cloudCore.green, palette.cloudCore.blue, 1f)
-                shader.setFloatUniform("uCloudMidColor", palette.cloudMid.red, palette.cloudMid.green, palette.cloudMid.blue, 1f)
-                shader.setFloatUniform("uCloudRimColor", palette.cloudRim.red, palette.cloudRim.green, palette.cloudRim.blue, 1f)
-                shader.setFloatUniform("uGlowColor", palette.glow.red, palette.glow.green, palette.glow.blue, 1f)
-                shader.setFloatUniform("uCloudDensity", cloudDensity.coerceIn(0f, 1f))
-                shader.setFloatUniform("uIsNight", if (isNight) 1f else 0f)
-                shader.setFloatUniform("uIsStorm", if (isStorm) 1f else 0f)
-                shader.setFloatUniform("uIsGolden", if (isGolden) 1f else 0f)
-                shader.setFloatUniform("uFlash", flashIntensity.coerceIn(0f, 1f))
-                shader.setFloatUniform("uCelestialPos", celestialX, celestialY)
-                ShaderBrush(shader)
-            }.getOrNull()
+            val state = WeatherAtmosphericState(
+                skyTop = palette.skyTop,
+                skyMid = palette.skyMid,
+                skyBot = palette.skyBot,
+                cloudCore = palette.cloudCore,
+                cloudMid = palette.cloudMid,
+                cloudRim = palette.cloudRim,
+                glowColor = palette.glow,
+                hazeColor = palette.skyBot,
+                cloudDensity = cloudDensity,
+                hazeFactor = 0.25f,
+                fogFactor = 0f,
+                rainFactor = 0f,
+                stormFactor = if (isStorm) 1f else 0f,
+                snowFactor = 0f,
+                isNight = isNight,
+                isGolden = isGolden,
+                sunLightIntensity = if (isNight) 0.55f else 0.95f,
+                silverLiningIntensity = 0.85f,
+                rayIntensity = if (isGolden) 0.24f else 0.14f,
+                windFactor = (windSpeedKmh.toFloat() / 38f).coerceIn(0.06f, 0.40f),
+                celestialX = celestialX,
+                celestialY = celestialY
+            )
+            return createBrush(
+                width = width,
+                height = height,
+                timeSec = timeSec,
+                parallaxX = parallaxX,
+                parallaxY = parallaxY,
+                atmosphere = state,
+                quality = ShaderQualityProfile.HIGH,
+                flashIntensity = flashIntensity
+            )
         }
     }
 
-    /**
-     * Three distinct high-contrast sky & cloud palettes matching Apple iOS / Xiaomi Weather:
-     * - Night Cloudy: deep midnight indigo `#0B1020 -> #161E35`, dark billowing cores `#0E1324`,
-     *   soft moonlit lavender-silver rims `#5B6B8C`.
-     * - Clear / Golden Hour / Daylight: rich azure or warm coral-gold sky with crisp sunlit white clouds.
-     * - Rain / Thunderstorm: dramatic charcoal-blue storm anvils with cool electric flash rim.
-     */
     data class CloudPalette(
         val skyTop: Color,
         val skyMid: Color,
@@ -275,64 +357,61 @@ object WeatherCloudShader {
         isRain: Boolean
     ): CloudPalette = when {
         isStorm -> CloudPalette(
-            skyTop = Color(0xFF0A0F1C),
-            skyMid = Color(0xFF151E30),
-            skyBot = Color(0xFF233047),
-            cloudCore = Color(0xFF0D1422),
-            cloudMid = Color(0xFF253248),
-            cloudRim = Color(0xFF6B81A3),
+            skyTop = Color(0xFF070C17),
+            skyMid = Color(0xFF121C2F),
+            skyBot = Color(0xFF1E2B44),
+            cloudCore = Color(0xFF0B111F),
+            cloudMid = Color(0xFF212E45),
+            cloudRim = Color(0xFF6880A6),
             glow = Color(0xFF93C5FD)
         )
         isRain && skyTime != SkyTimeOfDay.NIGHT -> CloudPalette(
-            skyTop = Color(0xFF132238),
-            skyMid = Color(0xFF223752),
-            skyBot = Color(0xFF39516C),
-            cloudCore = Color(0xFF1A2A3E),
-            cloudMid = Color(0xFF475C76),
-            cloudRim = Color(0xFFBACAE0),
+            skyTop = Color(0xFF14243A),
+            skyMid = Color(0xFF233954),
+            skyBot = Color(0xFF39526E),
+            cloudCore = Color(0xFF1B2B40),
+            cloudMid = Color(0xFF445A74),
+            cloudRim = Color(0xFFB3C5DC),
             glow = Color(0xFFBAE6FD)
         )
         skyTime == SkyTimeOfDay.NIGHT -> CloudPalette(
-            skyTop = Color(0xFF0B1020),
-            skyMid = Color(0xFF11172B),
-            skyBot = Color(0xFF161E35),
-            cloudCore = Color(0xFF0E1324),
-            cloudMid = Color(0xFF28334E),
-            cloudRim = Color(0xFF5B6B8C),
-            glow = Color(0xFF9CB4DE)
+            skyTop = Color(0xFF080D1C),
+            skyMid = Color(0xFF10172C),
+            skyBot = Color(0xFF17203A),
+            cloudCore = Color(0xFF0C1224),
+            cloudMid = Color(0xFF24304C),
+            cloudRim = Color(0xFF64779C),
+            glow = Color(0xFFA5BEE8)
         )
         skyTime == SkyTimeOfDay.DUSK -> CloudPalette(
-            skyTop = Color(0xFF141838),
-            skyMid = Color(0xFF2C265E),
-            skyBot = Color(0xFF5B3266),
-            cloudCore = Color(0xFF1A193B),
-            cloudMid = Color(0xFF5E416E),
+            skyTop = Color(0xFF161A3E),
+            skyMid = Color(0xFF392964),
+            skyBot = Color(0xFF8C3E62),
+            cloudCore = Color(0xFF1E1A3E),
+            cloudMid = Color(0xFF6D4474),
             cloudRim = Color(0xFFFDA4AF),
             glow = Color(0xFFFB923C)
         )
         skyTime == SkyTimeOfDay.DAWN || skyTime == SkyTimeOfDay.GOLDEN_HOUR -> CloudPalette(
-            skyTop = Color(0xFF1D3E78),
-            skyMid = Color(0xFF5C4480),
+            skyTop = Color(0xFF183A73),
+            skyMid = Color(0xFF5D4682),
             skyBot = Color(0xFFDC7244),
-            cloudCore = Color(0xFF473358),
+            cloudCore = Color(0xFF47355C),
             cloudMid = Color(0xFFE09F7D),
             cloudRim = Color(0xFFFFF1D6),
             glow = Color(0xFFFDE047)
         )
         else -> CloudPalette(
-            skyTop = Color(0xFF0A4F9E),
-            skyMid = Color(0xFF1C75D2),
-            skyBot = Color(0xFF54A8F0),
-            cloudCore = Color(0xFF6B9FD4),
-            cloudMid = Color(0xFFCDE4FA),
+            skyTop = Color(0xFF0A4D9B),
+            skyMid = Color(0xFF1A73CF),
+            skyBot = Color(0xFF53A6EF),
+            cloudCore = Color(0xFF5D92CB),
+            cloudMid = Color(0xFFC8E2FA),
             cloudRim = Color(0xFFFFFFFF),
             glow = Color(0xFFFEF08A)
         )
     }
 
-    /**
-     * Integer color tuple matching [CloudPalette] for fast offscreen Bitmap synthesis (zero Compose boxing).
-     */
     data class CloudArgbPalette(
         val skyTop: Int,
         val skyMid: Int,
@@ -348,59 +427,58 @@ object WeatherCloudShader {
         isRain: Boolean
     ): CloudArgbPalette = when {
         isStorm -> CloudArgbPalette(
-            skyTop = 0xFF0A0F1C.toInt(),
-            skyMid = 0xFF151E30.toInt(),
-            skyBot = 0xFF233047.toInt(),
-            cloudCore = 0xFF0D1422.toInt(),
-            cloudMid = 0xFF253248.toInt(),
-            cloudRim = 0xFF6B81A3.toInt()
+            skyTop = 0xFF070C17.toInt(),
+            skyMid = 0xFF121C2F.toInt(),
+            skyBot = 0xFF1E2B44.toInt(),
+            cloudCore = 0xFF0B111F.toInt(),
+            cloudMid = 0xFF212E45.toInt(),
+            cloudRim = 0xFF6880A6.toInt()
         )
         isRain && skyTime != SkyTimeOfDay.NIGHT -> CloudArgbPalette(
-            skyTop = 0xFF132238.toInt(),
-            skyMid = 0xFF223752.toInt(),
-            skyBot = 0xFF39516C.toInt(),
-            cloudCore = 0xFF1A2A3E.toInt(),
-            cloudMid = 0xFF475C76.toInt(),
-            cloudRim = 0xFFBACAE0.toInt()
+            skyTop = 0xFF14243A.toInt(),
+            skyMid = 0xFF233954.toInt(),
+            skyBot = 0xFF39526E.toInt(),
+            cloudCore = 0xFF1B2B40.toInt(),
+            cloudMid = 0xFF445A74.toInt(),
+            cloudRim = 0xFFB3C5DC.toInt()
         )
         skyTime == SkyTimeOfDay.NIGHT -> CloudArgbPalette(
-            skyTop = 0xFF0B1020.toInt(),
-            skyMid = 0xFF11172B.toInt(),
-            skyBot = 0xFF161E35.toInt(),
-            cloudCore = 0xFF0E1324.toInt(),
-            cloudMid = 0xFF28334E.toInt(),
-            cloudRim = 0xFF5B6B8C.toInt()
+            skyTop = 0xFF080D1C.toInt(),
+            skyMid = 0xFF10172C.toInt(),
+            skyBot = 0xFF17203A.toInt(),
+            cloudCore = 0xFF0C1224.toInt(),
+            cloudMid = 0xFF24304C.toInt(),
+            cloudRim = 0xFF64779C.toInt()
         )
         skyTime == SkyTimeOfDay.DUSK -> CloudArgbPalette(
-            skyTop = 0xFF141838.toInt(),
-            skyMid = 0xFF2C265E.toInt(),
-            skyBot = 0xFF5B3266.toInt(),
-            cloudCore = 0xFF1A193B.toInt(),
-            cloudMid = 0xFF5E416E.toInt(),
+            skyTop = 0xFF161A3E.toInt(),
+            skyMid = 0xFF392964.toInt(),
+            skyBot = 0xFF8C3E62.toInt(),
+            cloudCore = 0xFF1E1A3E.toInt(),
+            cloudMid = 0xFF6D4474.toInt(),
             cloudRim = 0xFFFDA4AF.toInt()
         )
         skyTime == SkyTimeOfDay.DAWN || skyTime == SkyTimeOfDay.GOLDEN_HOUR -> CloudArgbPalette(
-            skyTop = 0xFF1D3E78.toInt(),
-            skyMid = 0xFF5C4480.toInt(),
+            skyTop = 0xFF183A73.toInt(),
+            skyMid = 0xFF5D4682.toInt(),
             skyBot = 0xFFDC7244.toInt(),
-            cloudCore = 0xFF473358.toInt(),
+            cloudCore = 0xFF47355C.toInt(),
             cloudMid = 0xFFE09F7D.toInt(),
             cloudRim = 0xFFFFF1D6.toInt()
         )
         else -> CloudArgbPalette(
-            skyTop = 0xFF0A4F9E.toInt(),
-            skyMid = 0xFF1C75D2.toInt(),
-            skyBot = 0xFF54A8F0.toInt(),
-            cloudCore = 0xFF6B9FD4.toInt(),
-            cloudMid = 0xFFCDE4FA.toInt(),
+            skyTop = 0xFF0A4D9B.toInt(),
+            skyMid = 0xFF1A73CF.toInt(),
+            skyBot = 0xFF53A6EF.toInt(),
+            cloudCore = 0xFF5D92CB.toInt(),
+            cloudMid = 0xFFC8E2FA.toInt(),
             cloudRim = 0xFFFFFFFF.toInt()
         )
     }
 
     /**
-     * Generates a mathematically **horizontally tileable** domain-warped FBM volumetric cloud
-     * bitmap with directional derivative pseudo-normal lighting. Because integer lattice X wraps
-     * modulo `periodX`, scrolling copies side-by-side has ZERO seam and ZERO polygon artifacts.
+     * Horizontally tileable domain-warped FBM volumetric cloud bitmap with 2-step directional
+     * self-shadowing. Used by API <= 32 fallback, Battery Saver, and WidgetRenderEngine.
      */
     fun generateSeamlessCloudLayerBitmap(
         width: Int = 256,
@@ -435,7 +513,6 @@ object WeatherCloudShader {
 
         for (y in 0 until safeH) {
             val v = y.toFloat() / safeH.toFloat()
-            // Gentle vertical envelope keeping billowy tops clear and fading softly toward horizon
             val vEnv = smoothStep(0.0f, 0.16f, v) * smoothStep(1.0f, 0.18f, v)
             val py = v * 2.2f + seedOffset
 
@@ -450,11 +527,12 @@ object WeatherCloudShader {
                     continue
                 }
 
-                // Directional derivative pseudo-normal lighting (sun/moon above-right)
                 val dLight = sampleTileableWarpedDensity(px + epsX, py + epsY, basePeriodX, basePeriodY, seedOffset)
-                val slopeLit = ((d - dLight) * 4.5f + 0.44f).coerceIn(0f, 1f)
+                val dLightFar = sampleTileableWarpedDensity(px + epsX * 2f, py + epsY * 2f, basePeriodX, basePeriodY, seedOffset)
+                val lightDelta = (d - dLight) * 0.72f + (d - dLightFar) * 0.28f
+                val slopeLit = (lightDelta * 4.5f + 0.44f).coerceIn(0f, 1f)
                 val rimBand = smoothStep(0.05f, 0.34f, mask) * (1f - smoothStep(0.54f, 0.94f, mask))
-                val rimMix = (rimBand * 0.72f + (d - dLight).coerceAtLeast(0f) * 2.4f).coerceIn(0f, 0.92f)
+                val rimMix = (rimBand * 0.72f + lightDelta.coerceAtLeast(0f) * 2.3f).coerceIn(0f, 0.92f)
 
                 val baseR = cr + (mr - cr) * slopeLit
                 val baseG = cg + (mg - cg) * slopeLit
@@ -471,10 +549,6 @@ object WeatherCloudShader {
         return Bitmap.createBitmap(pixels, safeW, safeH, Bitmap.Config.ARGB_8888)
     }
 
-    /**
-     * Smoothly scrolls 3 parallax copies of the pre-generated tileable domain-warped FBM cloud bitmap
-     * for Android 12 or lower / Battery Saver — ZERO polygons, ZERO triangles, ZERO ellipses.
-     */
     fun DrawScope.drawSeamlessFbmFallbackClouds(
         cloudTileFar: ImageBitmap,
         cloudTileMain: ImageBitmap,
@@ -489,7 +563,6 @@ object WeatherCloudShader {
         val w = size.width.roundToInt().coerceAtLeast(1)
         val h = size.height.roundToInt().coerceAtLeast(1)
 
-        // Layer 1: Far slow high-altitude cirrus/stratus
         drawWrappedParallaxLayer(
             tile = cloudTileFar,
             scrollPx = timeSec * 10f * wind - shiftX * 0.35f,
@@ -498,7 +571,6 @@ object WeatherCloudShader {
             drawHeight = (h * 0.86f).roundToInt(),
             alpha = (0.46f * density).coerceIn(0f, 0.52f)
         )
-        // Layer 2: Main sculpted volumetric cloud deck
         drawWrappedParallaxLayer(
             tile = cloudTileMain,
             scrollPx = timeSec * 22f * wind - shiftX * 0.72f,
@@ -507,7 +579,6 @@ object WeatherCloudShader {
             drawHeight = (h * 0.96f).roundToInt(),
             alpha = (0.90f * density).coerceIn(0f, 0.92f)
         )
-        // Layer 3: Subtle near wisps for cinematic parallax depth
         drawWrappedParallaxLayer(
             tile = cloudTileFar,
             scrollPx = timeSec * 38f * wind + w * 0.42f - shiftX * 1.05f,
@@ -543,10 +614,6 @@ object WeatherCloudShader {
         )
     }
 
-    /**
-     * Domain-warped tileable FBM cloud density in [0, 1] used by both Compose fallback
-     * and WidgetRenderEngine so widget clouds match `Thời tiết -> Chung`.
-     */
     fun sampleTileableWarpedDensity(
         px: Float,
         py: Float,
@@ -560,9 +627,6 @@ object WeatherCloudShader {
         return sampleTileableFbm4(px + rx * 1.65f, py + qy * 1.25f + 0.4f, periodX, periodY)
     }
 
-    /**
-     * Periodic 4-octave FBM noise in [0, 1] that tiles seamlessly in X modulo [periodX].
-     */
     fun sampleTileableFbm4(
         x: Float,
         y: Float,
@@ -586,9 +650,6 @@ object WeatherCloudShader {
         return v.coerceIn(0f, 1f)
     }
 
-    /**
-     * Fast CPU 4-octave FBM noise helper preserved for unit tests & non-wrapping sampling.
-     */
     fun sampleFbm4(x: Float, y: Float): Float {
         var v = 0f
         var amp = 0.52f
@@ -663,15 +724,9 @@ object WeatherCloudShader {
 
     fun isAgslSupported(): Boolean = Build.VERSION.SDK_INT >= 33
 
-    /**
-     * Convenience helper for rendering subtle sinusoidal edge wisps over the hero numeral.
-     */
     fun subtleWispAlpha(timeSec: Float, phase: Float): Float =
         (0.08f + 0.05f * sin(timeSec * 0.45f + phase * PI.toFloat())).coerceIn(0.04f, 0.16f)
 
-    /**
-     * Convert Compose [Color] to packed ARGB int cleanly without allocating.
-     */
     fun Color.toArgbInt(): Int =
         ((alpha * 255f).roundToInt().coerceIn(0, 255) shl 24) or
             ((red * 255f).roundToInt().coerceIn(0, 255) shl 16) or

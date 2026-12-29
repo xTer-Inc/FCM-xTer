@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -34,17 +35,17 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,15 +73,12 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * Apple iOS Weather / HyperOS Ultra 3-Layer Hero Card:
- * - Layer 1 (Back): 5-octave FBM AGSL volumetric clouds (3 wind-scaled parallax depth layers,
- *   directional sunlit/amber/moonlit/storm lighting, anti-banding dither), golden solar rays &
- *   corona, shooting star, twinkling stars, photorealistic Moon/Sun, and soft API <= 32 fallback.
- * - Layer 2 (Middle): High-contrast location header & giant hero temperature numeral (`19°`)
- *   occluding the Sun/Moon with real-time layout bounds tracked for rain-splash collisions.
- * - Layer 3 (Front, strictly touch-transparent): Zero-GC `RainPhysicsEngine` angled rain streaks
- *   colliding with `19°` to trigger micro-crown splashes + wet edge ripples, clinging/sliding/merging
- *   refractive water droplets on glass, bokeh snowflakes, rolling mist, and forked lightning bolts.
+ * Flagship Apple Weather / Xiaomi HyperOS Weather Hero Card:
+ * - Persistent continuous frame clock (`accumulatedTimeSec` preserved across resume & data updates)
+ *   for 100% flicker-free motion.
+ * - Pre-compiled AGSL RuntimeShader (5-7 adaptive FBM octaves via [WeatherRenderingConfig])
+ *   with smooth state transitions via [WeatherTransitionController].
+ * - Realistic [WeatherSunRenderer] / [WeatherMoonRenderer] & zero-GC [WeatherParticleSystem].
  */
 @Composable
 fun WeatherHero3DCard(
@@ -94,12 +92,19 @@ fun WeatherHero3DCard(
     solarEclipseProgress: Float = 0f,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var isResumed by remember { mutableStateOf(true) }
+    var isSystemBatterySaver by remember {
+        mutableStateOf(WeatherRenderingConfig.isSystemBatterySaver(context))
+    }
 
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
             isResumed = event == Lifecycle.Event.ON_RESUME || event == Lifecycle.Event.ON_START
+            if (event == Lifecycle.Event.ON_RESUME) {
+                isSystemBatterySaver = WeatherRenderingConfig.isSystemBatterySaver(context)
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -111,66 +116,96 @@ fun WeatherHero3DCard(
     val uvNow = weather?.uvIndexNow ?: 4.0
     val humidity = weather?.humidityPercent ?: 65
 
-    val isRain = weatherCode in listOf(51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82)
-    val isStorm = weatherCode in listOf(95, 96, 99)
-    val isSnow = weatherCode in listOf(71, 73, 75, 77, 85, 86)
-    val isFog = weatherCode in listOf(45, 48)
-    val isCloudy = weatherCode in listOf(1, 2, 3)
-    val isNight = sunStatus.skyTime == SkyTimeOfDay.NIGHT || sunStatus.skyTime == SkyTimeOfDay.DUSK
-    val showGlassDroplets = enable3DEffects && (
-        isRain || isStorm || ((isNight || isFog) && humidity >= 85)
-    )
-
-    val rainPhysics = remember { RainPhysicsEngine() }
-    val activeParticleCount = remember(renderQuality, precipProb, weatherCode) {
-        val base = when {
-            isStorm -> 112
-            isRain -> (58 + (precipProb * 0.45f)).roundToInt()
-            isSnow -> 78
-            else -> 32
-        }
-        (base * renderQuality.particleScale).roundToInt().coerceIn(14, rainPhysics.particleCapacity)
+    val qualityProfile = remember(renderQuality, isSystemBatterySaver) {
+        WeatherRenderingConfig.resolveQualityProfile(
+            renderQuality = renderQuality,
+            systemBatterySaver = isSystemBatterySaver
+        )
     }
 
-    // Track exact card-local layout bounds for rain-on-text crown splash collisions
+    val targetAtmosphere = remember(weatherCode, sunStatus, windSpeed, humidity) {
+        WeatherAtmosphereRenderer.resolveTargetAtmosphere(
+            weatherCode = weatherCode,
+            sunStatus = sunStatus,
+            windSpeedKmh = windSpeed,
+            humidityPercent = humidity
+        )
+    }
+    val transitionController = remember { WeatherTransitionController(targetAtmosphere) }
+    var currentAtmosphere by remember { mutableStateOf(targetAtmosphere) }
+
+    val rainPhysics = remember { RainPhysicsEngine() }
+    val activeParticleCount = remember(qualityProfile, precipProb, weatherCode) {
+        val base = when {
+            weatherCode in listOf(95, 96, 99) -> 112
+            weatherCode in listOf(51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82) ->
+                (58 + (precipProb * 0.45f)).roundToInt()
+            weatherCode in listOf(71, 73, 75, 77, 85, 86) -> 78
+            else -> 32
+        }
+        (base * qualityProfile.particleMultiplier).roundToInt().coerceIn(14, rainPhysics.particleCapacity)
+    }
+
+    val isNight = sunStatus.skyTime == SkyTimeOfDay.NIGHT || sunStatus.skyTime == SkyTimeOfDay.DUSK
+    val showGlassDroplets = enable3DEffects && qualityProfile != ShaderQualityProfile.LOW && (
+        targetAtmosphere.rainFactor > 0.35f ||
+            targetAtmosphere.stormFactor > 0.35f ||
+            ((isNight || targetAtmosphere.fogFactor > 0.35f) && humidity >= 85)
+        )
+
     var cardRootBounds by remember { mutableStateOf(Rect.Zero) }
     var heroTempBounds by remember { mutableStateOf<Rect?>(null) }
     var conditionBounds by remember { mutableStateOf<Rect?>(null) }
     var headerBounds by remember { mutableStateOf<Rect?>(null) }
 
     val tilt = rememberTiltParallax(
-        enabled = enable3DEffects && isResumed && renderQuality == RenderQuality.ULTRA
+        enabled = enable3DEffects && isResumed && renderQuality == RenderQuality.ULTRA && !isSystemBatterySaver
     )
 
-    var timeSec by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(
-        enable3DEffects, isResumed, renderQuality, windSpeed, weatherCode, showGlassDroplets
-    ) {
-        if (!enable3DEffects || !isResumed) return@LaunchedEffect
-        var startNanos = -1L
+    // Use rememberUpdatedState so live Open-Meteo refreshes never restart the animation loop
+    val latestTargetAtmos by rememberUpdatedState(targetAtmosphere)
+    val latestWind by rememberUpdatedState(windSpeed)
+    val latestParticleCount by rememberUpdatedState(activeParticleCount)
+    val latestGlassDroplets by rememberUpdatedState(showGlassDroplets)
+
+    // Continuous persistent clock — never reset to 0 on resume or data update (prevents flicker)
+    var accumulatedTimeSec by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(enable3DEffects, isResumed, qualityProfile) {
+        if (!enable3DEffects) {
+            transitionController.snapTo(latestTargetAtmos)
+            currentAtmosphere = transitionController.currentState
+            return@LaunchedEffect
+        }
+        if (!isResumed) return@LaunchedEffect
+
         var lastTickNanos = -1L
-        val minFrameNanos = (1_000_000_000L / renderQuality.targetFps.coerceIn(24, 120))
+        val minFrameNanos = 1_000_000_000L / qualityProfile.targetFps.coerceIn(24, 120)
         while (true) {
             withFrameNanos { nanos ->
-                if (startNanos < 0L) {
-                    startNanos = nanos
+                if (lastTickNanos < 0L) {
                     lastTickNanos = nanos
+                    return@withFrameNanos
                 }
-                val elapsedSinceTick = nanos - lastTickNanos
-                if (elapsedSinceTick >= minFrameNanos || renderQuality == RenderQuality.ULTRA) {
-                    val dt = (elapsedSinceTick / 1_000_000_000.0).toFloat()
+                val elapsed = nanos - lastTickNanos
+                if (elapsed >= minFrameNanos || qualityProfile == ShaderQualityProfile.ULTRA) {
+                    val dt = (elapsed / 1_000_000_000.0).toFloat().coerceIn(0f, 0.05f)
                     lastTickNanos = nanos
-                    timeSec = ((nanos - startNanos) / 1_000_000_000.0).toFloat()
+                    accumulatedTimeSec += dt
+
+                    val smoothAtmos = transitionController.stepTowards(latestTargetAtmos, dt)
+                    currentAtmosphere = smoothAtmos
+
                     val cw = cardRootBounds.width.coerceAtLeast(1f)
                     val ch = cardRootBounds.height.coerceAtLeast(1f)
                     rainPhysics.step(
                         dtSec = dt,
-                        activeCount = activeParticleCount,
-                        windSpeedKmh = windSpeed,
-                        isRain = isRain,
-                        isStorm = isStorm,
-                        isSnow = isSnow,
-                        showGlassDroplets = showGlassDroplets && renderQuality != RenderQuality.BATTERY_SAVER,
+                        activeCount = latestParticleCount,
+                        windSpeedKmh = latestWind,
+                        isRain = smoothAtmos.rainFactor > 0.35f,
+                        isStorm = smoothAtmos.stormFactor > 0.35f,
+                        isSnow = smoothAtmos.snowFactor > 0.35f,
+                        showGlassDroplets = latestGlassDroplets,
                         surfaceWidth = cw,
                         surfaceHeight = ch,
                         heroTempBounds = heroTempBounds,
@@ -182,54 +217,45 @@ fun WeatherHero3DCard(
         }
     }
 
-    val cloudPalette = remember(sunStatus.skyTime, isStorm, isRain) {
-        WeatherCloudShader.resolveCloudPalette(sunStatus.skyTime, isStorm, isRain)
-    }
-    val isGolden = sunStatus.skyTime == SkyTimeOfDay.DAWN || sunStatus.skyTime == SkyTimeOfDay.GOLDEN_HOUR
-    val cloudDensity = remember(isStorm, isRain, weatherCode, isFog, isCloudy) {
-        when {
-            isStorm -> 0.96f
-            isRain -> 0.88f
-            weatherCode == 3 -> 0.84f
-            isFog -> 0.72f
-            isCloudy -> 0.58f
-            else -> 0.22f
+    // Snap immediately when animations are off or on target change if disabled
+    LaunchedEffect(targetAtmosphere, enable3DEffects) {
+        if (!enable3DEffects) {
+            transitionController.snapTo(targetAtmosphere)
+            currentAtmosphere = targetAtmosphere
         }
     }
-    val skyColors = remember(cloudPalette) {
-        listOf(cloudPalette.skyTop, cloudPalette.skyMid, cloudPalette.skyBot)
-    }
+
     val cloudShaderHolder = remember {
-        if (Build.VERSION.SDK_INT >= 33) {
-            WeatherCloudShader.CloudShaderHolder()
-        } else null
+        if (Build.VERSION.SDK_INT >= 33) WeatherCloudShader.CloudShaderHolder() else null
     }
 
-    // Pre-generate seamless tileable domain-warped FBM cloud bitmaps ONCE off the UI thread
-    // for API <= 32 / Battery Saver fallback (zero polygons, triangles, or flat ellipses).
+    // Seamless tileable domain-warped FBM fallback bitmaps generated off-UI-thread for API <= 32 / Low Power
     var fallbackFarTile by remember { mutableStateOf<ImageBitmap?>(null) }
     var fallbackMainTile by remember { mutableStateOf<ImageBitmap?>(null) }
-    val needFallbackTiles = Build.VERSION.SDK_INT < 33 || renderQuality == RenderQuality.BATTERY_SAVER || cloudShaderHolder == null
-    LaunchedEffect(needFallbackTiles, cloudPalette, cloudDensity) {
-        if (!needFallbackTiles || cloudDensity <= 0.02f) return@LaunchedEffect
+    val needFallbackTiles = Build.VERSION.SDK_INT < 33 ||
+        qualityProfile == ShaderQualityProfile.LOW ||
+        cloudShaderHolder == null
+
+    LaunchedEffect(needFallbackTiles, targetAtmosphere, qualityProfile) {
+        if (!needFallbackTiles || targetAtmosphere.cloudDensity <= 0.02f) return@LaunchedEffect
         val (farBmp, mainBmp) = withContext(Dispatchers.Default) {
             val far = WeatherCloudShader.generateSeamlessCloudLayerBitmap(
-                width = 256,
-                height = 128,
-                coreColor = cloudPalette.cloudCore.toArgbInt(),
-                midColor = cloudPalette.cloudMid.toArgbInt(),
-                rimColor = cloudPalette.cloudRim.toArgbInt(),
-                cloudDensity = (cloudDensity * 0.82f).coerceIn(0f, 1f),
+                width = qualityProfile.fallbackTileWidth,
+                height = qualityProfile.fallbackTileHeight,
+                coreColor = targetAtmosphere.cloudCore.toArgbInt(),
+                midColor = targetAtmosphere.cloudMid.toArgbInt(),
+                rimColor = targetAtmosphere.cloudRim.toArgbInt(),
+                cloudDensity = (targetAtmosphere.cloudDensity * 0.82f).coerceIn(0f, 1f),
                 seedOffset = 2.7f,
                 maxAlpha = 0.68f
             )
             val main = WeatherCloudShader.generateSeamlessCloudLayerBitmap(
-                width = 256,
-                height = 128,
-                coreColor = cloudPalette.cloudCore.toArgbInt(),
-                midColor = cloudPalette.cloudMid.toArgbInt(),
-                rimColor = cloudPalette.cloudRim.toArgbInt(),
-                cloudDensity = cloudDensity,
+                width = qualityProfile.fallbackTileWidth,
+                height = qualityProfile.fallbackTileHeight,
+                coreColor = targetAtmosphere.cloudCore.toArgbInt(),
+                midColor = targetAtmosphere.cloudMid.toArgbInt(),
+                rimColor = targetAtmosphere.cloudRim.toArgbInt(),
+                cloudDensity = targetAtmosphere.cloudDensity,
                 seedOffset = 0.4f,
                 maxAlpha = 0.94f
             )
@@ -239,7 +265,6 @@ fun WeatherHero3DCard(
         fallbackMainTile = mainBmp
     }
 
-    // Sharpened high-resolution Moon & Sun textures
     val moonBitmap = remember(moonPhase.lunarDay, moonPhase.illuminationPercent) {
         RealisticCelestialRenderer.renderMoonBitmap(moonPhase, sizePx = 280, includeHalo = true).asImageBitmap()
     }
@@ -247,10 +272,14 @@ fun WeatherHero3DCard(
         RealisticCelestialRenderer.renderSunBitmap(sizePx = 240, eclipseFraction = solarEclipseProgress).asImageBitmap()
     }
 
+    val skyColors = remember(currentAtmosphere.skyTop, currentAtmosphere.skyMid, currentAtmosphere.skyBot) {
+        listOf(currentAtmosphere.skyTop, currentAtmosphere.skyMid, currentAtmosphere.skyBot)
+    }
+
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(238.dp)
+            .height(242.dp)
             .clip(RoundedCornerShape(28.dp))
             .background(Brush.verticalGradient(skyColors))
             .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(28.dp))
@@ -258,27 +287,18 @@ fun WeatherHero3DCard(
                 cardRootBounds = coords.boundsInRoot()
             }
     ) {
-        // LAYER 1 (Back): Domain-Warped 5-Octave FBM AGSL Volumetric Clouds + Stars / Sharpened Moon / Sun
+        // LAYER 1: Real-time Atmospheric Shader / Fallback Sky + Moon/Sun + Stars
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val t = if (enable3DEffects) timeSec else 0f
+            val t = if (enable3DEffects) accumulatedTimeSec else 0f
             val backShiftX = -tilt.x * 14.dp.toPx()
             val backShiftY = -tilt.y * 9.dp.toPx()
-
-            val flashIntensity = if (isStorm && enable3DEffects) {
-                val cycle = t % 4.8f
-                when {
-                    cycle in 3.82f..3.96f -> 1f - ((cycle - 3.82f) / 0.14f) * 0.35f
-                    cycle in 4.02f..4.12f -> 0.55f * (1f - (cycle - 4.02f) / 0.10f)
-                    else -> 0f
-                }
-            } else 0f
-
-            val celPosX = if (isNight) 0.77f else (0.26f + 0.16f * sunStatus.progress)
-            val celPosY = if (isNight) 0.31f else (0.46f - 0.10f * sin(sunStatus.progress * PI.toFloat()))
+            val atmos = currentAtmosphere
+            val isStorm = atmos.stormFactor > 0.35f
+            val flashIntensity = WeatherParticleSystem.computeStormFlashIntensity(t, isStorm, enable3DEffects)
 
             val holder = cloudShaderHolder
             val useAgsl = Build.VERSION.SDK_INT >= 33 &&
-                renderQuality != RenderQuality.BATTERY_SAVER &&
+                qualityProfile != ShaderQualityProfile.LOW &&
                 holder != null
 
             val shaderBrush = if (useAgsl) {
@@ -286,17 +306,11 @@ fun WeatherHero3DCard(
                     width = size.width,
                     height = size.height,
                     timeSec = t,
-                    windSpeedKmh = windSpeed,
                     parallaxX = tilt.x,
                     parallaxY = tilt.y,
-                    palette = cloudPalette,
-                    cloudDensity = cloudDensity,
-                    isNight = isNight,
-                    isStorm = isStorm,
-                    isGolden = isGolden,
-                    flashIntensity = flashIntensity,
-                    celestialX = celPosX,
-                    celestialY = celPosY
+                    atmosphere = atmos,
+                    quality = qualityProfile,
+                    flashIntensity = flashIntensity
                 )
             } else null
 
@@ -307,58 +321,54 @@ fun WeatherHero3DCard(
                 drawRect(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            cloudPalette.glow.copy(alpha = if (isNight) 0.22f else 0.36f),
+                            atmos.glowColor.copy(alpha = if (atmos.isNight) 0.22f else 0.36f),
                             Color.Transparent
                         ),
-                        center = Offset(size.width * celPosX + backShiftX, size.height * celPosY + backShiftY),
+                        center = Offset(
+                            size.width * atmos.celestialX + backShiftX,
+                            size.height * atmos.celestialY + backShiftY
+                        ),
                         radius = size.width * 0.60f
                     )
                 )
                 if (flashIntensity > 0.01f) {
-                    drawRect(Color(0xFFE0F2FE).copy(alpha = flashIntensity * 0.32f))
+                    drawRect(Color(0xFFE0F2FE).copy(alpha = flashIntensity * 0.30f))
                 }
             }
 
-            // Sharpened Moon or Sun drawn cleanly with atmospheric depth
-            if (isNight) {
-                drawStarsFromPhysics(t, rainPhysics, backShiftX, backShiftY)
-                drawShootingStar(t, backShiftX, backShiftY)
-                val moonDiameter = (size.minDimension * 0.44f).roundToInt()
-                val moonCx = size.width * celPosX + backShiftX
-                val moonCy = size.height * celPosY + sin(t * 0.35f) * 2.5f + backShiftY
-                drawImage(
-                    image = moonBitmap,
-                    dstOffset = IntOffset(
-                        (moonCx - moonDiameter / 2f).roundToInt(),
-                        (moonCy - moonDiameter / 2f).roundToInt()
-                    ),
-                    dstSize = IntSize(moonDiameter, moonDiameter)
-                )
+            val celCenter = Offset(
+                size.width * atmos.celestialX + backShiftX,
+                size.height * atmos.celestialY + backShiftY
+            )
+            if (atmos.isNight) {
+                with(WeatherMoonRenderer) {
+                    drawMoonLayer(
+                        moonBitmap = moonBitmap,
+                        center = celCenter,
+                        timeSec = t,
+                        moonPhase = moonPhase,
+                        atmosphere = atmos,
+                        rainPhysics = rainPhysics,
+                        parallaxShift = Offset(backShiftX, backShiftY)
+                    )
+                }
             } else {
-                val sunCx = size.width * celPosX + backShiftX
-                val sunCy = size.height * celPosY + backShiftY
-                drawSolarRays(
-                    center = Offset(sunCx, sunCy),
-                    radius = size.minDimension * 0.38f,
-                    t = t,
-                    eclipse = solarEclipseProgress > 0.05f,
-                    uvBoost = (uvNow.toFloat() / 10f).coerceIn(0.65f, 1.35f)
-                )
-                val sunDiameter = (size.minDimension * 0.54f).roundToInt()
-                drawImage(
-                    image = sunBitmap,
-                    dstOffset = IntOffset(
-                        (sunCx - sunDiameter / 2f).roundToInt(),
-                        (sunCy - sunDiameter / 2f).roundToInt()
-                    ),
-                    dstSize = IntSize(sunDiameter, sunDiameter)
-                )
-                if (!isCloudy && !isRain && !isStorm) {
-                    drawSunGlintsFromPhysics(rainPhysics, activeParticleCount.coerceAtMost(24), backShiftX, backShiftY)
+                with(WeatherSunRenderer) {
+                    drawSunLayer(
+                        sunBitmap = sunBitmap,
+                        center = celCenter,
+                        timeSec = t,
+                        uvIndex = uvNow,
+                        atmosphere = atmos,
+                        solarEclipseProgress = solarEclipseProgress,
+                        rainPhysics = rainPhysics,
+                        activeGlintCount = activeParticleCount.coerceAtMost(24),
+                        parallaxShift = Offset(backShiftX, backShiftY)
+                    )
                 }
             }
 
-            // Seamless tileable domain-warped FBM fallback clouds (API <= 32 / Battery Saver)
+            // Seamless tileable FBM cloud fallback for API <= 32 / Low Power mode
             val farTile = fallbackFarTile
             val mainTile = fallbackMainTile
             if (shaderBrush == null && farTile != null && mainTile != null) {
@@ -370,16 +380,18 @@ fun WeatherHero3DCard(
                         windSpeedKmh = windSpeed,
                         shiftX = backShiftX * 0.72f,
                         shiftY = backShiftY * 0.72f,
-                        density = cloudDensity
+                        density = atmos.cloudDensity
                     )
                 }
             }
 
-            if (isFog) {
-                drawVolumetricMistWisps(t, alpha = 0.20f, speedMult = 0.65f, shiftX = backShiftX)
+            if (atmos.fogFactor > 0.35f) {
+                with(WeatherParticleSystem) {
+                    drawMistBand(t, alpha = 0.19f * atmos.fogFactor, speedMult = 0.65f, shiftX = backShiftX)
+                }
             }
 
-            // Subtle horizon scrim keeping sleek typography crisply legible
+            // Soft horizon scrim ensuring crisp white typography readability across all sky states
             drawRect(
                 brush = Brush.verticalGradient(
                     colors = listOf(Color.Transparent, Color(0x52060B18)),
@@ -389,7 +401,7 @@ fun WeatherHero3DCard(
             )
         }
 
-        // LAYER 2 (Middle): Hero Location, Giant Temperature Numeral (`19°`) Occluding Sun/Moon
+        // LAYER 2: Crisp Hero Typography (Location Header, Hero Temp Numeral, Weather Summary)
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -433,7 +445,6 @@ fun WeatherHero3DCard(
                             b.translate(-cardRootBounds.left, -cardRootBounds.top)
                         } else coords.boundsInParent()
                     }
-                    // Sleek Xiaomi-style blended hero numeral with subtle frosted stroke + sky-tinted inner gradient
                     Box {
                         Text(
                             text = tempText,
@@ -443,10 +454,7 @@ fun WeatherHero3DCard(
                                 letterSpacing = (-3.0).sp,
                                 lineHeight = 76.sp,
                                 color = Color.White.copy(alpha = 0.28f),
-                                drawStyle = Stroke(
-                                    width = 1.6f,
-                                    join = StrokeJoin.Round
-                                )
+                                drawStyle = Stroke(width = 1.6f, join = StrokeJoin.Round)
                             )
                         )
                         Text(
@@ -458,13 +466,13 @@ fun WeatherHero3DCard(
                                 lineHeight = 76.sp,
                                 brush = Brush.verticalGradient(
                                     colors = listOf(
-                                        Color.White.copy(alpha = 0.94f),
-                                        Color.White.copy(alpha = 0.88f),
-                                        cloudPalette.cloudRim.copy(alpha = 0.78f)
+                                        Color.White.copy(alpha = 0.96f),
+                                        Color.White.copy(alpha = 0.90f),
+                                        currentAtmosphere.cloudRim.copy(alpha = 0.80f)
                                     )
                                 ),
                                 shadow = Shadow(
-                                    color = cloudPalette.skyTop.copy(alpha = 0.45f),
+                                    color = currentAtmosphere.skyTop.copy(alpha = 0.45f),
                                     offset = Offset(0f, 5f),
                                     blurRadius = 22f
                                 )
@@ -480,7 +488,7 @@ fun WeatherHero3DCard(
                         } ?: "Đang đồng bộ Open-Meteo…",
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color.White.copy(alpha = 0.94f),
+                        color = Color.White.copy(alpha = 0.95f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.onGloballyPositioned { coords ->
@@ -512,42 +520,32 @@ fun WeatherHero3DCard(
             }
         }
 
-        // LAYER 3 (Front, Touch-Transparent): Rain-on-Text Crown Splashes, Wet Glass Droplets, Forked Lightning, Snow, Mist
-        if (enable3DEffects && (isRain || isStorm || isSnow || isFog || isCloudy || showGlassDroplets)) {
+        // LAYER 3: Touch-Transparent Foreground Particle Effects
+        val atmos = currentAtmosphere
+        if (enable3DEffects && (
+                atmos.rainFactor > 0.25f ||
+                    atmos.stormFactor > 0.25f ||
+                    atmos.snowFactor > 0.25f ||
+                    atmos.fogFactor > 0.25f ||
+                    atmos.cloudDensity >= 0.45f ||
+                    showGlassDroplets
+                )
+        ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val frontShiftX = tilt.x * 16.dp.toPx()
                 val frontShiftY = tilt.y * 10.dp.toPx()
-                val slantPx = (6f + (windSpeed.toFloat() * 0.36f)).coerceIn(6f, 24f)
-
-                with(rainPhysics) {
-                    when {
-                        isStorm -> {
-                            drawRainAndSplashes(activeParticleCount, heavy = true, slantPx = slantPx, shiftX = frontShiftX, shiftY = frontShiftY)
-                            drawVolumetricMistWisps(timeSec, alpha = 0.14f, speedMult = 1.35f, shiftX = frontShiftX)
-                            drawForkedLightning(timeSec)
-                        }
-                        isRain -> {
-                            drawRainAndSplashes(activeParticleCount, heavy = false, slantPx = slantPx, shiftX = frontShiftX, shiftY = frontShiftY)
-                            drawVolumetricMistWisps(timeSec, alpha = 0.10f, speedMult = 1.15f, shiftX = frontShiftX)
-                        }
-                        isSnow -> drawBokehSnow(activeParticleCount, shiftX = frontShiftX, shiftY = frontShiftY)
-                        isFog -> drawVolumetricMistWisps(timeSec, alpha = 0.24f, speedMult = 1.30f, shiftX = frontShiftX)
-                        isCloudy -> drawVolumetricMistWisps(timeSec, alpha = WeatherCloudShader.subtleWispAlpha(timeSec, 0.3f), speedMult = 0.90f, shiftX = frontShiftX)
-                    }
-
-                    // Gentle drifting atmospheric cloud veil integrating hero numeral edges into sky
-                    if (isCloudy || isNight) {
-                        drawHeroNumeralWispVeil(
-                            t = timeSec,
-                            wispColor = cloudPalette.cloudRim,
-                            bounds = heroTempBounds,
-                            shiftX = frontShiftX * 0.45f
-                        )
-                    }
-
-                    if (showGlassDroplets && renderQuality != RenderQuality.BATTERY_SAVER) {
-                        drawGlassDroplets(isStorm = isStorm, isRain = isRain)
-                    }
+                with(WeatherParticleSystem) {
+                    drawForegroundEffects(
+                        physics = rainPhysics,
+                        atmosphere = currentAtmosphere,
+                        timeSec = accumulatedTimeSec,
+                        windSpeedKmh = windSpeed,
+                        activeParticleCount = activeParticleCount,
+                        showGlassDroplets = showGlassDroplets,
+                        heroTempBounds = heroTempBounds,
+                        shiftX = frontShiftX,
+                        shiftY = frontShiftY
+                    )
                 }
             }
         }
@@ -698,126 +696,4 @@ fun MoonPhaseCanvas(
         contentScale = ContentScale.Fit,
         modifier = modifier.size(54.dp)
     )
-}
-
-private fun DrawScope.drawHeroNumeralWispVeil(
-    t: Float,
-    wispColor: Color,
-    bounds: Rect?,
-    shiftX: Float
-) {
-    val target = bounds ?: return
-    val veilAlpha = WeatherCloudShader.subtleWispAlpha(t, 1.1f)
-    val drift = ((t * 0.055f) % 1.6f) - 0.3f
-    val cx = target.left + drift * target.width * 1.4f + shiftX
-    val cy = target.bottom - target.height * 0.20f
-    val rad = (target.width * 0.85f).coerceAtLeast(48f)
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(
-                wispColor.copy(alpha = veilAlpha * 0.85f),
-                wispColor.copy(alpha = veilAlpha * 0.28f),
-                Color.Transparent
-            ),
-            center = Offset(cx, cy),
-            radius = rad
-        ),
-        radius = rad,
-        center = Offset(cx, cy)
-    )
-}
-
-private fun DrawScope.drawSolarRays(
-    center: Offset,
-    radius: Float,
-    t: Float,
-    eclipse: Boolean,
-    uvBoost: Float
-) {
-    val pulse = 1f + 0.05f * sin(t * 1.5f)
-    val rayColor = if (eclipse) Color(0x4AFDE047) else Color(0x36FEF08A)
-    val rayCount = 12
-    for (i in 0 until rayCount) {
-        val angle = (t * 0.10f) + (i * (2f * PI.toFloat() / rayCount))
-        val len = radius * (2.15f + 0.28f * sin(t * 1.1f + i)) * pulse * uvBoost
-        val end = Offset(center.x + cos(angle) * len, center.y + sin(angle) * len)
-        drawLine(
-            brush = Brush.linearGradient(listOf(rayColor, Color.Transparent), center, end),
-            start = center,
-            end = end,
-            strokeWidth = if (i % 2 == 0) 11f else 6f,
-            cap = StrokeCap.Round
-        )
-    }
-}
-
-private fun DrawScope.drawStarsFromPhysics(
-    t: Float,
-    engine: RainPhysicsEngine,
-    shiftX: Float,
-    shiftY: Float
-) {
-    val count = 34.coerceAtMost(engine.particleCapacity)
-    for (i in 0 until count) {
-        val twinkle = 0.24f + 0.76f * ((sin(t * (1.8f + (i % 3) * 0.6f) + engine.phase[i]) + 1f) * 0.5f)
-        drawCircle(
-            color = Color.White.copy(alpha = twinkle * 0.90f * engine.depth[i]),
-            radius = engine.size[i] * 0.45f,
-            center = Offset(engine.x[i] * size.width + shiftX, engine.y[i] * size.height * 0.68f + shiftY)
-        )
-    }
-}
-
-private fun DrawScope.drawShootingStar(t: Float, shiftX: Float, shiftY: Float) {
-    val cycle = t % 9f
-    if (cycle in 1.2f..1.75f) {
-        val p = (cycle - 1.2f) / 0.55f
-        val start = Offset(size.width * (0.14f + p * 0.56f) + shiftX, size.height * (0.10f + p * 0.25f) + shiftY)
-        val end = Offset(start.x - 48f, start.y - 22f)
-        drawLine(
-            brush = Brush.linearGradient(listOf(Color.White.copy(alpha = 0.90f * (1f - p)), Color.Transparent), start, end),
-            start = start,
-            end = end,
-            strokeWidth = 2.4f,
-            cap = StrokeCap.Round
-        )
-    }
-}
-
-private fun DrawScope.drawSunGlintsFromPhysics(
-    engine: RainPhysicsEngine,
-    count: Int,
-    shiftX: Float,
-    shiftY: Float
-) {
-    val safe = count.coerceIn(0, engine.particleCapacity)
-    for (i in 0 until safe) {
-        drawCircle(
-            color = Color(0xFFFFFBEB).copy(alpha = engine.alpha[i] * 0.42f),
-            radius = engine.size[i] * 0.62f,
-            center = Offset(engine.x[i] * size.width + shiftX, engine.y[i] * size.height * 0.85f + shiftY)
-        )
-    }
-}
-
-private fun DrawScope.drawVolumetricMistWisps(t: Float, alpha: Float, speedMult: Float, shiftX: Float) {
-    for (i in 0 until 5) {
-        val shift = ((t * 0.04f * speedMult + i * 0.22f) % 1.4f) - 0.2f
-        val cx = shift * size.width + shiftX
-        val cy = size.height * (0.20f + i * 0.17f) + sin(t * 0.6f + i) * 8f
-        val rx = size.width * 0.44f
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = alpha),
-                    Color.White.copy(alpha = alpha * 0.35f),
-                    Color.Transparent
-                ),
-                center = Offset(cx, cy),
-                radius = rx
-            ),
-            radius = rx,
-            center = Offset(cx, cy)
-        )
-    }
 }

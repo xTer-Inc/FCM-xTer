@@ -1,5 +1,8 @@
 package com.xter.fcmxter.ui.screens.weather
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,7 +31,12 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +62,9 @@ import com.xter.fcmxter.weather.WidgetAlignment
 import com.xter.fcmxter.weather.WidgetLayoutType
 import com.xter.fcmxter.weather.WidgetStylePreset
 import com.xter.fcmxter.widget.WidgetRenderEngine
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.util.Calendar
 import java.util.TimeZone
 
@@ -306,8 +317,8 @@ internal fun WidgetLivePreviewCard(
     val humidity = weather?.humidityPercent ?: 65
     val locationKey = weather?.cityName?.takeIf { it.isNotBlank() } ?: "TP. Hồ Chí Minh"
 
-    // True WYSIWYG live preview reusing WidgetRenderEngine (exact FBM clouds + Moon/Sun size & position)
-    val previewSkyBitmap = remember(
+    // True WYSIWYG base bitmap + live 8-frame crossfade playback when Widget dynamic effects are enabled
+    val staticSkyBitmap = remember(
         config.preset,
         config.layoutType,
         config.backgroundOpacity,
@@ -338,6 +349,67 @@ internal fun WidgetLivePreviewCard(
         ).asImageBitmap()
     }
 
+    var animatedFrames by remember { mutableStateOf<List<androidx.compose.ui.graphics.ImageBitmap>>(emptyList()) }
+    var activeFrameIdx by remember { mutableIntStateOf(0) }
+    var nextFrameIdx by remember { mutableIntStateOf(1) }
+    val frameBlend = remember { Animatable(0f) }
+
+    LaunchedEffect(
+        config.enableWidgetDynamicEffects,
+        config.preset,
+        config.layoutType,
+        config.backgroundOpacity,
+        config.cornerRadiusDp,
+        config.backgroundColorHex,
+        config.showWidgetCelestial,
+        config.widgetMoonSizeDp,
+        config.widgetSunSizeDp,
+        config.widgetCelestialPosition,
+        weatherCode,
+        sunStatus.skyTime,
+        moonInfo.lunarDay,
+        moonInfo.illuminationPercent,
+        solarEclipseProgress,
+        humidity,
+        locationKey
+    ) {
+        if (!config.enableWidgetDynamicEffects) {
+            animatedFrames = emptyList()
+            return@LaunchedEffect
+        }
+        val rendered = withContext(Dispatchers.Default) {
+            (0 until WidgetRenderEngine.FLIP_FRAME_COUNT).map { idx ->
+                WidgetRenderEngine.renderBackgroundBitmap(
+                    config = config,
+                    weatherCode = weatherCode,
+                    skyTime = sunStatus.skyTime,
+                    locationKey = locationKey,
+                    humidityPercent = humidity,
+                    moonPhase = moonInfo,
+                    solarEclipseProgress = solarEclipseProgress,
+                    isFlipFrame = true,
+                    frameIndex = idx
+                ).asImageBitmap()
+            }
+        }
+        animatedFrames = rendered
+    }
+
+    LaunchedEffect(config.enableWidgetDynamicEffects, animatedFrames) {
+        if (!config.enableWidgetDynamicEffects || animatedFrames.size < 2) return@LaunchedEffect
+        while (true) {
+            delay(150L)
+            nextFrameIdx = (activeFrameIdx + 1) % animatedFrames.size
+            frameBlend.snapTo(0f)
+            frameBlend.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 950, easing = LinearEasing)
+            )
+            activeFrameIdx = nextFrameIdx
+            frameBlend.snapTo(0f)
+        }
+    }
+
     val alreadyCompositedInSky = WidgetRenderEngine.shouldCompositeCelestialInBackground(config)
     val moonPreviewBitmap = remember(moonInfo.lunarDay, moonInfo.illuminationPercent) {
         RealisticCelestialRenderer.renderMoonBitmap(moonInfo, sizePx = 128, includeHalo = true).asImageBitmap()
@@ -362,6 +434,9 @@ internal fun WidgetLivePreviewCard(
     val showFlip = config.useFlipClock || config.layoutType == WidgetLayoutType.FLIP_CLOCK
     val showWeek = config.layoutType == WidgetLayoutType.WEEK_COMPACT ||
         config.layoutType == WidgetLayoutType.WEEK_WEATHER
+    val show4x3 = config.layoutType == WidgetLayoutType.LARGE_4X3
+    val show4x4 = config.layoutType == WidgetLayoutType.LARGE_4X4
+    val showExtended = show4x3 || show4x4 || showWeek || config.layoutType == WidgetLayoutType.LARGE_4X2
 
     Box(
         modifier = Modifier
@@ -379,177 +454,295 @@ internal fun WidgetLivePreviewCard(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(corner))
         ) {
-            // Exact WYSIWYG sky backdrop from WidgetRenderEngine
-            Image(
-                bitmap = previewSkyBitmap,
-                contentDescription = null,
-                contentScale = ContentScale.FillBounds,
-                modifier = Modifier.matchParentSize()
-            )
+            if (config.enableWidgetDynamicEffects && animatedFrames.size >= 2) {
+                val baseFrame = animatedFrames[activeFrameIdx % animatedFrames.size]
+                val incomingFrame = animatedFrames[nextFrameIdx % animatedFrames.size]
+                Image(
+                    bitmap = baseFrame,
+                    contentDescription = null,
+                    contentScale = ContentScale.FillBounds,
+                    modifier = Modifier.matchParentSize()
+                )
+                Image(
+                    bitmap = incomingFrame,
+                    contentDescription = null,
+                    contentScale = ContentScale.FillBounds,
+                    alpha = frameBlend.value,
+                    modifier = Modifier.matchParentSize()
+                )
+            } else {
+                Image(
+                    bitmap = staticSkyBitmap,
+                    contentDescription = null,
+                    contentScale = ContentScale.FillBounds,
+                    modifier = Modifier.matchParentSize()
+                )
+            }
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-            if (showFlip && config.showClock) {
+                if (showFlip && config.showClock) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FlipPreviewTile(digits = hh, color = primaryColor)
+                        Text(
+                            text = ":",
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = secondaryColor,
+                            modifier = Modifier.padding(horizontal = 6.dp)
+                        )
+                        FlipPreviewTile(digits = min, color = primaryColor)
+                    }
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    FlipPreviewTile(digits = hh, color = primaryColor)
-                    Text(
-                        text = ":",
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = secondaryColor,
-                        modifier = Modifier.padding(horizontal = 6.dp)
-                    )
-                    FlipPreviewTile(digits = min, color = primaryColor)
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    horizontalAlignment = align
-                ) {
-                    if (!showFlip && config.showClock) {
-                        Text(
-                            text = "$hh:$min",
-                            fontSize = config.clockFontSizeSp.coerceIn(22, 46).sp,
-                            fontWeight = if (config.clockBold) FontWeight.Bold else FontWeight.Normal,
-                            color = primaryColor,
-                            lineHeight = (config.clockFontSizeSp.coerceIn(22, 46) + 2).sp
-                        )
-                    }
-                    if (config.showSolarDate) {
-                        Text(
-                            text = "$wd, $dd tháng $mm",
-                            fontSize = config.lunarFontSizeSp.coerceIn(10, 15).sp,
-                            color = secondaryColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    if (config.showLunarDate) {
-                        Text(
-                            text = buildString {
-                                append(if (config.layoutType == WidgetLayoutType.SMALL) "ÂL " else "Âm lịch ")
-                                append("${lunar.day}/${lunar.month}${if (lunar.isLeap) "N" else ""}")
-                                if (config.showCanChi && config.layoutType != WidgetLayoutType.SMALL) {
-                                    append(" • $yearCanChi")
-                                }
-                            },
-                            fontSize = config.lunarFontSizeSp.coerceIn(10, 15).sp,
-                            lineHeight = (config.lunarFontSizeSp.coerceIn(10, 15) + 4).sp,
-                            fontWeight = if (config.lunarBold) FontWeight.Bold else FontWeight.Medium,
-                            color = accentColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                Column(
-                    horizontalAlignment = Alignment.End,
-                    modifier = Modifier.padding(start = 10.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (config.showWidgetCelestial && !alreadyCompositedInSky && config.showWeatherIcon &&
-                            (isNight || config.preset == WidgetStylePreset.COSMIC_DARK)
-                        ) {
-                            Image(
-                                bitmap = moonPreviewBitmap,
-                                contentDescription = moonInfo.phaseNameVi,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                        }
-                        if (config.showWeatherIcon) {
-                            Image(
-                                painter = painterResource(
-                                    WeatherRepository.weatherDrawableRes(weatherCode, isNight = isNight)
-                                ),
-                                contentDescription = "Biểu tượng thời tiết",
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.size(28.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                        }
-                        if (config.showTemperature) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = align
+                    ) {
+                        if (!showFlip && config.showClock) {
+                            val clockSp = when (config.layoutType) {
+                                WidgetLayoutType.SMALL -> config.clockFontSizeSp.coerceIn(22, 30).sp
+                                WidgetLayoutType.COMPACT -> config.clockFontSizeSp.coerceIn(26, 36).sp
+                                else -> config.clockFontSizeSp.coerceIn(30, 46).sp
+                            }
                             Text(
-                                text = weather?.let { "${it.currentTempC.toInt()}°" } ?: "25°",
-                                fontSize = config.weatherFontSizeSp.coerceIn(14, 28).sp,
-                                fontWeight = if (config.weatherBold) FontWeight.Bold else FontWeight.Medium,
-                                color = primaryColor
+                                text = "$hh:$min",
+                                fontSize = clockSp,
+                                fontWeight = if (config.clockBold) FontWeight.Bold else FontWeight.Normal,
+                                color = primaryColor,
+                                lineHeight = (clockSp.value + 2f).sp
+                            )
+                        }
+                        if (config.showSolarDate) {
+                            Text(
+                                text = if (config.layoutType == WidgetLayoutType.SMALL) "$wd, $dd/$mm" else "$wd, $dd tháng $mm",
+                                fontSize = config.lunarFontSizeSp.coerceIn(10, 15).sp,
+                                color = secondaryColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (config.showLunarDate) {
+                            Text(
+                                text = buildString {
+                                    append(if (config.layoutType == WidgetLayoutType.SMALL) "ÂL " else "Âm lịch ")
+                                    append("${lunar.day}/${lunar.month}${if (lunar.isLeap) "N" else ""}")
+                                    if (config.showCanChi && config.layoutType != WidgetLayoutType.SMALL) {
+                                        append(" • $yearCanChi")
+                                    }
+                                },
+                                fontSize = config.lunarFontSizeSp.coerceIn(10, 15).sp,
+                                lineHeight = (config.lunarFontSizeSp.coerceIn(10, 15) + 4).sp,
+                                fontWeight = if (config.lunarBold) FontWeight.Bold else FontWeight.Medium,
+                                color = accentColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
-                    if (config.showLocation && config.layoutType != WidgetLayoutType.SMALL) {
-                        Text(
-                            text = weather?.cityName ?: "TP. Hồ Chí Minh",
-                            fontSize = 11.sp,
-                            color = secondaryColor,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.End
-                        )
-                    }
-                }
-            }
 
-            if (showWeek) {
-                Spacer(modifier = Modifier.height(2.dp))
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    for (i in 0 until 7) {
-                        val c = (cal.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, i) }
-                        val forecast = weather?.daily?.getOrNull(i)
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = if (i == 0) "Nay" else WeatherRepository.vietnameseWeekdayShort(c.get(Calendar.DAY_OF_WEEK)),
-                                fontSize = 10.sp,
-                                fontWeight = if (i == 0) FontWeight.Bold else FontWeight.Normal,
-                                color = if (i == 0) accentColor else secondaryColor
-                            )
-                            if (config.layoutType == WidgetLayoutType.WEEK_WEATHER) {
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        modifier = Modifier.padding(start = 10.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (config.showWidgetCelestial && !alreadyCompositedInSky && config.showWeatherIcon &&
+                                (isNight || config.preset == WidgetStylePreset.COSMIC_DARK)
+                            ) {
+                                Image(
+                                    bitmap = moonPreviewBitmap,
+                                    contentDescription = moonInfo.phaseNameVi,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                            }
+                            if (config.showWeatherIcon) {
                                 Image(
                                     painter = painterResource(
-                                        WeatherRepository.weatherDrawableRes(forecast?.weatherCode ?: 1, isNight = false)
+                                        WeatherRepository.weatherDrawableRes(weatherCode, isNight = isNight)
+                                    ),
+                                    contentDescription = "Biểu tượng thời tiết",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.size(if (showExtended) 34.dp else 28.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                            }
+                            if (config.showTemperature) {
+                                val heroTempSp = when (config.layoutType) {
+                                    WidgetLayoutType.SMALL -> (config.weatherFontSizeSp + 4).coerceIn(20, 26).sp
+                                    WidgetLayoutType.COMPACT -> (config.weatherFontSizeSp + 6).coerceIn(22, 30).sp
+                                    WidgetLayoutType.LARGE_4X4 -> (config.weatherFontSizeSp + 14).coerceIn(30, 40).sp
+                                    else -> (config.weatherFontSizeSp + 10).coerceIn(26, 36).sp
+                                }
+                                Text(
+                                    text = weather?.let { "${it.currentTempC.toInt()}°" } ?: "25°",
+                                    fontSize = heroTempSp,
+                                    fontWeight = if (config.weatherBold) FontWeight.Bold else FontWeight.Medium,
+                                    color = primaryColor
+                                )
+                            }
+                        }
+                        if (showExtended) {
+                            Text(
+                                text = weather?.let { WeatherRepository.weatherConditionLabel(it.weatherCode) } ?: "Ít mây",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = secondaryColor,
+                                maxLines = 1
+                            )
+                        }
+                        if (config.showLocation && config.layoutType != WidgetLayoutType.SMALL) {
+                            Text(
+                                text = locationKey,
+                                fontSize = 10.5.sp,
+                                color = accentColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.End
+                            )
+                        }
+                    }
+                }
+
+                // Metrics + Hourly strip for 4x3 & 4x4 previews
+                if (show4x3 || show4x4) {
+                    val metricsStr = weather?.let {
+                        val base = "Cảm giác ${it.apparentTempC.toInt()}° • Độ ẩm ${it.humidityPercent}% • Gió ${it.windSpeedKmh.toInt()} km/h"
+                        if (show4x4) "$base • UV ${it.uvIndexNow.toInt()}" else base
+                    } ?: "Cảm giác 27° • Độ ẩm 68% • Gió 10 km/h"
+                    Text(
+                        text = metricsStr,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = secondaryColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        for (i in 0 until 5) {
+                            val hSlot = weather?.hourly?.getOrNull(i)
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = hSlot?.timeLabel ?: "${((cal.get(Calendar.HOUR_OF_DAY) + i) % 24).toString().padStart(2, '0')}h",
+                                    fontSize = 9.5.sp,
+                                    color = if (i == 0) accentColor else secondaryColor
+                                )
+                                Image(
+                                    painter = painterResource(
+                                        WeatherRepository.weatherDrawableRes(hSlot?.weatherCode ?: weatherCode, isNight = isNight)
                                     ),
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
-                                    text = forecast?.let { "${it.tempMaxC.toInt()}°/${it.tempMinC.toInt()}°" } ?: "28°/21°",
-                                    fontSize = 8.5.sp,
-                                    color = if (i == 0) primaryColor else secondaryColor,
-                                    maxLines = 1
-                                )
-                            } else {
-                                Text(
-                                    text = c.get(Calendar.DAY_OF_MONTH).toString(),
-                                    fontSize = 11.sp,
-                                    fontWeight = if (i == 0) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (i == 0) accentColor else primaryColor,
-                                    textAlign = TextAlign.Center
+                                    text = hSlot?.let { "${it.tempC.toInt()}°" } ?: "26°",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = primaryColor
                                 )
                             }
                         }
                     }
                 }
+
+                // 5-Day Forecast strip for 4x4 preview
+                if (show4x4) {
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        for (i in 0 until 5) {
+                            val dSlot = weather?.daily?.getOrNull(i)
+                            val c = (cal.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, i) }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = if (i == 0) "Nay" else (dSlot?.weekdayShort ?: WeatherRepository.vietnameseWeekdayShort(c.get(Calendar.DAY_OF_WEEK))),
+                                    fontSize = 9.5.sp,
+                                    fontWeight = if (i == 0) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (i == 0) accentColor else secondaryColor
+                                )
+                                Image(
+                                    painter = painterResource(
+                                        WeatherRepository.weatherDrawableRes(dSlot?.weatherCode ?: weatherCode, isNight = false)
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = dSlot?.let { "${it.tempMaxC.toInt()}°/${it.tempMinC.toInt()}°" } ?: "28°/21°",
+                                    fontSize = 8.5.sp,
+                                    color = if (i == 0) primaryColor else secondaryColor,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (showWeek) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        for (i in 0 until 7) {
+                            val c = (cal.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, i) }
+                            val forecast = weather?.daily?.getOrNull(i)
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = if (i == 0) "Nay" else WeatherRepository.vietnameseWeekdayShort(c.get(Calendar.DAY_OF_WEEK)),
+                                    fontSize = 10.sp,
+                                    fontWeight = if (i == 0) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (i == 0) accentColor else secondaryColor
+                                )
+                                if (config.layoutType == WidgetLayoutType.WEEK_WEATHER) {
+                                    Image(
+                                        painter = painterResource(
+                                            WeatherRepository.weatherDrawableRes(forecast?.weatherCode ?: 1, isNight = false)
+                                        ),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = forecast?.let { "${it.tempMaxC.toInt()}°/${it.tempMinC.toInt()}°" } ?: "28°/21°",
+                                        fontSize = 8.5.sp,
+                                        color = if (i == 0) primaryColor else secondaryColor,
+                                        maxLines = 1
+                                    )
+                                } else {
+                                    Text(
+                                        text = c.get(Calendar.DAY_OF_MONTH).toString(),
+                                        fontSize = 11.sp,
+                                        fontWeight = if (i == 0) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (i == 0) accentColor else primaryColor,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
-        }
         }
     }
 }
